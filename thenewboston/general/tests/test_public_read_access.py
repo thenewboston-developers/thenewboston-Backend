@@ -64,6 +64,7 @@ PUBLIC_READ_URLS = (
     '/api/total-amount-minted?currency={currency.id}',
     '/api/trade-history-items?ordering=-volume_24h',
     '/api/trade-price-chart-data?asset_pair={asset_pair.id}&time_range=1d',
+    '/api/trade-price-history?asset_pair={asset_pair.id}',
     '/api/trades',
     '/api/user-wallets/{dmitry.id}',
     '/api/user/{bucky.id}/stats',

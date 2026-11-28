@@ -27,7 +27,7 @@ from thenewboston.wallets.models import Wallet
 
 from ..filters.currency import CurrencyFilter
 from ..models import Currency, Mint
-from ..serializers.currency import CurrencyListSerializer, CurrencyReadSerializer, CurrencyWriteSerializer
+from ..serializers.currency import CurrencyWithStatsSerializer, CurrencyWriteSerializer
 
 
 class CurrencyOrderingFilter(OrderingFilter):
@@ -53,7 +53,7 @@ class CurrencyOrderingFilter(OrderingFilter):
 
 def with_stats(queryset, user):
     """
-    Adds what the list of currencies shows next to each currency. Everything is a subquery of the same statement,
+    Adds the figures that are shown next to a currency. Everything is a subquery of the same statement,
     so the number of queries does not depend on the number of currencies.
     """
     default_currency_pairs = AssetPair.objects.filter(
@@ -111,14 +111,13 @@ class CurrencyViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         currency = serializer.save()
-        read_serializer = CurrencyReadSerializer(currency, context={'request': request})
 
-        return Response(read_serializer.data, status=status.HTTP_201_CREATED)
+        return Response(self.serialize_with_stats(currency), status=status.HTTP_201_CREATED)
 
     def get_queryset(self):
         queryset = super().get_queryset()
 
-        if self.action == 'list':
+        if self.action in ['list', 'retrieve']:
             return with_stats(queryset, self.request.user)
 
         return queryset
@@ -127,10 +126,7 @@ class CurrencyViewSet(viewsets.ModelViewSet):
         if self.action in ['create', 'partial_update', 'update']:
             return CurrencyWriteSerializer
 
-        if self.action == 'list':
-            return CurrencyListSerializer
-
-        return CurrencyReadSerializer
+        return CurrencyWithStatsSerializer
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -138,12 +134,16 @@ class CurrencyViewSet(viewsets.ModelViewSet):
             raise ValidationError({'detail': 'The default currency cannot be deleted.'})
         return super().destroy(request, *args, **kwargs)
 
+    def serialize_with_stats(self, currency):
+        # A currency that was just written is read once more, so every response describes a currency the same way
+        currency = with_stats(self.queryset.all(), self.request.user).get(pk=currency.pk)
+        return CurrencyWithStatsSerializer(currency, context={'request': self.request}).data
+
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, context={'request': request}, partial=partial)
         serializer.is_valid(raise_exception=True)
         currency = serializer.save()
-        read_serializer = CurrencyReadSerializer(currency, context={'request': request})
 
-        return Response(read_serializer.data)
+        return Response(self.serialize_with_stats(currency))

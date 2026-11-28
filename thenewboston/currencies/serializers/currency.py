@@ -20,8 +20,8 @@ class CurrencyReadSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
-class CurrencyListSerializer(CurrencyReadSerializer):
-    """A currency together with the figures of the list of currencies, see `with_stats()` of the currency view."""
+class CurrencyWithStatsSerializer(CurrencyReadSerializer):
+    """A currency together with its figures, see `with_stats()` of the currency view."""
 
     # The trading desk where the currency is traded against the default currency
     asset_pair_id = serializers.IntegerField(allow_null=True, read_only=True)

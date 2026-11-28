@@ -131,13 +131,56 @@ def test_currency_list_owner_filter(api_client, bucky, dmitry):
     assert read_tickers(api_client, f'?owner={dmitry.id}') == ['THEIR']
 
 
+FIGURES = ('asset_pair_id', 'holder_count', 'price', 'total_minted', 'user_balance')
+
+
 @pytest.mark.django_db
-def test_single_currency_has_no_list_figures(api_client):
-    currency = make_currency('SOLO', holders=(5,))
+def test_single_currency_has_the_same_figures_as_the_list(
+    api_client, authenticated_api_client, bucky, django_assert_num_queries, tnb_currency
+):
+    currency = make_currency('SOLO', holders=(5, 9, 0), minted=(400,), price=6, tnb_currency=tnb_currency)
+    baker.make('wallets.Wallet', balance=30, currency=currency, owner=bucky)
+    asset_pair = AssetPair.objects.get(primary_currency=currency)
+
+    # Request savepoints and the currency itself
+    with django_assert_num_queries(3):
+        response = authenticated_api_client.get(f'{URL}/{currency.id}')
+
+    assert response.status_code == 200
+    data = response.json()
+    assert {key: data[key] for key in FIGURES} == {
+        'asset_pair_id': asset_pair.id,
+        'holder_count': 3,
+        'price': 6,
+        'total_minted': 400,
+        'user_balance': 30,
+    }
+    assert data['ticker'] == 'SOLO'
+    assert data['owner']['id'] == currency.owner_id
 
     response = api_client.get(f'{URL}/{currency.id}')
     assert response.status_code == 200
-    assert 'holder_count' not in response.json()
+    assert response.json()['holder_count'] == 3
+    assert response.json()['user_balance'] is None
+
+
+@pytest.mark.django_db
+def test_updated_currency_is_returned_with_its_figures(api_client_bucky, bucky, tnb_currency):
+    currency = make_currency('MINE', holders=(5,), minted=(70,), owner=bucky, price=2, tnb_currency=tnb_currency)
+    baker.make('wallets.Wallet', balance=11, currency=currency, owner=bucky)
+
+    response = api_client_bucky.patch(f'{URL}/{currency.id}', {'description': 'Updated'}, format='multipart')
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data['description'] == 'Updated'
+    assert {key: data[key] for key in FIGURES} == {
+        'asset_pair_id': AssetPair.objects.get(primary_currency=currency).id,
+        'holder_count': 2,
+        'price': 2,
+        'total_minted': 70,
+        'user_balance': 11,
+    }
 
 
 @pytest.mark.django_db
