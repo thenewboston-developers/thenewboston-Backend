@@ -88,3 +88,62 @@ def test_read_wallets_pagination_respects_page_size(api_client_bucky, bucky):
     assert page_1_data['count'] == 15
     assert len(page_1_data['results']) == 12
     assert len(page_2_data['results']) == 3
+
+
+def make_transfers(bucky, currency):
+    """One transfer of every kind: 1 and 2 are sent by bucky, 4 and 8 are received by bucky"""
+    other = baker.make('users.User')
+    baker.make('social.Post', owner=bucky, recipient=other, price_amount=1, price_currency=currency)
+    baker.make(
+        'social.Comment',
+        owner=bucky,
+        post=baker.make('social.Post', owner=other),
+        price_amount=2,
+        price_currency=currency,
+    )
+    baker.make('social.Post', owner=other, recipient=bucky, price_amount=4, price_currency=currency)
+    baker.make(
+        'social.Comment',
+        owner=other,
+        post=baker.make('social.Post', owner=bucky),
+        price_amount=8,
+        price_currency=currency,
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    'direction, expected_amounts',
+    [
+        (None, {-1, -2, 4, 8}),
+        ('', {-1, -2, 4, 8}),
+        ('received', {4, 8}),
+        ('sent', {-1, -2}),
+    ],
+)
+def test_read_transfers_direction_filter(api_client_bucky, bucky, direction, expected_amounts):
+    currency = baker.make('currencies.Currency')
+    make_transfers(bucky, currency)
+    # Transfers of another currency never appear
+    make_transfers(bucky, baker.make('currencies.Currency'))
+
+    params = {'currency': currency.id}
+    if direction is not None:
+        params['direction'] = direction
+
+    response = api_client_bucky.get('/api/transfers', params)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data['count'] == len(expected_amounts)
+    assert {row['amount'] for row in data['results']} == expected_amounts
+
+
+@pytest.mark.django_db
+def test_read_transfers_direction_filter_rejects_unknown_direction(api_client_bucky):
+    currency = baker.make('currencies.Currency')
+
+    response = api_client_bucky.get('/api/transfers', {'currency': currency.id, 'direction': 'sideways'})
+
+    assert response.status_code == 400
+    assert response.json() == {'error': 'direction must be "received" or "sent"'}
