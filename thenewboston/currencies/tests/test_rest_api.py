@@ -13,6 +13,7 @@ def test_read_currencies_as_bucky(api_client_bucky):
     expected_currencies = [
         {
             'id': currency.id,
+            'asset_pair_id': None,
             'created_date': currency.created_date.replace(tzinfo=None).isoformat() + 'Z',
             'modified_date': currency.modified_date.replace(tzinfo=None).isoformat() + 'Z',
             'description': currency.description,
@@ -20,14 +21,18 @@ def test_read_currencies_as_bucky(api_client_bucky):
             'domain': currency.domain,
             'facebook_username': currency.facebook_username,
             'github_username': currency.github_username,
+            'holder_count': 0,
             'instagram_username': currency.instagram_username,
             'linkedin_username': currency.linkedin_username,
             'logo': None,
             'pinterest_username': currency.pinterest_username,
+            'price': None,
             'reddit_username': currency.reddit_username,
             'ticker': currency.ticker,
             'tiktok_username': currency.tiktok_username,
+            'total_minted': 0,
             'twitch_username': currency.twitch_username,
+            'user_balance': None,
             'x_username': currency.x_username,
             'youtube_username': currency.youtube_username,
             'owner': {

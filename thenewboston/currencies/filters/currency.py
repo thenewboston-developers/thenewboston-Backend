@@ -7,12 +7,26 @@ from ..models import Currency
 
 
 class CurrencyFilter(django_filters.FilterSet):
+    held = django_filters.BooleanFilter(method='filter_held')
     no_wallet = django_filters.BooleanFilter(method='filter_no_wallet')
+    owner = django_filters.NumberFilter(field_name='owner_id')
     search = django_filters.CharFilter(method='filter_search')
 
     class Meta:
         model = Currency
-        fields = ('no_wallet', 'search')
+        fields = ('held', 'no_wallet', 'owner', 'search')
+
+    def filter_held(self, queryset, name, value):
+        # The currencies the member has coins of. A visitor has no wallets, so nothing is held
+        if not value:
+            return queryset
+
+        if not self.request.user.is_authenticated:
+            return queryset.none()
+
+        return queryset.filter(
+            id__in=Wallet.objects.filter(owner=self.request.user, balance__gt=0).values('currency_id')
+        )
 
     def filter_no_wallet(self, queryset, name, value):
         if value and self.request.user.is_authenticated:
