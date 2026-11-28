@@ -20,6 +20,20 @@ class CurrencyReadSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
+class CurrencyListSerializer(CurrencyReadSerializer):
+    """A currency together with the figures of the list of currencies, see `with_stats()` of the currency view."""
+
+    # The trading desk where the currency is traded against the default currency
+    asset_pair_id = serializers.IntegerField(allow_null=True, read_only=True)
+    # Wallets that have coins in them
+    holder_count = serializers.IntegerField(read_only=True)
+    # The last trade price of one coin in the default currency, `None` until the first trade
+    price = serializers.IntegerField(allow_null=True, read_only=True)
+    total_minted = serializers.IntegerField(read_only=True)
+    # What the member who is asking has of the currency, `None` without a wallet (and for visitors)
+    user_balance = serializers.IntegerField(allow_null=True, read_only=True)
+
+
 class CurrencyTinySerializer(serializers.ModelSerializer):
     logo = serializers.ImageField(read_only=True)
 
