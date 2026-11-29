@@ -59,6 +59,8 @@ logger = logging.getLogger(__name__)
 EMBLEM_IMAGE_SIZE = 512
 MAX_AMOUNT = 1_000_000_000
 MAX_TOTAL = 9_007_199_254_740_991
+# How many listings one order can fill. A player has at most 50 open listings, and a basket is far smaller.
+ORDER_LINES = 50
 # The names players see for the two accounts. Goods are kept in a player's own pack or the tribe's shared
 # warehouse; TNB is kept in a player's own wallet or the tribe's shared treasury.
 PLACES = {'goods': {'personal': 'pack', 'tribe': 'warehouse'}, 'tnb': {'personal': 'wallet', 'tribe': 'treasury'}}
@@ -1089,18 +1091,33 @@ def _trade(tournament, tribe, user, action, data):
             f'Cancelled order #{listing["id"]}: {quantity} {_name(listing["item"])} at {listing["price"]} TNB each; {returned}.',
         )
         return
+    _fillable(listing, tribe, user)
+    quantity = _integer(data, 'quantity', 1, listing['quantity'])
+    account = _choice(data, 'account', ('personal', 'tribe'), 'personal')
+    _fill(
+        tournament, tribe, user, listing, quantity, account, data, _fill_wallets(tournament, user, account, [listing])
+    )
+
+
+def _fillable(listing, tribe, user):
     if listing['user_id'] == user.pk or (listing['account'] == 'tribe' and listing['tribe_id'] == tribe['id']):
         raise ValidationError(
             'You cannot fill your own listing, or one placed from your tribe’s warehouse or treasury.'
         )
-    quantity = _integer(data, 'quantity', 1, listing['quantity'])
-    account = _choice(data, 'account', ('personal', 'tribe'), 'personal')
+
+
+def _fill_wallets(tournament, user, account, listings):
+    """Every wallet an order touches, locked once and in one order however many listings it fills."""
+    ids = [user.pk] if account == 'personal' else []
+    ids += [listing['user_id'] for listing in listings if listing['user_id'] and listing['account'] == 'personal']
+    return _wallets(tournament, ids) if ids else {}
+
+
+def _fill(tournament, tribe, user, listing, quantity, account, data, wallets):
+    state = tournament.state
+    owner_tribe = _find(state['tribes'], listing['tribe_id'], 'Tribe') if listing['user_id'] else None
     amount = quantity * listing['price']
     owner_account = listing['account']
-    ids = [user.pk] if account == 'personal' else []
-    if listing['user_id'] and owner_account == 'personal':
-        ids.append(listing['user_id'])
-    wallets = _wallets(tournament, ids) if ids else {}
     listing['quantity'] -= quantity
     if listing['kind'] == 'sell':
         _pay(tournament, tribe, user.pk, account, amount, wallets, 'market_purchase')
@@ -1135,6 +1152,40 @@ def _trade(tournament, tribe, user, action, data):
             f'Order #{listing["id"]} filled by {tribe["name"]}: {quantity} {name} for {amount} TNB '
             f'({"paid into" if selling else "paid from"} {_place(owner_account, "tnb", "the owner’s")}).',
         )
+
+
+def _fill_listings(tournament, tribe, user, data):
+    """Fill several listings as one order: one account for all of it, and either every line goes through or none.
+
+    A player shopping for five raw materials used to send five commands and pick the account five times. Here the
+    whole basket is one command, so a listing that sold out in the meantime rejects the order with nothing changed
+    and the player sees which line to correct. Each line is recorded exactly as a single fill is.
+    """
+    state = tournament.state
+    account = _choice(data, 'account', ('personal', 'tribe'), 'personal')
+    orders = data.get('orders')
+    if (
+        not isinstance(orders, list)
+        or not 1 <= len(orders) <= ORDER_LINES
+        or not all(isinstance(order, dict) for order in orders)
+    ):
+        raise ValidationError(f'orders must list from 1 to {ORDER_LINES} listings.')
+    lines = []
+    for order in orders:
+        listing = _find(state['listings'], _integer(order, 'listing_id'), 'Listing')
+        if any(listing is other for other, _, _ in lines):
+            raise ValidationError('Each listing can appear only once in an order.')
+        offer = f'{_name(listing["item"])} at {listing["price"]} TNB each'
+        if listing['quantity'] == 0:
+            raise ValidationError(f'The listing for {offer} has closed. Nothing was traded.')
+        _fillable(listing, tribe, user)
+        quantity = _integer(order, 'quantity')
+        if quantity > listing['quantity']:
+            raise ValidationError(f'Only {listing["quantity"]} left of {offer}. Nothing was traded.')
+        lines.append((listing, quantity, order))
+    wallets = _fill_wallets(tournament, user, account, [listing for listing, _, _ in lines])
+    for listing, quantity, order in lines:
+        _fill(tournament, tribe, user, listing, quantity, account, order, wallets)
 
 
 def _active_action(tournament, tribe, user, action, data, now):
@@ -1172,6 +1223,8 @@ def _active_action(tournament, tribe, user, action, data, now):
         _move_job(tournament, user, data, now)
     elif action in ('create_listing', 'fill_listing', 'cancel_listing'):
         _trade(tournament, tribe, user, action, data)
+    elif action == 'fill_listings':
+        _fill_listings(tournament, tribe, user, data)
     elif action == 'transfer_items':
         item = _choice(data, 'item', TRADE_ITEMS)
         quantity = _integer(data, 'quantity', 1, 1_000_000)
