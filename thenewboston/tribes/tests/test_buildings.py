@@ -124,24 +124,3 @@ def test_gathering_buildings_stay_one_to_a_plot_and_every_plot_can_have_its_own(
 
     camps = [job for job in state['jobs'] if job['item'] == 'lumber_camp' and job['status'] != 'cancelled']
     assert sorted(job['plot_id'] for job in camps) == sorted([first['id'], second['id']])
-
-
-def test_a_project_asks_for_a_facility_once_and_only_while_the_tribe_has_none(active_game):
-    game = active_game
-    alice, tournament = game['alice'], game['tournament']
-    home = prepare(game, extra_plots=0)[0]
-    project = {'title': 'Raise the furnace', 'item': 'furnace'}
-
-    refused = action(alice, tournament, 'create_work_order', quantity=2, expected=400, **project)
-    assert refused[0]['message'] == 'A tribe has one furnace, so ask for 1.'
-    state = action(alice, tournament, 'create_work_order', quantity=1, **project)
-    assert state['work_orders'][-1]['quantity'] == 1
-
-    # Buildings that improve a plot can still be asked for in any number
-    action(alice, tournament, 'create_work_order', title='Camps', item='lumber_camp', quantity=3)
-
-    tournament.refresh_from_db()
-    next(p for p in tournament.state['plots'] if p['id'] == home['id'])['buildings'].append('furnace')
-    tournament.save(update_fields=['state'])
-    refused = action(alice, tournament, 'create_work_order', quantity=1, expected=400, **project)
-    assert refused[0]['message'] == 'Your tribe already has a furnace. One serves every member.'

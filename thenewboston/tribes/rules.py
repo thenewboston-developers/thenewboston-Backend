@@ -79,7 +79,6 @@ def catalog():
         'items': ITEMS,
         'trade_items': TRADE_ITEMS,
         'market_items': [*TRADE_ITEMS, *UNITS, *DEFENSES],
-        'work_order_items': ITEMS,
         'max_members': MAX_MEMBERS,
         'queue_seconds': QUEUE_SECONDS,
         'gather_capacity': GATHER_CAPACITY,
