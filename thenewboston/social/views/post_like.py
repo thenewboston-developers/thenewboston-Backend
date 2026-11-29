@@ -11,6 +11,7 @@ from thenewboston.general.utils.text import truncate_text
 from thenewboston.notifications.consumers import NotificationConsumer
 from thenewboston.notifications.models import Notification
 from thenewboston.notifications.serializers.notification import NotificationReadSerializer
+from thenewboston.product_analytics.events import record_post_liked, safely_record
 from thenewboston.users.serializers.user import UserReadSerializer
 
 from ..filters.post_like import PostLikeFilter
@@ -40,6 +41,8 @@ class PostActionViewSet(GenericViewSet):
 
         if not created:
             return Response({'detail': 'You have already liked this post.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        safely_record(record_post_liked, like)
 
         if post.owner != request.user:
             self.notify_post_owner(post=post, liker=request.user, request=request)

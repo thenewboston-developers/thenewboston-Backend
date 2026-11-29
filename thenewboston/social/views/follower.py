@@ -10,6 +10,7 @@ from thenewboston.general.permissions import IsObjectFollowerOrReadOnly
 from thenewboston.notifications.consumers import NotificationConsumer
 from thenewboston.notifications.models import Notification
 from thenewboston.notifications.serializers.notification import NotificationReadSerializer
+from thenewboston.product_analytics.events import record_user_followed, safely_record
 from thenewboston.users.serializers.user import UserReadSerializer
 
 from ..filters.follower import FollowerFilter
@@ -59,6 +60,7 @@ class FollowerViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         follower = serializer.save()
+        safely_record(record_user_followed, follower)
         self.notify_profile_owner(follower, request)
         read_serializer = FollowerReadSerializer(follower, context={'request': request})
 
