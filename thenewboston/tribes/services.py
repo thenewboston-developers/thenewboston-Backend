@@ -38,6 +38,7 @@ from .rules import (
     MAX_MEMBERS,
     OPENING_STOCK,
     QUEUE_SECONDS,
+    REACTIONS,
     RECIPES,
     TRADE_ITEMS,
     UNIT_CAPACITY,
@@ -424,6 +425,17 @@ def _avatars(user_ids, request=None):
     return {user_id: _media_url(name, request) for user_id, name in rows}
 
 
+def _message_view(message, avatars):
+    """A message as its readers get it. Messages sent before edits, deletion and reactions existed lack the keys."""
+    return {
+        **message,
+        'avatar': avatars.get(message['user_id']),
+        'edited_at': message.get('edited_at'),
+        'deleted_at': message.get('deleted_at'),
+        'reactions': message.get('reactions', []),
+    }
+
+
 def _serialize(tournament, user, request=None):
     state = copy.deepcopy(tournament.state)
     user_id = user.pk if user is not None and user.is_authenticated else None
@@ -482,8 +494,9 @@ def _serialize(tournament, user, request=None):
     )
     for row in people:
         row['avatar'] = avatars.get(row['id'])
-    for row in (*messages, *activity):
+    for row in activity:
         row['avatar'] = avatars.get(row['user_id'])
+    messages = [_message_view(message, avatars) for message in messages]
     viewer = None
     if user_id:
         player = state['players'].get(
@@ -1379,6 +1392,50 @@ def perform_action(user, data, request=None):
     return result
 
 
+def _change_message(tournament, tribe, user, action, data, now):
+    """Edit or delete one's own message, or react to any message of a conversation the tribe is part of.
+
+    Tribe chat and letters to another tribe follow the same rules. An author may reword or take back anything
+    they wrote until the tournament ends, a promise to another tribe included: going back on one's word is part
+    of the diplomacy. It cannot be done unseen, though. An edit is stamped with its time, and a deleted message
+    leaves an empty entry behind in place of its words.
+    """
+    message_id = _integer(data, 'message_id')
+    message = next((m for m in tournament.state['messages'] if m['id'] == message_id), None)
+    # A message of a conversation the tribe is not part of is reported as missing, so its existence stays private
+    if message is None or tribe['id'] not in (message['from_tribe_id'], message['to_tribe_id']):
+        raise NotFound('Message not found.')
+    if message.get('deleted_at'):
+        raise ValidationError('This message was deleted.')
+    if action == 'react_message':
+        emoji = _choice(data, 'emoji', REACTIONS)
+        reactions = message.setdefault('reactions', [])
+        reaction = next((r for r in reactions if r['emoji'] == emoji), None)
+        if reaction is None:
+            reactions.append({'emoji': emoji, 'user_ids': [user.pk]})
+        elif user.pk not in reaction['user_ids']:
+            reaction['user_ids'].append(user.pk)
+        else:
+            # Choosing the same emoji again takes the reaction back
+            reaction['user_ids'].remove(user.pk)
+            if not reaction['user_ids']:
+                reactions.remove(reaction)
+        return
+    if message['user_id'] != user.pk:
+        raise PermissionDenied('Only the author can change a message.')
+    target = next((t for t in tournament.state['tribes'] if t['id'] == message['to_tribe_id']), None)
+    target_name = target['name'] if target else 'a tribe that has left'
+    if action == 'edit_message':
+        text = _text(data, 'text', 2000, required=True)
+        if text == message['text']:
+            return
+        message.update(text=text, edited_at=now.isoformat())
+        _log(tournament, tribe['id'], user.pk, f'Edited a message to {target_name}.')
+    else:
+        message.update(text='', edited_at=None, deleted_at=now.isoformat(), reactions=[])
+        _log(tournament, tribe['id'], user.pk, f'Deleted a message to {target_name}.')
+
+
 def _execute_action(tournament, tribe, user, action, data, now):
     if action == 'message':
         target = _find(tournament.state['tribes'], _integer(data, 'to_tribe_id', default=tribe['id']), 'Tribe')
@@ -1398,6 +1455,8 @@ def _execute_action(tournament, tribe, user, action, data, now):
             }
         )
         _log(tournament, tribe['id'], user.pk, f'Sent a message to {target["name"]}.')
+    elif action in ('edit_message', 'delete_message', 'react_message'):
+        _change_message(tournament, tribe, user, action, data, now)
     else:
         if tournament.status != 'active':
             raise ValidationError('Production, trading and treasury TNB open when the tournament starts.')
@@ -1450,5 +1509,5 @@ def messages_page(user, tournament_id, before=None, request=None):
         reverse=True,
     )
     avatars = _avatars([row['user_id'] for row in rows[:100]], request)
-    results = [{**row, 'avatar': avatars.get(row['user_id'])} for row in rows[:100]]
+    results = [_message_view(row, avatars) for row in rows[:100]]
     return {'results': results, 'next_before': results[-1]['id'] if len(rows) > 100 else None}
