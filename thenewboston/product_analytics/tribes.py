@@ -18,6 +18,7 @@ PRODUCTIVE_ACTIONS = {
     'purchase_land',
     'create_listing',
     'fill_listing',
+    'fill_listings',
     'transfer_items',
     'deploy',
     'transfer_unit',
