@@ -1202,13 +1202,6 @@ def _active_action(tournament, tribe, user, action, data, now):
         else:
             recipient = next(member for member in tribe['members'] if member['id'] == recipient_id)
             _log(tournament, tribe['id'], user.pk, f'Gave {goods} to {recipient["username"]}.')
-    elif action == 'transfer_tnb':
-        amount = _integer(data, 'amount')
-        target = _find(state['tribes'], _integer(data, 'recipient_tribe_id'), 'Tribe')
-        _pay(tournament, tribe, user.pk, 'tribe', amount, {}, 'tribal_transfer')
-        target['treasury'] += amount
-        _log(tournament, tribe['id'], user.pk, f'Sent {amount} TNB from the treasury to {target["name"]}.')
-        _log(tournament, target['id'], user.pk, f'Sent {amount} TNB from {tribe["name"]} into the treasury.')
     elif action in ('deploy', 'transfer_unit'):
         unit = _find(state['units'], _integer(data, 'unit_id'), 'Unit')
         if unit['controller_id'] != user.pk or unit['tribe_id'] != tribe['id']:
