@@ -53,6 +53,8 @@ RECIPES = {
 }
 ITEMS = list(dict.fromkeys([v['resource'] for v in LAND.values()] + list(RECIPES)))
 TRADE_ITEMS = [item for item in ITEMS if item not in BUILDINGS and item not in UNITS and item not in DEFENSES]
+# The emoji a player can put on a chat message, in the order the picker offers them
+REACTIONS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉', '🤝', '⚔️', '🛡️', '👀']
 OPENING_STOCK = {
     'timber': (100, 2),
     'iron_ore': (60, 4),
@@ -84,6 +86,7 @@ def catalog():
         'building_capacity': BUILDING_CAPACITY,
         'currency': 'TNB',
         'gather_rate': 10,
+        'reactions': REACTIONS,
     }
 
 
