@@ -6,7 +6,7 @@ from math import comb
 import pytest
 
 from thenewboston.let_it_ride import engine
-from thenewboston.let_it_ride.rules import OPTIMAL_EDGE_PER_BET
+from thenewboston.let_it_ride.rules import OPTIMAL_EDGE_PER_BET, OPTIMAL_EDGE_PER_BET_V2
 
 RANKS = engine.RANKS
 CARDS = [(rank, suit) for rank in range(13) for suit in range(4)]
@@ -187,7 +187,7 @@ def spread(ranks):
     return max(ranks) - min(ranks)
 
 
-def published_first_decision(hand):
+def published_first_decision(hand, rules_version=1):
     """The strategy printed on the rules page for the first bet (three cards)."""
     ranks = sorted(rank for rank, _ in hand)
     high = sum(rank >= HIGH for rank in ranks)
@@ -197,8 +197,10 @@ def published_first_decision(hand):
         return False
     if len({suit for _, suit in hand}) == 1:
         gaps = spread(ranks) - 2
+        if rules_version == 2:
+            return (gaps == 0 and ranks[0] > 0) or (gaps == 1 and high >= 1) or (gaps == 2 and high >= 2)
         return (gaps <= 1 and high >= 1) or (gaps == 2 and high >= 2)
-    return ranks == [RANKS.index('T'), RANKS.index('J'), RANKS.index('Q')]
+    return rules_version == 1 and ranks == [RANKS.index('T'), RANKS.index('J'), RANKS.index('Q')]
 
 
 def published_second_decision(hand):
@@ -213,10 +215,17 @@ def published_second_decision(hand):
     return ranks[0] >= HIGH or (spread(ranks) == 3 and ranks[3] < RANKS.index('A'))
 
 
-def test_published_house_edge_and_strategy_are_exactly_the_best_play_over_every_deal():
+@pytest.mark.parametrize(
+    'rules_version,expected_edge,published_edge',
+    [(1, Fraction(7979, 249900), OPTIMAL_EDGE_PER_BET), (2, Fraction(37963, 1082900), OPTIMAL_EDGE_PER_BET_V2)],
+)
+def test_published_house_edge_and_strategy_are_exactly_the_best_play_over_every_deal(
+    rules_version, expected_edge, published_edge
+):
+    odds = dict(engine.paytable(rules_version))
     returns = {}
     for ranks, _, offsuit, suited in rank_patterns():
-        returns[ranks] = (engine.ODDS.get(offsuit, -1) + 1, None if suited is None else engine.ODDS.get(suited, -1) + 1)
+        returns[ranks] = (odds.get(offsuit, -1) + 1, None if suited is None else odds.get(suited, -1) + 1)
     # Three-card hands that differ only by which suit is which play identically: solve one of each.
     suit_maps = list(permutations(range(4)))
     classes = Counter()
@@ -238,12 +247,13 @@ def test_published_house_edge_and_strategy_are_exactly_the_best_play_over_every_
             everything += value
         # A bet is worth leaving out only when it returns more than itself on average.
         ride_first = everything > comb(49, 2)
-        assert published_first_decision(hand) is ride_first, hand
+        assert published_first_decision(hand, rules_version) is ride_first or everything == comb(49, 2), hand
         for fourth, total in by_fourth.items():
             ride_second = total > 48
-            assert published_second_decision((*hand, fourth)) is ride_second, (hand, fourth)
+            # In v2 some four-card straight draws are exactly even; either decision is optimal.
+            assert published_second_decision((*hand, fourth)) is ride_second or total == 48, (hand, fourth)
             returned += weight * ((total if ride_first else 48) + (total if ride_second else 48) + total)
     deals = comb(52, 3) * 49 * 48
     edge = Fraction(3 * deals - returned, deals)
-    assert edge == Fraction(7979, 249900)
-    assert OPTIMAL_EDGE_PER_BET == 7979 / 249900
+    assert edge == expected_edge
+    assert published_edge == float(expected_edge)

@@ -63,3 +63,75 @@ PLINKO_V1 = PlinkoRules(
     house_edge=1 - PLINKO_RETURN / PLINKO_PATHS,
     catalog_multiplier=50,
 )
+
+
+# Payouts are stored as integer fifths so a 0.2x pocket never rounds or uses float money arithmetic.
+PLINKO_V2_ROWS = 16
+PLINKO_V2_PATHS = 2**PLINKO_V2_ROWS
+PLINKO_V2_BET_INCREMENT = 5
+PLINKO_V2_PAYOUT_FIFTHS = (5000, 650, 130, 45, 20, 10, 1, 1, 1, 1, 1, 10, 20, 45, 130, 650, 5000)
+PLINKO_V2_MULTIPLIERS = tuple(
+    numerator // 5 if numerator % 5 == 0 else numerator / 5 for numerator in PLINKO_V2_PAYOUT_FIFTHS
+)
+PLINKO_V2_RETURN_FIFTHS = 324326
+
+
+class HighRiskPlinkoRules(PlinkoRules):
+    """Version 2: sixteen unbiased bounces, 1,000x edges and exact whole-TNB partial returns."""
+
+    def validate_amount(self, amount):
+        if amount % PLINKO_V2_BET_INCREMENT:
+            raise ValueError('Plinko wagers must be multiples of 5 TNB so 0.2x payouts remain whole TNB.')
+
+    def minimum_bet(self, configured):
+        return max(PLINKO_V2_BET_INCREMENT, (configured + 4) // PLINKO_V2_BET_INCREMENT * PLINKO_V2_BET_INCREMENT)
+
+    def outcome(self, random, selection):
+        draw = random.below(PLINKO_V2_PATHS)
+        path = [(draw >> shift) & 1 for shift in reversed(range(PLINKO_V2_ROWS))]
+        slot = sum(path)
+        return {'draw': draw, 'path': path, 'slot': slot, 'multiplier': PLINKO_V2_MULTIPLIERS[slot]}
+
+    def payout(self, amount, result):
+        self.validate_amount(amount)
+        return amount // PLINKO_V2_BET_INCREMENT * PLINKO_V2_PAYOUT_FIFTHS[result['slot']]
+
+    def catalog_data(self, maximum_bet):
+        return {
+            'bet_increment': PLINKO_V2_BET_INCREMENT,
+            'max_bet': maximum_bet(self.max_multiplier) // PLINKO_V2_BET_INCREMENT * PLINKO_V2_BET_INCREMENT,
+            'rows': PLINKO_V2_ROWS,
+            'payout_table': [
+                {'slot': slot, 'multiplier': multiplier, 'probability': comb(PLINKO_V2_ROWS, slot) / PLINKO_V2_PATHS}
+                for slot, multiplier in enumerate(PLINKO_V2_MULTIPLIERS)
+            ],
+        }
+
+    def verify(self):
+        if PLINKO_V2_ROWS != 16 or len(PLINKO_V2_PAYOUT_FIFTHS) != PLINKO_V2_ROWS + 1:
+            raise ValueError('Plinko must have sixteen rows and seventeen pockets.')
+        if PLINKO_V2_PAYOUT_FIFTHS != PLINKO_V2_PAYOUT_FIFTHS[::-1] or any(
+            type(numerator) is not int or numerator < 0 for numerator in PLINKO_V2_PAYOUT_FIFTHS
+        ):
+            raise ValueError('Plinko payouts must be symmetric nonnegative integer fifths.')
+        weights = [comb(PLINKO_V2_ROWS, slot) for slot in range(PLINKO_V2_ROWS + 1)]
+        if (
+            sum(weights) != PLINKO_V2_PATHS
+            or sum(numerator * weight for numerator, weight in zip(PLINKO_V2_PAYOUT_FIFTHS, weights, strict=True))
+            != PLINKO_V2_RETURN_FIFTHS
+        ):
+            raise ValueError('Plinko RTP must be 162163/163840.')
+        if max(PLINKO_V2_MULTIPLIERS) != 1000 or self.max_multiplier != 1000 or self.catalog_multiplier != 1000:
+            raise ValueError('Plinko maximum payout must be 1000x.')
+        if self.house_edge != 1 - PLINKO_V2_RETURN_FIFTHS / (PLINKO_V2_PATHS * PLINKO_V2_BET_INCREMENT):
+            raise ValueError('Plinko house edge does not match its payout table.')
+
+
+PLINKO_V2 = HighRiskPlinkoRules(
+    game='plinko',
+    version=2,
+    name='Plinko',
+    max_multiplier=1000,
+    house_edge=1 - PLINKO_V2_RETURN_FIFTHS / (PLINKO_V2_PATHS * PLINKO_V2_BET_INCREMENT),
+    catalog_multiplier=1000,
+)

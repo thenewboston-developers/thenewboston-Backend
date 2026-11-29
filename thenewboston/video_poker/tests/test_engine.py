@@ -7,16 +7,21 @@ import pytest
 
 from thenewboston.casino.fairness import FairRandom
 from thenewboston.video_poker import engine
-from thenewboston.video_poker.rules import OPTIMAL_RETURN, VIDEO_POKER_V1
+from thenewboston.video_poker.catalog import VIDEO_POKER
+from thenewboston.video_poker.rules import OPTIMAL_RETURN, OPTIMAL_RETURN_V2, VIDEO_POKER_V1, VIDEO_POKER_V2
 
 DECK = [rank + suit for suit in engine.SUITS for rank in engine.RANKS]
 ZERO_SEED = '00' * 32
 COMMITMENT = '00000000-0000-0000-0000-000000000001'
 
 
-def fair_deck(client_seed):
+def fair_deck(client_seed, rules_version=1):
     source = FairRandom(
-        server_seed=ZERO_SEED, client_seed=client_seed, commitment_id=COMMITMENT, game='video_poker', rules_version=1
+        server_seed=ZERO_SEED,
+        client_seed=client_seed,
+        commitment_id=COMMITMENT,
+        game='video_poker',
+        rules_version=rules_version,
     )
     return engine.shuffled_deck(source), source
 
@@ -129,6 +134,43 @@ def test_public_reference_vectors():
     state = engine.replay(deck, ['draw:10010'])
     assert state['hand'] == ['8D', '3D', 'JD', 'AD', 'QD']
     assert (state['category'], state['multiplier']) == ('flush', 6)
+
+
+def test_v2_royal_flush_reference_vector_and_legacy_royal_payout():
+    deck, _ = fair_deck('vector-5437', rules_version=2)
+    assert deck[:10] == ['AH', 'KH', 'QH', '10H', '6H', 'JH', '10C', 'JS', '7H', '3C']
+    state = engine.replay(deck, ['draw:11110'], rules_version=2)
+    assert state['hand'] == ['AH', 'KH', 'QH', '10H', 'JH']
+    assert (state['category'], state['multiplier']) == ('royal_flush', 800)
+    assert engine.replay(deck, ['draw:11110'], rules_version=1)['multiplier'] == 250
+
+
+def test_v2_full_pay_catalog_and_exact_published_return():
+    VIDEO_POKER_V2.verify()
+    assert VIDEO_POKER.default_version == 2
+    assert VIDEO_POKER.rules == (VIDEO_POKER_V1, VIDEO_POKER_V2)
+    data = VIDEO_POKER_V2.catalog_data(lambda multiplier: 0)
+    assert [row['multiplier'] for row in data['pay_table']] == [800, 50, 25, 9, 6, 4, 3, 2, 1]
+    assert data['optimal_return'] == OPTIMAL_RETURN_V2 == pytest.approx(0.9954390436951225)
+    assert VIDEO_POKER_V2.exposure({}, 5) == 3995
+    # Published optimal-play category counts for the full-pay 9/6 table, on a common denominator.
+    counts = [
+        493512264,
+        2178883296,
+        47093167764,
+        229475482596,
+        219554786160,
+        223837565784,
+        1484003070324,
+        2576946164148,
+        4277372890968,
+        10872274993896,
+    ]
+    multipliers = [800, 50, 25, 9, 6, 4, 3, 2, 1, 0]
+    assert sum(counts) == 19933230517200
+    assert Fraction(sum(count * multiplier for count, multiplier in zip(counts, multipliers)), sum(counts)) == Fraction(
+        *engine.OPTIMAL_RETURN_V2
+    )
 
 
 def test_deal_waits_for_one_draw_and_replacements_fill_discards_from_the_left():

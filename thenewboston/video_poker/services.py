@@ -31,12 +31,12 @@ def _verified(bet):
     )
     deck = engine.shuffled_deck(random)
     try:
-        state = engine.replay(deck, bet.result['actions'])
+        state = engine.replay(deck, bet.result['actions'], rules_version=bet.rules_version)
     except (ValueError, KeyError, TypeError) as exc:
         raise RuntimeError('Video Poker transcript verification failed; reservation retained') from exc
     if state != bet.result or bet.total_stake != bet.amount:
         raise RuntimeError('Video Poker state verification failed; reservation retained')
-    if bet.house_exposure != (engine.MAX_MULTIPLIER - 1) * bet.amount:
+    if bet.house_exposure != (engine.maximum_multiplier(bet.rules_version) - 1) * bet.amount:
         raise RuntimeError('Video Poker exposure verification failed; reservation retained')
     return seed, deck
 
@@ -66,7 +66,7 @@ def _expired(bet):
 
 def _check_wallet_capacity(bet, wallet, error):
     # Checked before any replacement card is derived, so a full wallet can never reject only winning draws.
-    if wallet.balance + engine.MAX_MULTIPLIER * bet.amount > MAX_SAFE_INTEGER:
+    if wallet.balance + engine.maximum_multiplier(bet.rules_version) * bet.amount > MAX_SAFE_INTEGER:
         raise error
 
 
@@ -76,7 +76,7 @@ def _timeout_locked(*, fund, bet, wallet):
     )
     seed, deck = _verified(bet)
     # Nobody chose discards, so the dealt hand stands exactly as it was dealt.
-    bet.result = engine.apply_action(bet.result, deck, engine.STAND_PAT)
+    bet.result = engine.apply_action(bet.result, deck, engine.STAND_PAT, rules_version=bet.rules_version)
     _settle(fund=fund, bet=bet, wallet=wallet, seed=seed, reason='timeout')
 
 
@@ -93,7 +93,7 @@ def act(*, user, request_id, action_id, action, expected_revision):
     bet = (
         CasinoBet.objects.select_for_update()
         .select_related('commitment')
-        .filter(user=user, request_id=request_id, game=GAME, rules_version=1)
+        .filter(user=user, request_id=request_id, game=GAME, rules_version__in=engine.RULES_VERSIONS)
         .first()
     )
     if bet is None:
@@ -117,7 +117,7 @@ def act(*, user, request_id, action_id, action, expected_revision):
         bet, wallet, CasinoError('The potential payout would exceed the wallet balance limit.', code='wallet_limit')
     )
     seed, deck = _verified(bet)
-    bet.result = engine.apply_action(bet.result, deck, action)
+    bet.result = engine.apply_action(bet.result, deck, action, rules_version=bet.rules_version)
     VideoPokerDraw.objects.create(bet=bet, action_id=action_id, action=action)
     safely_record(record_action_completed, bet, 'draw', expected_revision)
     _settle(fund=fund, bet=bet, wallet=wallet, seed=seed)
@@ -129,7 +129,12 @@ def act(*, user, request_id, action_id, action, expected_revision):
 def expire_hand(*, bet_id):
     fund = _locked_fund()
     bet = CasinoBet.objects.select_for_update().select_related('commitment').get(pk=bet_id)
-    if bet.game != GAME or bet.rules_version != 1 or bet.status == 'settled' or not _expired(bet):
+    if (
+        bet.game != GAME
+        or bet.rules_version not in engine.RULES_VERSIONS
+        or bet.status == 'settled'
+        or not _expired(bet)
+    ):
         return bet
     wallet = Wallet.objects.select_for_update().get(pk=bet.wallet_id)
     _timeout_locked(fund=fund, bet=bet, wallet=wallet)

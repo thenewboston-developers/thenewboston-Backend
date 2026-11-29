@@ -6,16 +6,16 @@ import pytest
 from thenewboston.casino.fairness import FairRandom
 from thenewboston.let_it_ride import engine
 from thenewboston.let_it_ride.catalog import LET_IT_RIDE
-from thenewboston.let_it_ride.rules import LET_IT_RIDE_V1
+from thenewboston.let_it_ride.rules import LET_IT_RIDE_V1, LET_IT_RIDE_V2
 
 
-def fair_random(client_seed='test-client'):
+def fair_random(client_seed='test-client', rules_version=1):
     return FairRandom(
         server_seed='00' * 32,
         client_seed=client_seed,
         commitment_id='00000000-0000-0000-0000-000000000001',
         game='let_it_ride',
-        rules_version=1,
+        rules_version=rules_version,
     )
 
 
@@ -30,6 +30,29 @@ def test_public_fairness_vectors_replay_unchanged():
     assert straight == (['KH', 'JS', 'TD'], ['QD', '9C'])
     assert engine.rank_hand([*straight[0], *straight[1]]) == 'straight'
     assert engine.deal(fair_random('vector-44')) == (['4D', '4H', '4C'], ['TH', '4S'])
+
+
+def test_v2_published_fairness_vector_uses_the_standard_straight_payout():
+    cards, community = engine.deal(fair_random('vector-320', rules_version=2))
+    assert (cards, community) == (['8S', 'QS', '9D'], ['JH', 'TS'])
+    state = engine.replay(cards, community, ['ride', 'ride'], ['first', 'second'], rules_version=2)
+    assert (state['hand'], state['odds'], engine.payout(9, state)) == ('straight', 5, 54)
+
+
+def test_v2_catalog_reserves_the_standard_royal_flush_and_preserves_v1():
+    LET_IT_RIDE_V1.verify()
+    LET_IT_RIDE_V2.verify()
+    assert LET_IT_RIDE.default_version == 2
+    assert LET_IT_RIDE.rules == (LET_IT_RIDE_V1, LET_IT_RIDE_V2)
+    assert LET_IT_RIDE_V2.multiplier({}) == LET_IT_RIDE_V2.max_multiplier == 1001
+    catalog = LET_IT_RIDE_V2.catalog_data(lambda multiplier: 10000 // (multiplier - 1))
+    assert catalog['max_bet'] == 9
+    assert [row['odds'] for row in catalog['paytable']] == [1000, 200, 50, 11, 8, 5, 3, 2, 1]
+    assert catalog['house_edge_per_bet'] == pytest.approx(0.035056791947548254)
+    royal = (['TS', 'JS', 'QS'], ['KS', 'AS'])
+    for version, payout in ((1, 303), (2, 3003)):
+        state = engine.replay(*royal, ['ride', 'ride'], ['first', 'second'], rules_version=version)
+        assert engine.payout(3, state) == payout
 
 
 @pytest.mark.parametrize('selection', [None, {}])
