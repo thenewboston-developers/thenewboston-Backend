@@ -14,15 +14,15 @@ from thenewboston.casino.registry import GameRegistry, get_rules, registry
 from thenewboston.casino.services import casino_summary
 from thenewboston.casino.views import BetSerializer
 from thenewboston.let_it_ride.catalog import LET_IT_RIDE
-from thenewboston.let_it_ride.rules import LET_IT_RIDE_V1
+from thenewboston.let_it_ride.rules import LET_IT_RIDE_V1, LET_IT_RIDE_V2
 from thenewboston.plinko.catalog import PLINKO
-from thenewboston.plinko.rules import PLINKO_V1
+from thenewboston.plinko.rules import PLINKO_V1, PLINKO_V2
 from thenewboston.roulette.catalog import ROULETTE
 from thenewboston.roulette.rules import ROULETTE_V1
 from thenewboston.slots.catalog import SLOTS
-from thenewboston.slots.rules import SLOTS_V1, SLOTS_V2
+from thenewboston.slots.rules import SLOTS_V1, SLOTS_V2, SLOTS_V3
 from thenewboston.video_poker.catalog import VIDEO_POKER
-from thenewboston.video_poker.rules import VIDEO_POKER_V1
+from thenewboston.video_poker.rules import VIDEO_POKER_V1, VIDEO_POKER_V2
 
 
 def test_installed_game_apps_register_catalogs_in_unchanged_order():
@@ -35,12 +35,17 @@ def test_installed_game_apps_register_catalogs_in_unchanged_order():
     assert registry.games == (SLOTS, ROULETTE, PLINKO, BLACKJACK, LET_IT_RIDE, VIDEO_POKER)
     assert get_rules('slots', 1) is SLOTS_V1
     assert get_rules('slots', 2) is SLOTS_V2
-    assert SLOTS.default_version == 2
+    assert get_rules('slots', 3) is SLOTS_V3
+    assert SLOTS.default_version == 3
     assert get_rules('roulette', 1) is ROULETTE_V1
     assert get_rules('blackjack', 1) is BLACKJACK_V1
     assert get_rules('plinko', 1) is PLINKO_V1
+    assert get_rules('plinko', 2) is PLINKO_V2
     assert get_rules('let_it_ride', 1) is LET_IT_RIDE_V1
+    assert get_rules('let_it_ride', 2) is LET_IT_RIDE_V2
     assert get_rules('video_poker', 1) is VIDEO_POKER_V1
+    assert get_rules('video_poker', 2) is VIDEO_POKER_V2
+    assert PLINKO.default_version == LET_IT_RIDE.default_version == VIDEO_POKER.default_version == 2
     assert list(BetSerializer().fields['game'].choices) == [
         'slots',
         'roulette',
@@ -57,7 +62,7 @@ def test_registration_order_does_not_change_public_catalog_order_and_ready_can_r
     local.register(SLOTS)
     local.register(SLOTS)
     assert local.games == (SLOTS, ROULETTE)
-    assert len(local.rules) == 4
+    assert len(local.rules) == 5
 
 
 def test_versions_are_not_overwritten_and_registry_is_read_only():
@@ -78,7 +83,7 @@ def test_versions_are_not_overwritten_and_registry_is_read_only():
         replace(SLOTS, rules=()),
         replace(SLOTS, rules=(SLOTS_V1, SLOTS_V1)),
         replace(SLOTS, rules=(ROULETTE_V1,)),
-        replace(SLOTS, default_version=3),
+        replace(SLOTS, default_version=99),
         replace(SLOTS, default_min_bet=0),
         replace(SLOTS, rules=(replace(SLOTS_V1, catalog_multiplier=1),)),
         replace(SLOTS, rules=(replace(SLOTS_V1, max_multiplier=100.5),)),
@@ -121,7 +126,7 @@ def test_missing_configuration_and_uninstalled_version_remain_closed():
     CasinoGameConfig.objects.update_or_create(game='roulette', defaults={'rules_version': 99})
     games = {game['id']: game for game in casino_summary()['games']}
     slots, roulette = games['slots'], games['roulette']
-    assert slots['rules_version'] == 2
+    assert slots['rules_version'] == 3
     assert not slots['enabled'] and not slots['available']
     assert roulette['rules_version'] == 99
     assert roulette['max_multiplier'] == 36
@@ -131,22 +136,22 @@ def test_missing_configuration_and_uninstalled_version_remain_closed():
 @pytest.mark.django_db
 def test_verification_dispatches_to_every_registered_ruleset(monkeypatch):
     called = []
-    monkeypatch.setattr(type(PLINKO_V1), 'verify', lambda self: called.append((self.game, self.version)))
-    monkeypatch.setattr(type(SLOTS_V1), 'verify', lambda self: called.append((self.game, self.version)))
-    monkeypatch.setattr(type(ROULETTE_V1), 'verify', lambda self: called.append((self.game, self.version)))
-    monkeypatch.setattr(type(BLACKJACK_V1), 'verify', lambda self: called.append((self.game, self.version)))
-    monkeypatch.setattr(type(LET_IT_RIDE_V1), 'verify', lambda self: called.append((self.game, self.version)))
-    monkeypatch.setattr(type(VIDEO_POKER_V1), 'verify', lambda self: called.append((self.game, self.version)))
+    for rules_type in {type(rules) for rules in registry.rules.values()}:
+        monkeypatch.setattr(rules_type, 'verify', lambda self: called.append((self.game, self.version)))
     call_command('verify_casino', stdout=StringIO())
     assert sorted(called) == [
         ('blackjack', 1),
         ('let_it_ride', 1),
+        ('let_it_ride', 2),
         ('plinko', 1),
+        ('plinko', 2),
         ('roulette', 1),
         ('roulette', 2),
         ('slots', 1),
         ('slots', 2),
+        ('slots', 3),
         ('video_poker', 1),
+        ('video_poker', 2),
     ]
 
 

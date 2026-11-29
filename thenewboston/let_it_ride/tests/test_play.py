@@ -99,6 +99,45 @@ def overdue(receipt):
     )
 
 
+@pytest.mark.parametrize('rules_version,odds', [(1, 100), (2, 1000)])
+@pytest.mark.parametrize('timed_out', [False, True])
+def test_royal_flush_keeps_its_reserved_paytable_across_configuration_changes(
+    client, funded, stack, rules_version, odds, timed_out
+):
+    wallet = Wallet.objects.get(owner=funded, currency__ticker='TNB')
+    wallet.balance += 900000
+    wallet.save(should_adjust_timestamps=False)
+    move_funds(user=funded, amount=900000, request_id=uuid4(), kind='deposit')
+    CasinoGameConfig.objects.filter(game='let_it_ride').update(rules_version=rules_version)
+    stack(['TS', 'JS', 'QS'], ['KS', 'AS'])
+    receipt = deal(client, funded, rules_version=rules_version)
+    bet = CasinoBet.objects.get(pk=receipt['id'])
+    assert (bet.house_exposure, bet.protected_amount) == (9 * odds, 9 * (odds + 1))
+    assert decide(client, receipt, 'ride', 0).status_code == 200
+    # A deployment changes new deals only. An open hand still uses the version that accepted its wager.
+    CasinoGameConfig.objects.filter(game='let_it_ride').update(rules_version=3 - rules_version)
+    if timed_out:
+        overdue(receipt)
+        assert expire_let_it_ride_hands()['settled'] == 1
+        result = client.get(f'/api/casino/bets/{receipt["request_id"]}').data
+        expected_payout = 3 + 6 * (odds + 1)  # The undecided second bet is pulled; the first and third ride.
+    else:
+        response = decide(client, receipt, 'ride', 1)
+        assert response.status_code == 200
+        result = response.data
+        expected_payout = 9 * (odds + 1)
+    assert (result['rules_version'], result['result']['odds'], result['payout']) == (
+        rules_version,
+        odds,
+        expected_payout,
+    )
+    assert result['profit'] == expected_payout - 9
+    assert result['settlement_reason'] == ('timeout' if timed_out else 'completed')
+    assert reconcile_fund()['reserved'] == 0
+    assert CasinoLedgerEntry.objects.filter(bet=bet, kind='payout').count() == 1
+    assert client.get(f'/api/casino/bets/{receipt["request_id"]}').data['payout'] == expected_payout
+
+
 def test_the_deal_takes_three_bets_and_shows_only_the_player_cards(client, funded, stack):
     stack(*MADE)
     receipt = deal(client, funded)

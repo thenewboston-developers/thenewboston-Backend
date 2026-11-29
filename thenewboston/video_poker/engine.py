@@ -1,4 +1,4 @@
-"""Immutable Jacks or Better Video Poker v1. No database or money mutations occur in this module."""
+"""Immutable Jacks or Better paytables and deal rules. No database or money mutations occur here."""
 
 from collections import Counter
 from copy import deepcopy
@@ -21,6 +21,8 @@ PAY_TABLE = (
     ('two_pair', 'Two Pair', 2),
     ('jacks_or_better', 'Jacks or Better', 1),
 )
+PAY_TABLE_V2 = (('royal_flush', 'Royal Flush', 800), *PAY_TABLE[1:])
+RULES_VERSIONS = (1, 2)
 MULTIPLIERS = {**{hand: multiplier for hand, _, multiplier in PAY_TABLE}, 'nothing': 0}
 MAX_MULTIPLIER = 250
 # Rank indexes follow RANKS: a pair of jacks, queens, kings or aces returns the stake.
@@ -42,6 +44,21 @@ HAND_COUNTS = {
 }
 # Return of the strategy that maximizes every hand's expected payout, from enumerating every deal and every hold.
 OPTIMAL_RETURN = (35523565111, 36110924850)
+# Full-pay 9/6, royal 800 at every wager. Exact weighted return from the published optimal-play counts:
+# https://wizardofodds.com/games/video-poker/tables/jacks-or-better/ (the "9-6" table).
+OPTIMAL_RETURN_V2 = (1653526326983, 1661102543100)
+
+
+def pay_table(rules_version):
+    if rules_version == 1:
+        return PAY_TABLE
+    if rules_version == 2:
+        return PAY_TABLE_V2
+    raise ValueError('Unsupported Video Poker rules version.')
+
+
+def maximum_multiplier(rules_version):
+    return max(multiplier for _, _, multiplier in pay_table(rules_version))
 
 
 def classify(ranks, flush):
@@ -131,7 +148,7 @@ def parse_action(action):
     return [flag == '1' for flag in action[5:]]
 
 
-def apply_action(state, deck, action):
+def apply_action(state, deck, action, *, rules_version=1):
     held = parse_action(action)
     if state['phase'] != 'draw':
         raise ValueError('That action is not available for this hand.')
@@ -144,14 +161,15 @@ def apply_action(state, deck, action):
     state['revision'] += 1
     state['phase'] = 'settled'
     state['category'] = evaluate(state['hand'])
-    state['multiplier'] = MULTIPLIERS[state['category']]
+    multipliers = {**{hand: multiplier for hand, _, multiplier in pay_table(rules_version)}, 'nothing': 0}
+    state['multiplier'] = multipliers[state['category']]
     return state
 
 
-def replay(deck, actions):
+def replay(deck, actions, *, rules_version=1):
     if not isinstance(actions, list) or len(actions) > 1:
         raise ValueError('Invalid Video Poker action transcript.')
     state = initial_state(deck)
     for action in actions:
-        state = apply_action(state, deck, action)
+        state = apply_action(state, deck, action, rules_version=rules_version)
     return state

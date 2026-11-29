@@ -81,6 +81,54 @@ def expire(bet):
     bet.refresh_from_db()
 
 
+@pytest.mark.parametrize('rules_version,multiplier', [(1, 250), (2, 800)])
+@pytest.mark.parametrize('amount', [1, 5])
+@pytest.mark.parametrize('timed_out', [False, True])
+def test_royal_flush_uses_its_accepted_version_for_draw_and_timeout_after_configuration_changes(
+    treasury, dmitry_tnb_wallet, monkeypatch, rules_version, multiplier, amount, timed_out
+):
+    owner_wallet = Wallet.objects.get(owner=treasury, currency__ticker='TNB')
+    owner_wallet.balance += 900000
+    owner_wallet.save(should_adjust_timestamps=False)
+    move_funds(user=treasury, amount=900000, request_id=uuid4(), kind='deposit')
+    CasinoGameConfig.objects.filter(game='video_poker').update(rules_version=rules_version)
+    deck = ['10S', 'JS', 'QS', 'KS', 'AS', '2H', '9C', '5D', '8H', '3D'] if timed_out else ROYAL
+    monkeypatch.setattr(engine, 'shuffled_deck', lambda random: list(deck))
+    user = dmitry_tnb_wallet.owner
+    bet, _, _ = place_bet(**request(user, amount=amount, rules_version=rules_version))
+    assert (bet.house_exposure, bet.protected_amount) == ((multiplier - 1) * amount, multiplier * amount)
+    CasinoGameConfig.objects.filter(game='video_poker').update(rules_version=3 - rules_version)
+    if timed_out:
+        expire(bet)
+        assert expire_video_poker_hands()['settled'] == 1
+        bet.refresh_from_db()
+    else:
+        bet, _, _ = act(**action(user, bet, action='draw:11110'))
+    assert (bet.rules_version, bet.result['category'], bet.result['multiplier'], bet.payout) == (
+        rules_version,
+        'royal_flush',
+        multiplier,
+        multiplier * amount,
+    )
+    assert bet.settlement_reason == ('timeout' if timed_out else 'completed')
+    assert reconcile_fund()['reserved'] == 0
+    assert CasinoLedgerEntry.objects.filter(bet=bet, kind='payout').count() == 1
+    assert bet_receipt(bet)['payout'] == multiplier * amount
+
+
+def test_v2_draw_checks_wallet_capacity_for_the_full_800_times_return(treasury, dmitry_tnb_wallet):
+    CasinoGameConfig.objects.filter(game='video_poker').update(rules_version=2)
+    user = dmitry_tnb_wallet.owner
+    bet, _, _ = place_bet(**request(user, amount=1, rules_version=2))
+    Wallet.objects.filter(pk=dmitry_tnb_wallet.pk).update(balance=MAX_SAFE_INTEGER - 799)
+    with pytest.raises(CasinoError) as error:
+        act(**action(user, bet))
+    assert error.value.data['code'] == 'wallet_limit'
+    bet.refresh_from_db()
+    assert bet.status == 'open' and bet.protected_amount == 800
+    assert not CasinoLedgerEntry.objects.filter(bet=bet, kind='payout').exists()
+
+
 def test_migration_enables_the_game_without_funding_it_and_rollback_only_closes_it():
     migration = import_module('thenewboston.video_poker.migrations.0002_initial_configuration')
     CasinoGameConfig.objects.filter(game='video_poker').delete()

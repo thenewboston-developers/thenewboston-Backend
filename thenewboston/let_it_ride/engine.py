@@ -1,4 +1,4 @@
-"""Let It Ride version 1: the deck, the deal, hand ranking and the state of a hand. No database and no money here."""
+"""Versioned Let It Ride paytables, deal and hand state. No database or money mutations occur here."""
 
 from collections import Counter
 
@@ -20,6 +20,19 @@ PAYTABLE = (
     ('two_pair', 2),
     ('tens_or_better', 1),
 )
+# Keep version 1 intact: an accepted hand always finishes with the paytable it reserved.
+PAYTABLE_V2 = (
+    ('royal_flush', 1000),
+    ('straight_flush', 200),
+    ('four_of_a_kind', 50),
+    ('full_house', 11),
+    ('flush', 8),
+    ('straight', 5),
+    ('three_of_a_kind', 3),
+    ('two_pair', 2),
+    ('tens_or_better', 1),
+)
+RULES_VERSIONS = (1, 2)
 ODDS = dict(PAYTABLE)
 MAX_ODDS = max(ODDS.values())
 NO_WIN = 'no_win'
@@ -27,6 +40,18 @@ ACTIONS = ('ride', 'pull')
 # Lowest rank of a pair that pays: tens.
 PAYING_PAIR = RANKS.index('T')
 WHEEL = [0, 1, 2, 3, 12]
+
+
+def paytable(rules_version):
+    if rules_version == 1:
+        return PAYTABLE
+    if rules_version == 2:
+        return PAYTABLE_V2
+    raise ValueError('Unsupported Let It Ride rules version.')
+
+
+def maximum_odds(rules_version):
+    return max(odds for _, odds in paytable(rules_version))
 
 
 def deal(random):
@@ -96,7 +121,7 @@ def visible_cards(state):
     return state['cards'] + state['community'][: len(state['decisions'])]
 
 
-def apply_action(state, action, action_id=None):
+def apply_action(state, action, action_id=None, *, rules_version=1):
     """The state after deciding the next bet. The second decision turns the last card and finishes the hand."""
     if state['phase'] == 'settled' or action not in ACTIONS:
         raise ValueError('That action is not available for this hand.')
@@ -111,17 +136,17 @@ def apply_action(state, action, action_id=None):
         'phase': 'settled' if finished else 'second',
         'riding': BETS - decisions.count('pull'),
         'hand': hand,
-        'odds': ODDS.get(hand, 0) if finished else None,
+        'odds': dict(paytable(rules_version)).get(hand, 0) if finished else None,
     }
 
 
-def replay(cards, community, decisions, action_ids):
+def replay(cards, community, decisions, action_ids, *, rules_version=1):
     """Rebuild a hand from its deal and its recorded decisions."""
     if len(decisions) != len(action_ids) or len(decisions) > BETS - 1:
         raise ValueError('A hand has at most two decisions, each with its action.')
     state = initial_state(cards, community)
     for action, action_id in zip(decisions, action_ids):
-        state = apply_action(state, action, action_id)
+        state = apply_action(state, action, action_id, rules_version=rules_version)
     return state
 
 

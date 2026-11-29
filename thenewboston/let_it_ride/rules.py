@@ -8,9 +8,14 @@ from . import engine
 
 # Exact expected loss with the best decisions on every hand, as a share of one of the three bets.
 OPTIMAL_EDGE_PER_BET = 7979 / 249900
+OPTIMAL_EDGE_PER_BET_V2 = 37963 / 1082900
 
 
 class LetItRideRules(GameRules):
+    @property
+    def edge_per_bet(self):
+        return {1: OPTIMAL_EDGE_PER_BET, 2: OPTIMAL_EDGE_PER_BET_V2}[self.version]
+
     def normalize_selection(self, selection):
         if selection not in (None, {}):
             raise ValueError('Let It Ride does not accept a selection.')
@@ -26,7 +31,7 @@ class LetItRideRules(GameRules):
 
     def multiplier(self, selection):
         # Worst case for the casino: all three bets ride and the hand is a royal flush.
-        return engine.MAX_ODDS + 1
+        return engine.maximum_odds(self.version) + 1
 
     def outcome(self, random, selection):
         return engine.initial_state(*engine.deal(random))
@@ -57,25 +62,30 @@ class LetItRideRules(GameRules):
             'max_bet': maximum_bet(self.catalog_multiplier) // engine.BETS * engine.BETS,
             'bet_increment': engine.BETS,
             'bets': engine.BETS,
-            'paytable': [{'hand': hand, 'odds': odds} for hand, odds in engine.PAYTABLE],
-            'house_edge_per_bet': OPTIMAL_EDGE_PER_BET,
+            'paytable': [{'hand': hand, 'odds': odds} for hand, odds in engine.paytable(self.version)],
+            'house_edge_per_bet': self.edge_per_bet,
             'timeout_seconds': engine.TIMEOUT_SECONDS,
         }
 
     def verify(self):
-        if dict(engine.PAYTABLE) != {
-            'royal_flush': 100,
-            'straight_flush': 50,
-            'four_of_a_kind': 25,
-            'full_house': 15,
-            'flush': 10,
-            'straight': 6,
+        if dict(engine.paytable(self.version)) != {
+            'royal_flush': 100 if self.version == 1 else 1000,
+            'straight_flush': 50 if self.version == 1 else 200,
+            'four_of_a_kind': 25 if self.version == 1 else 50,
+            'full_house': 15 if self.version == 1 else 11,
+            'flush': 10 if self.version == 1 else 8,
+            'straight': 6 if self.version == 1 else 5,
             'three_of_a_kind': 3,
             'two_pair': 2,
             'tens_or_better': 1,
         }:
             raise ValueError('The Let It Ride paytable changed.')
-        if not self.multiplier({}) == self.max_multiplier == self.catalog_multiplier == engine.MAX_ODDS + 1 == 101:
+        if (
+            not self.multiplier({})
+            == self.max_multiplier
+            == self.catalog_multiplier
+            == (101 if self.version == 1 else 1001)
+        ):
             raise ValueError('Let It Ride exposure must cover three riding bets on a royal flush.')
         if len(set(engine.DECK)) != 52 or engine.BETS != 3:
             raise ValueError('Let It Ride needs one 52-card deck and three bets.')
@@ -95,7 +105,7 @@ class LetItRideRules(GameRules):
         }
         if any(engine.rank_hand(list(cards)) != hand for cards, hand in samples.items()):
             raise ValueError('Let It Ride hand ranking failed.')
-        if self.house_edge != OPTIMAL_EDGE_PER_BET / engine.BETS:
+        if self.house_edge != self.edge_per_bet / engine.BETS:
             raise ValueError('The Let It Ride house edge does not match its paytable.')
 
 
@@ -107,5 +117,15 @@ LET_IT_RIDE_V1 = LetItRideRules(
     # Expected loss with the best decisions, as a share of the three bets staked at the deal.
     house_edge=OPTIMAL_EDGE_PER_BET / engine.BETS,
     catalog_multiplier=101,
+    settlement_mode='interactive',
+)
+
+LET_IT_RIDE_V2 = LetItRideRules(
+    game='let_it_ride',
+    version=2,
+    name='Let It Ride',
+    max_multiplier=1001,
+    house_edge=OPTIMAL_EDGE_PER_BET_V2 / engine.BETS,
+    catalog_multiplier=1001,
     settlement_mode='interactive',
 )

@@ -79,3 +79,67 @@ class VariedLossSlotsRules(SlotsRules):
 SLOTS_V2 = VariedLossSlotsRules(
     game='slots', version=2, name='Slots', max_multiplier=100, house_edge=0.04, catalog_multiplier=100
 )
+
+
+# Version 3 has its own outcome scale and symbols. Historical versions above remain unchanged.
+SLOT_V3_WEIGHTS = (
+    (0, 68055),
+    (1, 14000),
+    (2, 12000),
+    (5, 4000),
+    (10, 1500),
+    (25, 300),
+    (50, 100),
+    (100, 30),
+    (250, 10),
+    (1000, 5),
+)
+SLOT_V3_REEL_SYMBOLS = ('cherry', 'lemon', 'bell', 'bar', 'star', 'diamond', 'seven', 'crown', 'gold_seven')
+SLOT_V3_SYMBOLS = {
+    multiplier: [symbol] * 3 for (multiplier, _), symbol in zip(SLOT_V3_WEIGHTS[1:], SLOT_V3_REEL_SYMBOLS, strict=True)
+}
+SLOT_V3_LOSING_LINES = tuple(list(line) for line in permutations(SLOT_V3_REEL_SYMBOLS, 3))
+
+
+class JackpotSlotsRules(SlotsRules):
+    """Version 3: 96% RTP, with a 1,000x prize on five of 100,000 equally likely draws."""
+
+    def outcome(self, random, selection):
+        draw = random.below(100000)
+        cursor = 0
+        for multiplier, weight in SLOT_V3_WEIGHTS:
+            cursor += weight
+            if draw < cursor:
+                symbols = (
+                    SLOT_V3_SYMBOLS[multiplier]
+                    if multiplier
+                    else SLOT_V3_LOSING_LINES[draw % len(SLOT_V3_LOSING_LINES)]
+                )
+                return {'draw': draw, 'multiplier': multiplier, 'symbols': list(symbols)}
+        raise AssertionError('Invalid slot probability table')
+
+    def catalog_data(self, maximum_bet):
+        return {
+            'payout_table': [
+                {'multiplier': multiplier, 'probability': weight / 100000} for multiplier, weight in SLOT_V3_WEIGHTS
+            ]
+        }
+
+    def verify(self):
+        if sum(weight for _, weight in SLOT_V3_WEIGHTS) != 100000:
+            raise ValueError('Slot probabilities do not sum to 100%.')
+        if sum(multiplier * weight for multiplier, weight in SLOT_V3_WEIGHTS) != 96000 or self.house_edge != 0.04:
+            raise ValueError('Slot RTP is not 96%.')
+        if max(multiplier for multiplier, _ in SLOT_V3_WEIGHTS) != 1000 or (
+            self.max_multiplier != 1000 or self.catalog_multiplier != 1000
+        ):
+            raise ValueError('Slot maximum payout is not 1000x.')
+        if len({tuple(line) for line in SLOT_V3_LOSING_LINES}) != 504 or any(
+            len(set(line)) != 3 for line in SLOT_V3_LOSING_LINES
+        ):
+            raise ValueError('Losing slot lines must be 504 distinct lines of three different symbols.')
+
+
+SLOTS_V3 = JackpotSlotsRules(
+    game='slots', version=3, name='Slots', max_multiplier=1000, house_edge=0.04, catalog_multiplier=1000
+)

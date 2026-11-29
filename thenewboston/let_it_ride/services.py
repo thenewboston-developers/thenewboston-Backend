@@ -30,12 +30,18 @@ def _verified(bet):
         rules_version=bet.rules_version,
     )
     try:
-        state = engine.replay(*engine.deal(random), bet.result['decisions'], bet.result['action_ids'])
+        state = engine.replay(
+            *engine.deal(random), bet.result['decisions'], bet.result['action_ids'], rules_version=bet.rules_version
+        )
     except (ValueError, KeyError, TypeError) as exc:
         raise RuntimeError('Let It Ride transcript verification failed; reservation retained') from exc
     if state != bet.result:
         raise RuntimeError('Let It Ride state verification failed; reservation retained')
-    if bet.amount % engine.BETS or bet.total_stake != bet.amount or bet.house_exposure != engine.MAX_ODDS * bet.amount:
+    if (
+        bet.amount % engine.BETS
+        or bet.total_stake != bet.amount
+        or bet.house_exposure != engine.maximum_odds(bet.rules_version) * bet.amount
+    ):
         raise RuntimeError('Let It Ride stake verification failed; reservation retained')
     return seed
 
@@ -64,7 +70,7 @@ def _finish(*, fund, bet, wallet, seed, reason='completed'):
 def _time_out(*, fund, bet, wallet, seed):
     state = bet.result
     while state['phase'] != 'settled':
-        state = engine.apply_action(state, engine.timeout_action(state))
+        state = engine.apply_action(state, engine.timeout_action(state), rules_version=bet.rules_version)
     bet.result = state
     _finish(fund=fund, bet=bet, wallet=wallet, seed=seed, reason='timeout')
 
@@ -81,7 +87,7 @@ def act(*, user, request_id, action_id, action, expected_revision):
     bet = (
         CasinoBet.objects.select_for_update()
         .select_related('commitment')
-        .filter(user=user, request_id=request_id, game=GAME, rules_version=1)
+        .filter(user=user, request_id=request_id, game=GAME, rules_version__in=engine.RULES_VERSIONS)
         .first()
     )
     if bet is None:
@@ -106,7 +112,7 @@ def act(*, user, request_id, action_id, action, expected_revision):
         return bet, fund, wallet
     if state['revision'] != expected_revision:
         raise CasinoError('This hand has changed. Refresh before acting.', code='revision_conflict', status=409)
-    bet.result = engine.apply_action(state, action, action_id)
+    bet.result = engine.apply_action(state, action, action_id, rules_version=bet.rules_version)
     safely_record(record_action_completed, bet, action, expected_revision)
     _finish(fund=fund, bet=bet, wallet=wallet, seed=seed)
     return bet, fund, wallet
@@ -117,7 +123,12 @@ def expire_hand(*, bet_id):
     """Trusted worker entry point: finish one overdue hand. Never accepts a client-supplied decision or payout."""
     fund = _locked_fund()
     bet = CasinoBet.objects.select_for_update().select_related('commitment').get(pk=bet_id)
-    if bet.game != GAME or bet.rules_version != 1 or bet.status == 'settled' or not _expired(bet):
+    if (
+        bet.game != GAME
+        or bet.rules_version not in engine.RULES_VERSIONS
+        or bet.status == 'settled'
+        or not _expired(bet)
+    ):
         return bet
     wallet = Wallet.objects.select_for_update().get(pk=bet.wallet_id)
     _time_out(fund=fund, bet=bet, wallet=wallet, seed=_verified(bet))
