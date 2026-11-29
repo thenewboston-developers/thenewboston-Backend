@@ -32,6 +32,7 @@ from .rules import (
     BUILDING_CAPACITY,
     BUILDINGS,
     DEFENSES,
+    FACILITIES,
     GATHER_CAPACITY,
     LAND,
     MAX_MEMBERS,
@@ -800,6 +801,24 @@ def _retime(order, times, now):
         job.update(start_at=start.isoformat(), end_at=end.isoformat(), status='working' if start <= now else 'queued')
 
 
+def _has_facility(state, tribe_id, item):
+    return any(item in plot['buildings'] for plot in state['plots'] if plot['tribe_id'] == tribe_id)
+
+
+def _single_facility(state, tribe_id, item):
+    """A furnace or a workshop serves every member from any plot, so a tribe never gets a second one."""
+    if _has_facility(state, tribe_id, item):
+        raise ValidationError(f'Your tribe already has a {_name(item)}. One serves every member, from any plot.')
+    if any(
+        job['tribe_id'] == tribe_id
+        and job['kind'] == 'build'
+        and job['item'] == item
+        and job['status'] not in ('cancelled', 'completed')
+        for job in state['jobs']
+    ):
+        raise ValidationError(f'A {_name(item)} is already being built for your tribe. One serves every member.')
+
+
 def _queue(tournament, tribe, user, data, now):
     state = tournament.state
     kind = _choice(data, 'kind', ('gather', 'craft', 'build'))
@@ -830,11 +849,11 @@ def _queue(tournament, tribe, user, data, now):
         quantity = 1 if kind == 'build' else _integer(data, 'quantity', 1, 1000)
         recipe = RECIPES[item]
         seconds = recipe['seconds'] * quantity
-        if recipe['facility'] and not any(
-            recipe['facility'] in p['buildings'] for p in state['plots'] if p['tribe_id'] == tribe['id']
-        ):
+        if recipe['facility'] and not _has_facility(state, tribe['id'], recipe['facility']):
             raise ValidationError(f'Build a {recipe["facility"]} before manufacturing this item.')
         if kind == 'build':
+            if item in FACILITIES:
+                _single_facility(state, tribe['id'], item)
             reserved = [
                 j
                 for j in state['jobs']
@@ -1218,6 +1237,12 @@ def _active_action(tournament, tribe, user, action, data, now):
             )
     elif action == 'create_work_order':
         item = _choice(data, 'item', [*TRADE_ITEMS, *UNITS, *DEFENSES, *BUILDINGS])
+        if item in FACILITIES:
+            # Progress on a building is counted from what the tribe goes on to build, and it only ever builds one
+            if _integer(data, 'quantity', 1, 1_000_000) > 1:
+                raise ValidationError(f'A tribe has one {_name(item)}, so ask for 1.')
+            if _has_facility(state, tribe['id'], item):
+                raise ValidationError(f'Your tribe already has a {_name(item)}. One serves every member.')
         order = {
             'id': _id(state),
             'tribe_id': tribe['id'],

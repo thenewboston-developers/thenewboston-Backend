@@ -27,6 +27,9 @@ BUILDINGS = {
     'furnace': {'land': list(LAND), 'resource': None},
     'workshop': {'land': list(LAND), 'resource': None},
 }
+# A furnace or a workshop serves every member from whichever plot it stands on, so a tribe has at most one of each.
+# Every other building improves gathering on the one plot it stands on, and each such plot can have its own.
+FACILITIES = [building for building, rules in BUILDINGS.items() if rules['resource'] is None]
 RECIPES = {
     'lumber': {'inputs': {'timber': 2}, 'seconds': 120, 'facility': None},
     'iron_ingot': {'inputs': {'iron_ore': 2, 'coal': 1}, 'seconds': 180, 'facility': 'furnace'},
