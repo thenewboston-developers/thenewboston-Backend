@@ -456,6 +456,8 @@ def _serialize(tournament, user, request=None):
     ]
     for job in jobs:
         job.pop('inputs', None)
+        if _placed(job['item']):
+            job['destination'] = None
         if job['tribe_id'] != own_id and tournament.status != 'finished':
             job.pop('target_id', None)
     messages = [m for m in state['messages'] if own_id is not None and own_id in (m['from_tribe_id'], m['to_tribe_id'])]
@@ -732,6 +734,72 @@ def _placement(state, plot_id, quantity, exclude_unit=None):
         )
 
 
+def _placed(item):
+    """Buildings, soldiers and defenses stand on the plot they were made on. They never enter a pack or warehouse."""
+    return item in BUILDINGS or item in UNITS or item in DEFENSES
+
+
+def _deposit_full(state, plot_id, start, end, user_id):
+    """Whether one more worker on the plot between start and end would put too many there at once.
+
+    A player's own jobs run one after another, never together, so only other players' workers are counted.
+    """
+    events = [(start, 1), (end, -1)]
+    for other in state['jobs']:
+        if (
+            other['kind'] != 'gather'
+            or other['plot_id'] != plot_id
+            or other['user_id'] == user_id
+            or other['status'] in ('cancelled', 'completed')
+        ):
+            continue
+        other_start, other_end = parse_datetime(other['start_at']), parse_datetime(other['end_at'])
+        if other_start < end and other_end > start:
+            events.extend([(max(start, other_start), 1), (min(end, other_end), -1)])
+    # Sweep interval endpoints rather than counting all overlapping bookings.
+    occupancy = 0
+    for _, change in sorted(events):
+        occupancy += change
+        if occupancy > GATHER_CAPACITY:
+            return True
+    return False
+
+
+def _unstarted(state, user_id):
+    """The worker's jobs that have not begun, in the order they are due to run."""
+    jobs = [j for j in state['jobs'] if j['user_id'] == user_id and j['status'] == 'queued']
+    return sorted(jobs, key=lambda j: (parse_datetime(j['start_at']), j['id']))
+
+
+def _timetable(state, user_id, order, now):
+    """New start and end times that run the worker's unstarted jobs back to back in the given order.
+
+    Work already under way keeps its times and everything else follows it without a pause. Nothing is changed
+    here: a gathering job that would land on a full deposit is refused before any time moves.
+    """
+    cursor = max(
+        [now]
+        + [parse_datetime(j['end_at']) for j in state['jobs'] if j['user_id'] == user_id and j['status'] == 'working']
+    )
+    times = {}
+    for job in order:
+        start = cursor
+        cursor = start + (parse_datetime(job['end_at']) - parse_datetime(job['start_at']))
+        if job['kind'] == 'gather' and _deposit_full(state, job['plot_id'], start, cursor, user_id):
+            raise ValidationError(
+                f'Five workers are already gathering {_name(job["item"])} on that plot at the new time. '
+                'Try a different order.'
+            )
+        times[job['id']] = (start, cursor)
+    return times
+
+
+def _retime(order, times, now):
+    for job in order:
+        start, end = times[job['id']]
+        job.update(start_at=start.isoformat(), end_at=end.isoformat(), status='working' if start <= now else 'queued')
+
+
 def _queue(tournament, tribe, user, data, now):
     state = tournament.state
     kind = _choice(data, 'kind', ('gather', 'craft', 'build'))
@@ -789,27 +857,8 @@ def _queue(tournament, tribe, user, data, now):
         raise ValidationError('Your worker queue cannot exceed 24 hours.')
     if end > tournament.ends_at:
         raise ValidationError('This assignment would finish after the final battle.')
-    if kind == 'gather':
-        overlaps = [
-            j
-            for j in state['jobs']
-            if j['kind'] == 'gather'
-            and j['plot_id'] == plot['id']
-            and j['status'] not in ('cancelled', 'completed')
-            and parse_datetime(j['start_at']) < end
-            and parse_datetime(j['end_at']) > start
-        ]
-        # Sweep interval endpoints rather than counting all overlapping bookings.
-        events = [(start, 1), (end, -1)]
-        for other in overlaps:
-            events.extend(
-                [(max(start, parse_datetime(other['start_at'])), 1), (min(end, parse_datetime(other['end_at'])), -1)]
-            )
-        occupancy = 0
-        for _, change in sorted(events):
-            occupancy += change
-            if occupancy > GATHER_CAPACITY:
-                raise ValidationError('This deposit already has five workers during that time.')
+    if kind == 'gather' and _deposit_full(state, plot['id'], start, end, user.pk):
+        raise ValidationError('This deposit already has five workers during that time.')
     target_id = data.get('target_id')
     if target_id is not None:
         target_id = _integer(data, 'target_id')
@@ -832,16 +881,16 @@ def _queue(tournament, tribe, user, data, now):
         'end_at': end.isoformat(),
         'status': 'working' if start <= now else 'queued',
         'source': source,
-        'destination': destination,
+        'destination': None if _placed(item) else destination,
         'inputs': inputs,
         'target_id': target_id,
     }
     state['jobs'].append(job)
-    bound = '' if item in BUILDINGS or item in UNITS or item in DEFENSES else f' for {_place(destination)}'
+    bound = '' if _placed(item) else f' for {_place(destination)}'
     _log(tournament, tribe['id'], user.pk, f'Queued {quantity} {_name(item)} ({kind}){bound}.')
 
 
-def _cancel_job(tournament, tribe, user, data):
+def _cancel_job(tournament, tribe, user, data, now):
     job = _find(tournament.state['jobs'], _integer(data, 'job_id'), 'Job')
     if job['user_id'] != user.pk:
         raise PermissionDenied('Only the worker can cancel their assignment.')
@@ -851,10 +900,38 @@ def _cancel_job(tournament, tribe, user, data):
     for item, amount in job['inputs'].items():
         _items(inventory, item, amount * (job['quantity'] - job['completed']))
     job['status'] = 'cancelled'
-    # Keep later reservations at their advertised times; shifting would violate
-    # other workers' gathering-capacity reservations. They can be cancelled too.
+    # The work behind it moves up so the worker is not left idle. When that would put a gathering job on a
+    # deposit that is full at the earlier time, the rest of the queue keeps the times it had.
+    queue = _unstarted(tournament.state, user.pk)
+    try:
+        _retime(queue, _timetable(tournament.state, user.pk, queue, now), now)
+    except ValidationError:
+        pass
     returned = f' and unused materials went back to {_place(job["source"])}' if job['inputs'] else ''
     _log(tournament, tribe['id'], user.pk, f'Cancelled an assignment; completed work was kept{returned}.')
+
+
+def _waiting_job(state, user, job_id):
+    job = _find(state['jobs'], job_id, 'Job')
+    if job['user_id'] != user.pk:
+        raise PermissionDenied('Only the worker can reorder their assignments.')
+    if job['status'] != 'queued':
+        raise ValidationError('Only work that has not started can be moved.')
+    return job
+
+
+def _move_job(tournament, user, data, now):
+    """Put one unstarted job in front of another, or last, and run the worker's queue back to back in that order."""
+    state = tournament.state
+    job = _waiting_job(state, user, _integer(data, 'job_id'))
+    before = None
+    if data.get('before_job_id') is not None:
+        before = _waiting_job(state, user, _integer(data, 'before_job_id'))
+        if before is job:
+            raise ValidationError('Choose a different assignment to move this one in front of.')
+    queue = [j for j in _unstarted(state, user.pk) if j is not job]
+    queue.insert(queue.index(before) if before else len(queue), job)
+    _retime(queue, _timetable(state, user.pk, queue, now), now)
 
 
 def _restore_units(state, listing, tribe_id, controller_id, plot_id, quantity):
@@ -1046,7 +1123,9 @@ def _active_action(tournament, tribe, user, action, data, now):
     elif action == 'queue':
         _queue(tournament, tribe, user, data, now)
     elif action == 'cancel_job':
-        _cancel_job(tournament, tribe, user, data)
+        _cancel_job(tournament, tribe, user, data, now)
+    elif action == 'move_job':
+        _move_job(tournament, user, data, now)
     elif action in ('create_listing', 'fill_listing', 'cancel_listing'):
         _trade(tournament, tribe, user, action, data)
     elif action == 'transfer_items':
