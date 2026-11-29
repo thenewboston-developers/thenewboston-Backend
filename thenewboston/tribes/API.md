@@ -19,7 +19,7 @@ State:
  viewer: null | {id,username,avatar:string|null,tribe_id:number|null,is_participant:boolean,wallet_balance:number,inventory:{item:quantity},production:{item:quantity},experience:{item:quantity}},
  tribes:[{id,name,emblem,emblem_image:string|null,color,description,motto,founder_id,members:[{id,username,avatar:string|null}], treasury:number|null,inventory:object|null}],
  plots:[{id,x,y,terrain,tribe_id:number|null,price,buildings:string[]}],
- jobs:[{id,user_id,tribe_id,kind:'gather'|'craft'|'build',item,quantity,completed,plot_id,start_at,end_at,status:'queued'|'working'|'completed'|'cancelled',source:'personal'|'tribe',destination:'personal'|'tribe'}],
+ jobs:[{id,user_id,tribe_id,kind:'gather'|'craft'|'build',item,quantity,completed,plot_id,start_at,end_at,status:'queued'|'working'|'completed'|'cancelled',source:'personal'|'tribe',destination:'personal'|'tribe'|null}],
  units:[{id,tribe_id,controller_id,item,quantity,plot_id,target_id:number|null (omitted for rivals),valid_target_ids:number[]}],
  listings:[{id,kind:'sell'|'buy',item,quantity,price,user_id:null|number,tribe_id:null|number,account:'personal'|'tribe'}],
  messages:[{id,from_tribe_id,to_tribe_id,user_id,username,avatar:string|null,text,created_at}],
@@ -34,14 +34,15 @@ Every `avatar` is the player's current profile picture (an address, or null with
 
 Emblem upload: POST `/api/tribes/emblem` authenticated multipart `{tournament_id, image}` returns fresh state. Captain of a tribe in that tournament only, while the tournament is upcoming or active. The image must be exactly 512x512 pixels, the same rule as currency logos. A new upload replaces the previous emblem.
 
-Accounts: every `source`, `destination` and `account` field is `personal` or `tribe`. Players never see those words. Goods in `personal` are in the player's **pack** and goods in `tribe` are in the **warehouse**; TNB in `personal` is in the player's **wallet** and TNB in `tribe` is in the **treasury**. Activity entries and error messages use those four names ("their pack" in the activity record, "your pack" in errors).
+Accounts: every `source`, `destination` and `account` field is `personal` or `tribe`. The one exception is a job's `destination`, which is `null` when the job makes a building, a military unit or a defense: those stand on the job's `plot_id` and never enter a pack or warehouse. Players never see those words. Goods in `personal` are in the player's **pack** and goods in `tribe` are in the **warehouse**; TNB in `personal` is in the player's **wallet** and TNB in `tribe` is in the **treasury**. Activity entries and error messages use those four names ("their pack" in the activity record, "your pack" in errors).
 
 Actions (flat fields besides common envelope):
 
 - treasury_deposit / treasury_withdraw: amount
 - purchase_land: plot_id (treasury pays)
-- queue: kind, plot_id, item (craft/build), quantity (craft; build=1), hours (gather 1..12), source (personal|tribe, default tribe), destination (personal|tribe, default tribe). Optional target_id preassigns military production targets; new completed units inherit it. All non-gather inputs reserved at queue time. Facilities required when queuing. Up to 24h future worker time. Buildings/units/defenses placed on plot; rest deposited destination inventory. Gathering progressive hourly fractions, craft per completed item. Materials for unfinished items returned on cancellation.
-- cancel_job: job_id (own worker)
+- queue: kind, plot_id, item (craft/build), quantity (craft; build=1), hours (gather 1..12), source (personal|tribe, default tribe), destination (personal|tribe, default tribe). Optional target_id preassigns military production targets; new completed units inherit it. All non-gather inputs reserved at queue time. Facilities required when queuing. Up to 24h future worker time. Buildings/units/defenses are placed on the plot, so `destination` is ignored for them and their jobs report `destination: null`; everything else is deposited in the destination inventory. Gathering progressive hourly fractions, craft per completed item. Materials for unfinished items returned on cancellation.
+- cancel_job: job_id (own worker). The worker's jobs that have not started move up to close the gap, each keeping its length. If that would put a gathering job on a deposit that already has five workers at the earlier time, the rest of the queue keeps its times instead.
+- move_job: job_id, before_job_id (optional). Reorders the worker's own queue. Only jobs with status `queued` (not started) can be moved or named as `before_job_id`; the job goes directly in front of `before_job_id`, or last when it is omitted or null. Afterwards the unstarted jobs run back to back in the new order, starting when the work under way ends (or now), and `start_at`/`end_at` change to match. Lengths, quantities and reserved materials stay as queued. Rejected with nothing changed when a gathering job would land on a deposit that has five workers at its new time. Not written to the activity record.
 - transfer_items: item,quantity,source (personal|tribe), destination (personal|tribe), recipient_user_id (for personal, default self), recipient_tribe_id (for tribe, default own). Personal recipient must be own teammate. Own personal <-> tribe and tribe -> other tribe supported.
 - transfer_tnb: amount,recipient_tribe_id (from own treasury)
 - create_listing: kind (sell|buy),item,quantity,price,account (personal|tribe). Buy escrow TNB; sell escrow goods.
