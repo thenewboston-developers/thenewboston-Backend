@@ -215,6 +215,39 @@ def test_opted_out_first_action_does_not_become_a_later_first_action(active_game
     assert not AnalyticsEvent.objects.filter(event='tribes_first_productive_action').exists()
 
 
+def test_retired_transfer_receipt_still_establishes_historical_activation(active_game):
+    game = active_game
+    baker.make(
+        ActionReceipt,
+        tournament=game['tournament'],
+        actor=game['alice_wallet'].owner,
+        request_id=uuid4(),
+        action='transfer_tnb',
+    )
+    track(game['alice'])
+    queue_work(game)
+    assert AnalyticsEvent.objects.filter(event='tribes_action_succeeded').count() == 1
+    assert not AnalyticsEvent.objects.filter(event='tribes_first_productive_action').exists()
+
+
+def test_retired_transfer_is_only_recorded_as_an_unknown_rejected_action(active_game):
+    game = active_game
+    track(game['alice'])
+    action(
+        game['alice'],
+        game['tournament'],
+        'transfer_tnb',
+        amount=5,
+        recipient_tribe_id=game['bob_tribe'],
+        expected=400,
+    )
+    event = AnalyticsEvent.objects.get(event='tribes_action_failed')
+    assert event.properties['action'] == 'unknown'
+    assert event.properties['reason'] == 'unknown_action'
+    assert not AnalyticsEvent.objects.filter(event='tribes_action_succeeded').exists()
+    assert not AnalyticsEvent.objects.filter(event='tribes_first_productive_action').exists()
+
+
 def test_organizer_enrollment_and_assignment_do_not_activate_the_participant(tribes_game):
     game = tribes_game
     user = baker.make('users.User')

@@ -19,12 +19,14 @@ PRODUCTIVE_ACTIONS = {
     'create_listing',
     'fill_listing',
     'transfer_items',
-    'transfer_tnb',
     'deploy',
     'transfer_unit',
     'treasury_deposit',
     'treasury_withdraw',
 }
+# Retired commands still establish historical activation, but cannot be recorded
+# as a current successful action or accepted as an analytics action category.
+HISTORICAL_PRODUCTIVE_ACTIONS = PRODUCTIVE_ACTIONS | {'transfer_tnb'}
 ACTIONS = PRODUCTIVE_ACTIONS | {
     'cancel_job',
     'move_job',
@@ -74,7 +76,7 @@ def record_action(tournament, receipt):
         and not ActionReceipt.objects.filter(
             tournament_id=tournament.pk,
             actor_id=receipt.actor_id,
-            action__in=PRODUCTIVE_ACTIONS,
+            action__in=HISTORICAL_PRODUCTIVE_ACTIONS,
             pk__lt=receipt.pk,
         ).exists()
     ):

@@ -120,7 +120,6 @@ def test_treasury_and_market_records_name_the_wallet_and_the_treasury(active_gam
 
     action(alice, tournament, 'treasury_deposit', amount=40)
     action(alice, tournament, 'treasury_withdraw', amount=10)
-    action(alice, tournament, 'transfer_tnb', amount=5, recipient_tribe_id=game['bob_tribe'])
     sale = action(alice, tournament, 'create_listing', kind='sell', item='iron_ore', quantity=4, price=3)['listings'][
         -1
     ]
@@ -131,18 +130,16 @@ def test_treasury_and_market_records_name_the_wallet_and_the_treasury(active_gam
     ][-1]
     action(alice, tournament, 'cancel_listing', listing_id=order['id'])
 
-    assert activity(game)[-8:] == [
+    assert activity(game)[-7:] == [
         'Deposited 40 TNB from their wallet into the treasury.',
         'Withdrew 10 TNB from the treasury into their wallet.',
-        'Sent 5 TNB from the treasury to Golden Legion.',
         f'Listed sell order #{sale["id"]}: 4 iron ore at 3 TNB each, from their pack.',
         f'Order #{sale["id"]} filled by Golden Legion: 1 iron ore for 3 TNB (paid into the owner’s wallet).',
         f'Cancelled order #{sale["id"]}: 3 iron ore at 3 TNB each; goods returned to their pack.',
         f'Listed buy order #{order["id"]}: 2 coal at 6 TNB each, paid from the treasury.',
         f'Cancelled order #{order["id"]}: 2 coal at 6 TNB each; TNB returned to the treasury.',
     ]
-    assert activity(game, 'bob')[-2:] == [
-        'Sent 5 TNB from Iron Wolves into the treasury.',
+    assert activity(game, 'bob')[-1:] == [
         f'Filled order #{sale["id"]} with Iron Wolves: 1 iron ore at 3 TNB each (3 TNB paid from their wallet).',
     ]
 
