@@ -324,3 +324,48 @@ def record_signup(user):
             {'$anon_distinct_id': context['distinct_id']},
         )
     enqueue_event(f'signup_completed:{user.pk}', 'signup_completed', identity, {'signup_method': 'password'})
+
+
+def record_post_created(post):
+    enqueue_event(
+        f'post_created:{post.pk}',
+        'post_created',
+        user_identity(post.owner_id),
+        {'post_id': post.pk, 'is_transfer': post.recipient_id is not None},
+        post.created_date,
+    )
+
+
+def record_comment_created(comment):
+    enqueue_event(
+        f'comment_created:{comment.pk}',
+        'comment_created',
+        user_identity(comment.owner_id),
+        {
+            'comment_id': comment.pk,
+            'post_id': comment.post_id,
+            'is_transfer': comment.post.recipient_id is not None,
+            'has_tip': comment.price_amount is not None and comment.price_currency_id is not None,
+        },
+        comment.created_date,
+    )
+
+
+def record_user_followed(follower):
+    enqueue_event(
+        f'user_followed:{follower.pk}',
+        'user_followed',
+        user_identity(follower.follower_id),
+        {'follow_id': follower.pk},
+        follower.created_date,
+    )
+
+
+def record_post_liked(like):
+    enqueue_event(
+        f'post_liked:{like.pk}',
+        'post_liked',
+        user_identity(like.user_id),
+        {'post_id': like.post_id, 'is_transfer': like.post.recipient_id is not None},
+        like.created_date,
+    )

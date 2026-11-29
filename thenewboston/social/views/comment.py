@@ -9,6 +9,7 @@ from thenewboston.general.utils.text import truncate_text
 from thenewboston.notifications.consumers import NotificationConsumer
 from thenewboston.notifications.models.notification import Notification
 from thenewboston.notifications.serializers.notification import NotificationReadSerializer
+from thenewboston.product_analytics.events import record_comment_created, safely_record
 from thenewboston.users.serializers.user import UserReadSerializer
 
 from ..pagination import CommentPagination
@@ -29,6 +30,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         comment = serializer.save()
         new_mentions = getattr(comment, '_new_mention_ids', None)
         comment = get_comment_read_queryset().select_related('post__owner').get(pk=comment.pk)
+        safely_record(record_comment_created, comment)
         read_serializer = CommentReadSerializer(comment, context={'request': request})
 
         if new_mentions:

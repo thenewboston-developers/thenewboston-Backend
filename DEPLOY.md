@@ -325,3 +325,16 @@ Lifecycle events are **per participant**, with `auth_state`, `game`, `mode`, `di
 The frontend passes `X-POSTHOG-DISTINCT-ID` and `X-POSTHOG-SESSION-ID` only to this API, plus `X-POSTHOG-OPT-OUT`, `X-POSTHOG-INTERNAL-TRAFFIC` and allowlisted game-attribution headers. Backend identity always uses the authenticated account ID, or the original anonymous ID for a verified guest owner. A spectator cannot replace participant identity or consent, and guest ownership never converts into an account payout after signup. A browser reset does not split an existing guest match across new anonymous IDs. Each human participant retains their own context, including a Connect Five challenger's context before acceptance. Read-only owner requests persist opt-out for subsequent worker outcomes. DNT/SDK opt-out suppresses events; blocked/missing browser telemetry cannot be reconstructed, and old matches are not fabricated as new starts.
 
 Account events include the public username, numeric user ID and profile URL as person properties so reports can answer who earned or deposited. Anonymous events disable person-profile processing. No email, real name, password, request body, move payload, IP address, or guest capability is copied into the event. Exclude `internal_traffic=true` from public conversion/popularity reports; server staff status and the frontend internal flag are combined. Attribution is descriptive browser context, not authorization or proof of a payout.
+
+### Social activation analytics
+
+Successful authenticated social API writes also use the existing outbox and delivery schedule. These events require no migration or additional worker. Each event is keyed to its created database row, retains that row's creation timestamp, and rolls back with the request. Invalid, unauthorized, or duplicate follow/like requests do not emit events, nor do edits or deletes. A new follow after unfollowing or a new like after unliking is a new action and emits a new event. Analytics failures do not prevent the social action from succeeding.
+
+| Event | Successful action and properties |
+| --- | --- |
+| `post_created` | A post is created. Includes `post_id` and `is_transfer`. |
+| `comment_created` | A comment is created. Includes `comment_id`, `post_id`, the parent post's `is_transfer`, and `has_tip`. |
+| `user_followed` | A follow is created. Includes `follow_id`. |
+| `post_liked` | A new like is created. Includes `post_id` and the post's `is_transfer`. |
+
+These events use the acting member's identity, session, opt-out and internal-traffic handling described above. They contain no post/comment text, image URLs, target member identity, or transfer/tip amounts. For non-financial social activation, filter post and like events to `is_transfer=false`, and comment events to both `is_transfer=false` and `has_tip=false`. Count unique people who perform these actions after `signup_completed`, then measure their return on later days; event volume alone is not retention. Capture starts with this deployment, with no historical backfill.

@@ -8,6 +8,7 @@ from rest_framework.response import Response
 
 from thenewboston.general.pagination import CustomPageNumberPagination
 from thenewboston.general.permissions import IsObjectOwnerOrReadOnly
+from thenewboston.product_analytics.events import record_post_created, safely_record
 
 from ..filters.post import PostFilter
 from ..models import Post
@@ -30,6 +31,7 @@ class PostViewSet(viewsets.ModelViewSet):
         post = serializer.save()
         mentioned_user_ids = getattr(post, '_new_mention_ids', None)
         post = get_post_read_queryset().get(pk=post.pk)
+        safely_record(record_post_created, post)
         read_serializer = PostReadSerializer(post, context={'request': request})
 
         if mentioned_user_ids:
