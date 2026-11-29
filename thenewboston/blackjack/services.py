@@ -8,6 +8,8 @@ from django.utils import timezone
 from thenewboston.casino.fairness import FairRandom, decrypt_seed, seed_hash
 from thenewboston.casino.models import MAX_SAFE_INTEGER, CasinoBet, CasinoLedgerEntry
 from thenewboston.casino.services import CasinoError, _ledger, _locked_fund, _publish_wallet, _uuid
+from thenewboston.product_analytics.casino import record_action_completed, record_round_completed
+from thenewboston.product_analytics.events import safely_record
 from thenewboston.wallets.models import Wallet
 
 from . import engine
@@ -72,6 +74,7 @@ def _settle(*, fund, bet, wallet, seed, reason='completed'):
         ]
     )
     _ledger(fund, wallet, 'payout', payout, bet=bet)
+    safely_record(record_round_completed, bet)
 
 
 def settle_initial(*, fund, bet, wallet):
@@ -154,6 +157,7 @@ def act(*, user, request_id, action_id, action, expected_revision):
     bet.result = state
     BlackjackAction.objects.create(bet=bet, action_id=action_id, action=action, expected_revision=expected_revision)
     bet.save(update_fields=['result', 'total_stake', 'modified_date'])
+    safely_record(record_action_completed, bet, action, expected_revision)
     _settle(fund=fund, bet=bet, wallet=wallet, seed=seed)
     _publish_wallet(wallet)
     return bet, fund, wallet

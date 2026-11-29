@@ -11,6 +11,8 @@ from django.utils import timezone
 
 from thenewboston.currencies.models import Currency
 from thenewboston.general.utils.database import apply_on_commit
+from thenewboston.product_analytics.casino import record_round_completed, record_round_started
+from thenewboston.product_analytics.events import safely_record
 from thenewboston.wallets.models import Wallet
 
 from .fairness import ALGORITHM, FairRandom, decrypt_seed, encrypt_seed, generate_seed, seed_hash
@@ -266,6 +268,7 @@ def pay_out(*, fund, bet, wallet, payout, seed, reason='completed', update_field
         ]
     )
     _ledger(fund, wallet, 'payout', payout, bet=bet)
+    safely_record(record_round_completed, bet)
 
 
 def _settle_locked(*, fund, bet, wallet):
@@ -374,6 +377,7 @@ def place_bet(*, user, request_id, commitment_id, client_seed, game, amount, sel
         result=rules.outcome(random, selection),
     )
     _ledger(fund, wallet, 'stake', amount, bet=bet)
+    safely_record(record_round_started, bet)
     if rules.settlement_mode == 'instant':
         _settle_locked(fund=fund, bet=bet, wallet=wallet)
     else:

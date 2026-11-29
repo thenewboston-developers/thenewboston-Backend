@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .context import request_context
-from .models import AnalyticsEvent, GameInvitationContext, GameParticipant
+from .models import AnalyticsEvent, GameAnalyticsContext, GameInvitationContext, GameParticipant
 
 logger = logging.getLogger(__name__)
 
@@ -266,6 +266,7 @@ def record_privacy_choice():
         return
     if context['user_id'] is not None:
         GameParticipant.objects.filter(user_id=context['user_id'], enabled=True).update(enabled=False)
+        GameAnalyticsContext.objects.filter(user_id=context['user_id'], enabled=True).update(enabled=False)
         # A pending Connect Five invitation retains the challenger's current choice on acceptance.
         for invitation in GameInvitationContext.objects.filter(
             identity__user_id=context['user_id'], identity__enabled=True
