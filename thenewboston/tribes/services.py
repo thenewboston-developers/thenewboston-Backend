@@ -768,9 +768,9 @@ def _placed(item):
 
 
 def _deposit_full(state, plot_id, start, end, user_id):
-    """Whether one more worker on the plot between start and end would put too many there at once.
+    """Whether one more player gathering on the plot between start and end would put too many there at once.
 
-    A player's own jobs run one after another, never together, so only other players' workers are counted.
+    A player's own jobs run one after another, never together, so only other players' jobs are counted.
     """
     events = [(start, 1), (end, -1)]
     for other in state['jobs']:
@@ -794,13 +794,13 @@ def _deposit_full(state, plot_id, start, end, user_id):
 
 
 def _unstarted(state, user_id):
-    """The worker's jobs that have not begun, in the order they are due to run."""
+    """The player's jobs that have not begun, in the order they are due to run."""
     jobs = [j for j in state['jobs'] if j['user_id'] == user_id and j['status'] == 'queued']
     return sorted(jobs, key=lambda j: (parse_datetime(j['start_at']), j['id']))
 
 
 def _timetable(state, user_id, order, now):
-    """New start and end times that run the worker's unstarted jobs back to back in the given order.
+    """New start and end times that run the player's unstarted jobs back to back in the given order.
 
     Work already under way keeps its times and everything else follows it without a pause. Nothing is changed
     here: a gathering job that would land on a full deposit is refused before any time moves.
@@ -815,7 +815,7 @@ def _timetable(state, user_id, order, now):
         cursor = start + (parse_datetime(job['end_at']) - parse_datetime(job['start_at']))
         if job['kind'] == 'gather' and _deposit_full(state, job['plot_id'], start, cursor, user_id):
             raise ValidationError(
-                f'Five workers are already gathering {_name(job["item"])} on that plot at the new time. '
+                f'Five players are already gathering {_name(job["item"])} on that plot at the new time. '
                 'Try a different order.'
             )
         times[job['id']] = (start, cursor)
@@ -900,11 +900,11 @@ def _queue(tournament, tribe, user, data, now):
             _items(inventory, ingredient, -amount * quantity, _place(source, owner='your'))
     end = start + timedelta(seconds=seconds)
     if end > now + timedelta(seconds=QUEUE_SECONDS):
-        raise ValidationError('Your worker queue cannot exceed 24 hours.')
+        raise ValidationError('You can line up at most 24 hours of work.')
     if end > tournament.ends_at:
-        raise ValidationError('This assignment would finish after the final battle.')
+        raise ValidationError('This work would finish after the final battle.')
     if kind == 'gather' and _deposit_full(state, plot['id'], start, end, user.pk):
-        raise ValidationError('This deposit already has five workers during that time.')
+        raise ValidationError('Five players are already gathering on this plot during that time.')
     target_id = data.get('target_id')
     if target_id is not None:
         target_id = _integer(data, 'target_id')
@@ -939,14 +939,14 @@ def _queue(tournament, tribe, user, data, now):
 def _cancel_job(tournament, tribe, user, data, now):
     job = _find(tournament.state['jobs'], _integer(data, 'job_id'), 'Job')
     if job['user_id'] != user.pk:
-        raise PermissionDenied('Only the worker can cancel their assignment.')
+        raise PermissionDenied('Only the player who queued this work can cancel it.')
     if job['status'] in ('completed', 'cancelled'):
-        raise ValidationError('That assignment is no longer active.')
+        raise ValidationError('That work is no longer in the queue.')
     inventory = _inventory(tournament.state, tribe, user.pk, job['source'])
     for item, amount in job['inputs'].items():
         _items(inventory, item, amount * (job['quantity'] - job['completed']))
     job['status'] = 'cancelled'
-    # The work behind it moves up so the worker is not left idle. When that would put a gathering job on a
+    # The work behind it moves up so the player is not left idle. When that would put a gathering job on a
     # deposit that is full at the earlier time, the rest of the queue keeps the times it had.
     queue = _unstarted(tournament.state, user.pk)
     try:
@@ -954,27 +954,34 @@ def _cancel_job(tournament, tribe, user, data, now):
     except ValidationError:
         pass
     returned = f' and unused materials went back to {_place(job["source"])}' if job['inputs'] else ''
-    _log(tournament, tribe['id'], user.pk, f'Cancelled an assignment; completed work was kept{returned}.')
+    # Teammates read this, so it names what was dropped: the part of the job that had not been made yet
+    remaining = job['quantity'] - job['completed']
+    _log(
+        tournament,
+        tribe['id'],
+        user.pk,
+        f'Cancelled {remaining} {_name(job["item"])} ({job["kind"]}); finished work was kept{returned}.',
+    )
 
 
 def _waiting_job(state, user, job_id):
     job = _find(state['jobs'], job_id, 'Job')
     if job['user_id'] != user.pk:
-        raise PermissionDenied('Only the worker can reorder their assignments.')
+        raise PermissionDenied('Only the player who queued this work can reorder it.')
     if job['status'] != 'queued':
         raise ValidationError('Only work that has not started can be moved.')
     return job
 
 
 def _move_job(tournament, user, data, now):
-    """Put one unstarted job in front of another, or last, and run the worker's queue back to back in that order."""
+    """Put one unstarted job in front of another, or last, and run the player's queue back to back in that order."""
     state = tournament.state
     job = _waiting_job(state, user, _integer(data, 'job_id'))
     before = None
     if data.get('before_job_id') is not None:
         before = _waiting_job(state, user, _integer(data, 'before_job_id'))
         if before is job:
-            raise ValidationError('Choose a different assignment to move this one in front of.')
+            raise ValidationError('Choose a different job to move this one in front of.')
     queue = [j for j in _unstarted(state, user.pk) if j is not job]
     queue.insert(queue.index(before) if before else len(queue), job)
     _retime(queue, _timetable(state, user.pk, queue, now), now)
@@ -1267,14 +1274,18 @@ def _active_action(tournament, tribe, user, action, data, now):
         _placement(state, plot['id'], unit['quantity'], unit['id'])
         if action == 'transfer_unit':
             unit.update(controller_id=recipient_id, tribe_id=target_tribe['id'], target_id=None, plot_id=plot['id'])
-            # Detach a produced batch from its job: future completed units stay with the original worker.
+            # Detach a produced batch from its job: future completed units stay with the player who made them.
             unit.pop('job_id', None)
-            _log(
-                tournament,
-                target_tribe['id'],
-                user.pk,
-                f'Received {unit["quantity"]} {unit["item"]}; targeting control transferred to player {recipient_id}.',
-            )
+            # Another tribe's record gets its own line. Between teammates the sender's line below says it all.
+            if target_tribe['id'] != tribe['id']:
+                receiver = next(member for member in target_tribe['members'] if member['id'] == recipient_id)
+                _log(
+                    tournament,
+                    target_tribe['id'],
+                    user.pk,
+                    f'Handed {unit["quantity"]} {_name(unit["item"])} to {receiver["username"]}, '
+                    'who now chooses its target.',
+                )
         else:
             target = data.get('target_id')
             if target is not None:
