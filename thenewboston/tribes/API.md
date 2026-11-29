@@ -15,14 +15,14 @@ State:
 ```
 {
  tournament:{id,title,cover_image:string|null,status:'upcoming'|'active'|'finished',starts_at,ends_at,max_players,player_count,is_participant}, server_time,
- catalog:{land:{forest:{resource:'timber',price:40},...},recipes:{lumber:{inputs:{timber:2},seconds:120,facility:null},...},units:{infantry:{damage:10,range:1},...},defenses:{barricade:30,stone_wall:100},buildings:{...},items:string[],trade_items:string[],market_items:string[],work_order_items:string[],max_members:8,queue_seconds:86400,gather_capacity:5,unit_capacity:100,building_capacity:3,currency:'TNB',gather_rate:10},
+ catalog:{land:{forest:{resource:'timber',price:40},...},recipes:{lumber:{inputs:{timber:2},seconds:120,facility:null},...},units:{infantry:{damage:10,range:1},...},defenses:{barricade:30,stone_wall:100},buildings:{...},items:string[],trade_items:string[],market_items:string[],work_order_items:string[],max_members:8,queue_seconds:86400,gather_capacity:5,unit_capacity:100,building_capacity:3,currency:'TNB',gather_rate:10,reactions:string[]},
  viewer: null | {id,username,avatar:string|null,tribe_id:number|null,is_participant:boolean,wallet_balance:number,inventory:{item:quantity},production:{item:quantity},experience:{item:quantity}},
  tribes:[{id,name,emblem,emblem_image:string|null,color,description,motto,founder_id,members:[{id,username,avatar:string|null}], treasury:number|null,inventory:object|null}],
  plots:[{id,x,y,terrain,tribe_id:number|null,price,buildings:string[]}],
  jobs:[{id,user_id,tribe_id,kind:'gather'|'craft'|'build',item,quantity,completed,plot_id,start_at,end_at,status:'queued'|'working'|'completed'|'cancelled',source:'personal'|'tribe',destination:'personal'|'tribe'|null}],
  units:[{id,tribe_id,controller_id,item,quantity,plot_id,target_id:number|null (omitted for rivals),valid_target_ids:number[]}],
  listings:[{id,kind:'sell'|'buy',item,quantity,price,user_id:null|number,tribe_id:null|number,account:'personal'|'tribe'}],
- messages:[{id,from_tribe_id,to_tribe_id,user_id,username,avatar:string|null,text,created_at}],
+ messages:[{id,from_tribe_id,to_tribe_id,user_id,username,avatar:string|null,text,created_at,edited_at:string|null,deleted_at:string|null,reactions:[{emoji,user_ids:number[]}]}],
  work_orders:[{id,tribe_id,title,item,quantity,contributed,description,status:'open'|'completed'|'cancelled'}],
  activity:[{id,tribe_id,user_id,username,avatar:string|null,text,created_at}],
  battle:null|{standings:[{tribe_id,name,outgoing,incoming,raw_incoming,blocked,defense,score,rank,attacks:[]}],attacks:[{unit_id,tribe_id,target_id,controller_id,raw_damage,effective_damage}]}
@@ -51,6 +51,10 @@ Actions (flat fields besides common envelope):
 - deploy: unit_id,plot_id,target_id (null clears; controller only)
 - transfer_unit: unit_id,recipient_user_id,plot_id (recipient roster owns destination; clears target, entire batch)
 - message: text,to_tribe_id (own tribe for private chat; another tribe for diplomatic mail)
+- edit_message: message_id,text (author only). Replaces the text and sets `edited_at`; sending the text it already has changes nothing.
+- delete_message: message_id (author only). The entry stays in the conversation with `text` emptied, `reactions` cleared and `deleted_at` set; the words are removed from the tournament for good. A deleted message cannot be edited, deleted again or reacted to.
+- react_message: message_id,emoji (one of `catalog.reactions`). Any member of either tribe in the conversation. Sending an emoji the player already put on the message takes it back. `reactions` lists each emoji in the order it was first used with the IDs of the players who chose it. Not written to the activity record.
+- The three message actions work the same in tribe chat and in letters to another tribe, before and during play, and lock with everything else when the tournament ends. A message of a conversation the player's tribe is not part of answers 404, the same as a missing one. Messages sent before these actions existed are returned with `edited_at: null`, `deleted_at: null` and `reactions: []`.
 - Work orders are called projects everywhere a player reads about them (the interface, activity entries, error messages); only the action and field names keep `work_order`.
 - create_work_order: title,description,item,quantity. catalog.work_order_items includes military/defenses/buildings, whose progress is tracked automatically from subsequent tribe production. Materials/tools use explicit stockpile contributions. A furnace or workshop can only be asked for with quantity 1, and not once the tribe has one.
 - cancel_work_order: work_order_id (any member; returns partial project escrow to warehouse)
