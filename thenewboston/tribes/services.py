@@ -315,7 +315,7 @@ def _produce(tournament, until):
                             tournament,
                             tribe['id'],
                             job['user_id'],
-                            f'Completed production work order: {order["title"]}.',
+                            f'Completed a project: {order["title"]}.',
                         )
             job['completed'] = produced
         job['status'] = 'completed' if until >= end else 'working'
@@ -1139,43 +1139,41 @@ def _active_action(tournament, tribe, user, action, data, now):
             )
     elif action == 'create_work_order':
         item = _choice(data, 'item', [*TRADE_ITEMS, *UNITS, *DEFENSES, *BUILDINGS])
-        state['work_orders'].append(
-            {
-                'id': _id(state),
-                'tribe_id': tribe['id'],
-                'title': _text(data, 'title', 120, required=True),
-                'description': _text(data, 'description', 1000),
-                'item': item,
-                'quantity': _integer(data, 'quantity', 1, 1_000_000),
-                'contributed': 0,
-                'status': 'open',
-            }
-        )
-        _log(tournament, tribe['id'], user.pk, 'Created a tribal work order.')
+        order = {
+            'id': _id(state),
+            'tribe_id': tribe['id'],
+            'title': _text(data, 'title', 120, required=True),
+            'description': _text(data, 'description', 1000),
+            'item': item,
+            'quantity': _integer(data, 'quantity', 1, 1_000_000),
+            'contributed': 0,
+            'status': 'open',
+        }
+        state['work_orders'].append(order)
+        _log(tournament, tribe['id'], user.pk, f'Started a project: {order["title"]}.')
     elif action == 'cancel_work_order':
-        order = _find(state['work_orders'], _integer(data, 'work_order_id'), 'Work order')
+        order = _find(state['work_orders'], _integer(data, 'work_order_id'), 'Project')
         if order['tribe_id'] != tribe['id']:
-            raise PermissionDenied('This work order belongs to another tribe.')
+            raise PermissionDenied('This project belongs to another tribe.')
         if order['status'] != 'open':
-            raise ValidationError('This work order is no longer open.')
-        if order['item'] in TRADE_ITEMS:
-            _items(tribe['inventory'], order['item'], order['contributed'])
+            raise ValidationError('This project is no longer open.')
+        returned = order['contributed'] if order['item'] in TRADE_ITEMS else 0
+        if returned:
+            _items(tribe['inventory'], order['item'], returned)
         order['status'] = 'cancelled'
-        _log(
-            tournament,
-            tribe['id'],
-            user.pk,
-            f'Cancelled {order["title"]}; reserved materials returned to the warehouse.',
-        )
+        text = f'Cancelled a project: {order["title"]}.'
+        if returned:
+            text += f' Its {returned} {_name(order["item"])} went back to the warehouse.'
+        _log(tournament, tribe['id'], user.pk, text)
     elif action == 'contribute_work_order':
-        order = _find(state['work_orders'], _integer(data, 'work_order_id'), 'Work order')
+        order = _find(state['work_orders'], _integer(data, 'work_order_id'), 'Project')
         if order['tribe_id'] != tribe['id']:
-            raise PermissionDenied('This work order belongs to another tribe.')
+            raise PermissionDenied('This project belongs to another tribe.')
         if order['status'] != 'open':
-            raise ValidationError('This work order is no longer open.')
+            raise ValidationError('This project is no longer open.')
         if order['item'] not in TRADE_ITEMS:
             raise ValidationError(
-                'Military and building work orders progress automatically as your tribe completes production.'
+                'Military and building projects progress automatically as your tribe completes production.'
             )
         quantity = _integer(data, 'quantity', 1, order['quantity'] - order['contributed'])
         source = _choice(data, 'source', ('personal', 'tribe'), 'personal')
@@ -1190,6 +1188,8 @@ def _active_action(tournament, tribe, user, action, data, now):
             user.pk,
             f'Contributed {quantity} {_name(order["item"])} from {_place(source)} to {order["title"]}.',
         )
+        if order['status'] == 'completed':
+            _log(tournament, tribe['id'], user.pk, f'Completed a project: {order["title"]}.')
     else:
         raise ValidationError('Unknown game action.')
 

@@ -50,6 +50,7 @@ Actions (flat fields besides common envelope):
 - deploy: unit_id,plot_id,target_id (null clears; controller only)
 - transfer_unit: unit_id,recipient_user_id,plot_id (recipient roster owns destination; clears target, entire batch)
 - message: text,to_tribe_id (own tribe for private chat; another tribe for diplomatic mail)
+- Work orders are called projects everywhere a player reads about them (the interface, activity entries, error messages); only the action and field names keep `work_order`.
 - create_work_order: title,description,item,quantity. catalog.work_order_items includes military/defenses/buildings, whose progress is tracked automatically from subsequent tribe production. Materials/tools use explicit stockpile contributions.
 - cancel_work_order: work_order_id (any member; returns partial project escrow to warehouse)
 - contribute_work_order: work_order_id,quantity,source (personal|tribe; goods reserved to project and count toward completed contribution)
