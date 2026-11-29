@@ -326,6 +326,24 @@ The frontend passes `X-POSTHOG-DISTINCT-ID` and `X-POSTHOG-SESSION-ID` only to t
 
 Account events include the public username, numeric user ID and profile URL as person properties so reports can answer who earned or deposited. Anonymous events disable person-profile processing. No email, real name, password, request body, move payload, IP address, or guest capability is copied into the event. Exclude `internal_traffic=true` from public conversion/popularity reports; server staff status and the frontend internal flag are combined. Attribution is descriptive browser context, not authorization or proof of a payout.
 
+### Tribes and casino analytics
+
+Migration `0002_gameanalyticscontext` stores the initiating player's consent and identity for queued work and casino rounds. Missing snapshots suppress background events, so existing work is not fabricated as newly tracked play. Later opt-out requests disable that player's saved contexts. Background events have `activity_type=background` and no browser session ID; exclude them from active-player and return metrics. Organizer actions use `activity_type=organizer`, never the enrolled player's identity.
+
+| Event | Meaning |
+| --- | --- |
+| `tribes_action_succeeded` | A new committed action receipt, with an allowlisted action. Receipt replays do not emit another success. |
+| `tribes_action_failed` | A rejected attempt, with fixed action, reason and HTTP status categories. Includes enrollment, assignment, adjacency, resources and queue blockers; no raw error text. |
+| `tribes_first_productive_action` | The player's first productive receipt in that tournament, checked against all prior receipts, including those created before tracking or while opted out. Messages, cancellations and queue reordering do not qualify. |
+| `tribes_work_queued` | A new worker job, with job ID, work kind and seconds until its scheduled finish. |
+| `tribes_work_completed` | Scheduled work actually completes. Timestamp is the scheduled finish; delivery can occur on a later sweep. This is background progress, including when an unrelated visitor's poll advances the tournament. |
+| `tribes_queue_idle` | Completion or cancellation leaves the player's queue empty. A derived background state, not a return or abandonment. |
+| `tribes_participant_enrolled`, `tribes_participant_assigned` | Organizer roster changes. Includes affected participant/tournament IDs; these are not self-enrollment or player activation. |
+| `casino_round_started`, `casino_round_completed` | Accepted and settled rounds for Blackjack, Let It Ride, Video Poker, Plinko, Roulette and Slots, keyed once per bet. Completion includes win/push/loss and settlement reason, but no monetary amounts or fairness material. |
+| `casino_action_completed` | A committed Blackjack, Let It Ride or Video Poker decision, keyed by bet/revision. Timeout recovery does not fabricate a decision. |
+
+Use unique people for player counts and unique `bet_id` for casino rounds. For Tribes, segment loaded frontend context by tournament phase and viewer role before measuring `tribes_first_productive_action`; spectators and people awaiting assignment are not eligible players. Measure repeat play from later player actions or genuine browser visits, never from worker completions, organizer enrollment or polling-derived snapshots. Exclude `internal_traffic=true`. The frontend README documents intent, help, blocker, recovery and navigation events; they complement these committed outcomes. No new game event contains message text, tribe names, payloads, cards, seeds, wallet details or wager amounts. Existing reward/deposit analytics retains its documented properties.
+
 ### Social activation analytics
 
 Successful authenticated social API writes also use the existing outbox and delivery schedule. These events require no migration or additional worker. Each event is keyed to its created database row, retains that row's creation timestamp, and rolls back with the request. Invalid, unauthorized, or duplicate follow/like requests do not emit events, nor do edits or deletes. A new follow after unfollowing or a new like after unliking is a new action and emits a new event. Analytics failures do not prevent the social action from succeeding.

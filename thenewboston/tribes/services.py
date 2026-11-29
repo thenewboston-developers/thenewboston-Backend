@@ -23,6 +23,13 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 
 from thenewboston.currencies.models import Currency
 from thenewboston.general.utils.image import process_image, validate_image_dimensions
+from thenewboston.product_analytics.events import safely_record
+from thenewboston.product_analytics.tribes import (
+    record_action,
+    record_completed_work,
+    record_rejection,
+    record_roster_change,
+)
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
@@ -124,7 +131,7 @@ def _player(state, user):
 
 
 def _log(tournament, tribe_id, user_id, text):
-    Activity.objects.create(tournament=tournament, tribe_id=tribe_id, user_id=user_id, text=text)
+    return Activity.objects.create(tournament=tournament, tribe_id=tribe_id, user_id=user_id, text=text)
 
 
 def _name(item):
@@ -265,6 +272,7 @@ def _start(tournament):
 
 def _produce(tournament, until):
     state = tournament.state
+    completed = []
     for job in sorted(state['jobs'], key=lambda j: (j['start_at'], j['id'])):
         if job['status'] in ('completed', 'cancelled'):
             continue
@@ -308,6 +316,9 @@ def _produce(tournament, until):
             _log(
                 tournament, tribe['id'], job['user_id'], f'Completed {job["quantity"]} {job["item"].replace("_", " ")}.'
             )
+            completed.append(job)
+    if completed:
+        safely_record(record_completed_work, tournament, completed)
 
 
 def _finish(tournament):
@@ -609,9 +620,10 @@ def add_participant(tournament_id, user_id, *, actor):
     user = User.objects.filter(pk=user_id, is_active=True).first()
     if user is None:
         raise ValidationError('Choose an active user.')
-    TournamentParticipant.objects.create(tournament=tournament, user=user)
+    participant = TournamentParticipant.objects.create(tournament=tournament, user=user)
     _player(tournament.state, user)
     tournament.save(update_fields=['state'])
+    safely_record(record_roster_change, tournament, actor, user_id, kind='enrolled', change_id=participant.pk)
     return tournament
 
 
@@ -661,8 +673,17 @@ def create_tribe(tournament_id, *, name, founder_id, actor):
         'inventory': {},
     }
     tournament.state['tribes'].append(tribe)
-    _log(tournament, tribe['id'], actor.pk, 'Created tribe and assigned its captain.')
+    activity = _log(tournament, tribe['id'], actor.pk, 'Created tribe and assigned its captain.')
     tournament.save(update_fields=['state'])
+    safely_record(
+        record_roster_change,
+        tournament,
+        actor,
+        founder_id,
+        kind='assigned',
+        change_id=activity.pk,
+        tribe_id=tribe['id'],
+    )
     return tournament
 
 
@@ -679,7 +700,16 @@ def assign_participant(tournament_id, user_id, tribe_id, *, actor):
     _unassign(tournament, user_id)
     if target:
         target['members'].append({'id': user.pk, 'username': user.username})
-        _log(tournament, target['id'], actor.pk, f'Assigned {user.username} to the tribe.')
+        activity = _log(tournament, target['id'], actor.pk, f'Assigned {user.username} to the tribe.')
+        safely_record(
+            record_roster_change,
+            tournament,
+            actor,
+            user_id,
+            kind='assigned',
+            change_id=activity.pk,
+            tribe_id=target['id'],
+        )
     tournament.save(update_fields=['state'])
     return tournament
 
@@ -1269,6 +1299,16 @@ def set_emblem(user, tournament_id, image, request=None):
 
 
 def perform_action(user, data, request=None):
+    try:
+        return _perform_action(user, data, request)
+    except APIException as exc:
+        # Record only after the rejected command's transaction/savepoint has
+        # rolled back. Scheduled production may still have committed separately.
+        safely_record(record_rejection, user, data, exc)
+        raise
+
+
+def _perform_action(user, data, request=None):
     if not isinstance(data, dict):
         raise ValidationError('Expected an action object.')
     tournament_id = _integer(data, 'tournament_id')
@@ -1303,9 +1343,10 @@ def perform_action(user, data, request=None):
                     _execute_action(tournament, tribe, user, action, data, now)
                     _conserve(tournament)
                     tournament.save()
-                    ActionReceipt.objects.create(
+                    receipt = ActionReceipt.objects.create(
                         tournament=tournament, actor=user, request_id=request_id, fingerprint=fingerprint, action=action
                     )
+                    safely_record(record_action, tournament, receipt)
             except APIException as exc:
                 rejection = exc
         if rejection is None:

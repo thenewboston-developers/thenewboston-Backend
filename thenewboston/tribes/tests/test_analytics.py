@@ -1,0 +1,265 @@
+from contextlib import contextmanager
+from datetime import timedelta
+from unittest.mock import patch
+from uuid import uuid4
+
+import pytest
+from django.db import DatabaseError, transaction
+from django.test import RequestFactory
+from django.utils.dateparse import parse_datetime
+from freezegun import freeze_time
+from model_bakery import baker
+
+from thenewboston.product_analytics.context import current_request
+from thenewboston.product_analytics.models import AnalyticsEvent, GameAnalyticsContext
+from thenewboston.product_analytics.tribes import queue_key
+from thenewboston.tribes.models import ActionReceipt
+from thenewboston.tribes.rules import distance
+from thenewboston.tribes.services import add_participant, advance_tournament, create_tribe, perform_action
+
+from .test_integrity import action, snapshot
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+
+@pytest.fixture(autouse=True)
+def analytics_enabled(settings):
+    settings.POSTHOG_ENABLED = True
+
+
+@contextmanager
+def actor_request(user):
+    request = RequestFactory().post('/admin/tribes/', HTTP_X_POSTHOG_SESSION_ID=str(uuid4()))
+    request.user = user
+    token = current_request.set(request)
+    try:
+        yield
+    finally:
+        current_request.reset(token)
+
+
+def track(client, *, opt_out=False, internal=False):
+    session_id = str(uuid4())
+    client.credentials(
+        HTTP_X_POSTHOG_SESSION_ID=session_id,
+        HTTP_X_POSTHOG_OPT_OUT='1' if opt_out else '0',
+        HTTP_X_POSTHOG_INTERNAL_TRAFFIC='1' if internal else '0',
+    )
+    return session_id
+
+
+def queue_work(game, *, request_id=None):
+    tournament = game['tournament']
+    tournament.refresh_from_db()
+    plot = next(plot for plot in tournament.state['plots'] if plot['tribe_id'] == game['alice_tribe'])
+    return action(game['alice'], tournament, 'queue', kind='gather', plot_id=plot['id'], hours=1, request_id=request_id)
+
+
+def test_successful_receipts_and_first_production_are_once_and_exclude_message_text(active_game):
+    game = active_game
+    session_id = track(game['alice'])
+    secret = 'A private message that must never enter analytics'
+    action(game['alice'], game['tournament'], 'message', text=secret)
+    assert not AnalyticsEvent.objects.filter(event='tribes_first_productive_action').exists()
+    request_id = uuid4()
+    queue_work(game, request_id=request_id)
+    queue_work(game, request_id=request_id)
+    queue_work(game)
+    assert AnalyticsEvent.objects.filter(event='tribes_action_succeeded').count() == 3
+    assert AnalyticsEvent.objects.filter(event='tribes_work_queued').count() == 2
+    first = AnalyticsEvent.objects.get(event='tribes_first_productive_action')
+    assert first.properties['action'] == 'queue'
+    assert first.properties['activity_type'] == 'player'
+    assert first.properties['$session_id'] == session_id
+    assert first.distinct_id == str(game['alice_wallet'].owner_id)
+    assert secret not in str(list(AnalyticsEvent.objects.values('properties')))
+
+
+def test_completed_jobs_and_idle_queue_are_background_and_do_not_borrow_spectator_identity(active_game):
+    game = active_game
+    track(game['alice'], internal=True)
+    queue_work(game)
+    state = queue_work(game)
+    track(game['bob'])
+    end = max(parse_datetime(job['end_at']) for job in state['jobs'])
+    with freeze_time(end + timedelta(seconds=1)):
+        snapshot(game['bob'], game['tournament'])
+        snapshot(game['alice'], game['tournament'])
+        advance_tournament(game['tournament'].pk)
+    completed = AnalyticsEvent.objects.filter(event='tribes_work_completed')
+    assert completed.count() == 2
+    assert AnalyticsEvent.objects.filter(event='tribes_queue_idle').count() == 1
+    for event in list(completed) + list(AnalyticsEvent.objects.filter(event='tribes_queue_idle')):
+        assert event.distinct_id == str(game['alice_wallet'].owner_id)
+        assert event.properties['activity_type'] == 'background'
+        assert event.properties['internal_traffic']
+        assert '$session_id' not in event.properties
+        assert event.occurred_at <= end
+
+
+def test_queue_is_not_idle_until_final_assignment_finishes(active_game):
+    game = active_game
+    track(game['alice'])
+    queue_work(game)
+    state = queue_work(game)
+    first, second = sorted(state['jobs'], key=lambda job: job['end_at'])
+    with freeze_time(parse_datetime(first['end_at']) + timedelta(seconds=1)):
+        advance_tournament(game['tournament'].pk)
+    assert AnalyticsEvent.objects.filter(event='tribes_work_completed').count() == 1
+    assert not AnalyticsEvent.objects.filter(event='tribes_queue_idle').exists()
+    with freeze_time(parse_datetime(second['end_at']) + timedelta(seconds=1)):
+        advance_tournament(game['tournament'].pk)
+    assert AnalyticsEvent.objects.filter(event='tribes_queue_idle').count() == 1
+
+
+@pytest.mark.parametrize('opt_out_on_completion_request', [False, True])
+def test_opt_out_prevents_background_completion_even_during_the_opt_out_request(
+    active_game, opt_out_on_completion_request
+):
+    game = active_game
+    track(game['alice'])
+    state = queue_work(game)
+    job = state['jobs'][-1]
+    track(game['alice'], opt_out=True)
+    if not opt_out_on_completion_request:
+        snapshot(game['alice'], game['tournament'])
+    with freeze_time(parse_datetime(job['end_at']) + timedelta(seconds=1)):
+        if opt_out_on_completion_request:
+            snapshot(game['alice'], game['tournament'])
+        else:
+            advance_tournament(game['tournament'].pk)
+    assert not AnalyticsEvent.objects.filter(event__in=['tribes_work_completed', 'tribes_queue_idle']).exists()
+    assert not GameAnalyticsContext.objects.get(key=queue_key(game['tournament'].pk, job['id'])).enabled
+
+
+def test_old_work_without_identity_is_not_attributed_to_person_who_polls(active_game):
+    game = active_game
+    track(game['alice'])
+    state = queue_work(game)
+    job = state['jobs'][-1]
+    GameAnalyticsContext.objects.filter(key=queue_key(game['tournament'].pk, job['id'])).delete()
+    track(game['bob'])
+    with freeze_time(parse_datetime(job['end_at']) + timedelta(seconds=1)):
+        snapshot(game['bob'], game['tournament'])
+    assert not AnalyticsEvent.objects.filter(event__in=['tribes_work_completed', 'tribes_queue_idle']).exists()
+
+
+def test_cancelled_final_assignment_has_idle_state_but_not_a_completed_job(active_game):
+    game = active_game
+    track(game['alice'])
+    state = queue_work(game)
+    action(game['alice'], game['tournament'], 'cancel_job', job_id=state['jobs'][-1]['id'])
+    idle = AnalyticsEvent.objects.get(event='tribes_queue_idle')
+    assert idle.properties['reason'] == 'cancelled'
+    assert idle.properties['activity_type'] == 'background'
+    assert '$session_id' not in idle.properties
+    assert not AnalyticsEvent.objects.filter(event='tribes_work_completed').exists()
+
+
+def test_rejections_have_fixed_categories_and_retry_can_later_succeed(active_game):
+    game = active_game
+    track(game['alice'])
+    request_id = uuid4()
+    action(game['alice'], game['tournament'], 'treasury_deposit', amount=1001, request_id=request_id, expected=400)
+    failed = AnalyticsEvent.objects.get(event='tribes_action_failed')
+    assert failed.properties['reason'] == 'insufficient_resources'
+    assert failed.properties['action'] == 'treasury_deposit'
+    assert not ActionReceipt.objects.filter(request_id=request_id).exists()
+    action(game['alice'], game['tournament'], 'treasury_deposit', amount=1, request_id=request_id)
+    assert AnalyticsEvent.objects.filter(event='tribes_action_succeeded').count() == 1
+    assert AnalyticsEvent.objects.filter(event='tribes_action_failed').count() == 1
+    secret = 'PRIVATE arbitrary input'
+    action(game['alice'], game['tournament'], secret, password=secret, expected=400)
+    failure = AnalyticsEvent.objects.filter(event='tribes_action_failed').latest('occurred_at')
+    assert failure.properties['action'] == 'unknown'
+    assert failure.properties['reason'] == 'unknown_action'
+    assert secret not in str(failure.properties)
+
+
+def test_polling_never_records_player_activity(active_game):
+    game = active_game
+    track(game['alice'])
+    snapshot(game['alice'], game['tournament'])
+    snapshot(game['alice'], game['tournament'])
+    assert not AnalyticsEvent.objects.exists()
+
+
+def test_land_purchase_distinguishes_adjacency_from_insufficient_treasury(active_game):
+    game = active_game
+    track(game['alice'])
+    tournament = game['tournament']
+    tournament.refresh_from_db()
+    home = next(plot for plot in tournament.state['plots'] if plot['tribe_id'] == game['alice_tribe'])
+    for adjacent, reason in ((False, 'non_adjacent_land'), (True, 'insufficient_resources')):
+        plot = next(
+            plot
+            for plot in tournament.state['plots']
+            if plot['tribe_id'] is None and (distance(home, plot) == 1) == adjacent
+        )
+        action(game['alice'], tournament, 'purchase_land', plot_id=plot['id'], expected=400)
+        event = AnalyticsEvent.objects.filter(event='tribes_action_failed').latest('occurred_at')
+        assert event.properties['action'] == 'purchase_land'
+        assert event.properties['reason'] == reason
+    assert not AnalyticsEvent.objects.filter(event='tribes_action_succeeded').exists()
+    assert not ActionReceipt.objects.filter(tournament=tournament).exists()
+
+
+def test_opted_out_first_action_does_not_become_a_later_first_action(active_game):
+    game = active_game
+    track(game['alice'], opt_out=True)
+    queue_work(game)
+    assert not AnalyticsEvent.objects.exists()
+    track(game['alice'])
+    queue_work(game)
+    assert AnalyticsEvent.objects.filter(event='tribes_action_succeeded').count() == 1
+    assert not AnalyticsEvent.objects.filter(event='tribes_first_productive_action').exists()
+
+
+def test_organizer_enrollment_and_assignment_do_not_activate_the_participant(tribes_game):
+    game = tribes_game
+    user = baker.make('users.User')
+    with actor_request(game['admin']):
+        add_participant(game['tournament'].pk, user.pk, actor=game['admin'])
+        add_participant(game['tournament'].pk, user.pk, actor=game['admin'])
+        create_tribe(game['tournament'].pk, name='A private tribe name', founder_id=user.pk, actor=game['admin'])
+    assert AnalyticsEvent.objects.filter(event='tribes_participant_enrolled').count() == 1
+    assert AnalyticsEvent.objects.filter(event='tribes_participant_assigned').count() == 1
+    for event in AnalyticsEvent.objects.all():
+        assert event.distinct_id == str(game['admin'].pk)
+        assert event.properties['participant_id'] == user.pk
+        assert event.properties['activity_type'] == 'organizer'
+        assert event.properties['internal_traffic']
+        assert 'A private tribe name' not in str(event.properties)
+    assert not AnalyticsEvent.objects.filter(event='tribes_first_productive_action').exists()
+
+
+def test_analytics_database_failure_does_not_break_receipt_or_game_state(active_game):
+    game = active_game
+    track(game['alice'])
+    with patch('thenewboston.product_analytics.events.AnalyticsEvent.objects.get_or_create', side_effect=DatabaseError):
+        state = queue_work(game)
+    assert len(state['jobs']) == 1
+    assert ActionReceipt.objects.filter(tournament=game['tournament'], action='queue').count() == 1
+    assert not AnalyticsEvent.objects.exists()
+
+
+def test_outer_rollback_discards_game_state_receipt_and_outbox(active_game):
+    game = active_game
+    user = game['alice_wallet'].owner
+    request_id = uuid4()
+    with actor_request(user), pytest.raises(RuntimeError), transaction.atomic():
+        perform_action(
+            user,
+            {'tournament_id': game['tournament'].pk, 'request_id': str(request_id), 'action': 'message', 'text': 'Hi'},
+        )
+        raise RuntimeError('Roll back the action')
+    assert not ActionReceipt.objects.filter(request_id=request_id).exists()
+    assert not AnalyticsEvent.objects.exists()
+
+
+def test_analytics_disabled_does_not_change_actions(active_game, settings):
+    settings.POSTHOG_ENABLED = False
+    track(active_game['alice'])
+    queue_work(active_game)
+    assert not AnalyticsEvent.objects.exists()
+    assert not GameAnalyticsContext.objects.exists()

@@ -47,3 +47,15 @@ class GameInvitationContext(models.Model):
     challenge_id = models.PositiveBigIntegerField(unique=True)
     identity = models.JSONField(default=dict)
     created_at = models.DateTimeField(default=timezone.now)
+
+
+class GameAnalyticsContext(models.Model):
+    """Consent and identity for a queued game job or casino round, never game authority."""
+
+    key = models.CharField(max_length=200, unique=True)
+    user_id = models.PositiveBigIntegerField(db_index=True)
+    distinct_id = models.CharField(max_length=200, blank=True)
+    session_id = models.CharField(max_length=64, blank=True)
+    enabled = models.BooleanField(default=False)
+    internal_traffic = models.BooleanField(default=False)
+    attribution = models.JSONField(default=dict)

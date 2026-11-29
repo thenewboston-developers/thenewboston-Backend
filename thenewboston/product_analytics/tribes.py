@@ -1,0 +1,205 @@
+"""Tribes outcomes from committed commands and production, never state polling.
+
+Only fixed action/reason categories and authoritative game identifiers enter the
+outbox. Message text, tribe names, request bodies and exception text stay out.
+"""
+
+from uuid import uuid4
+
+from django.utils.dateparse import parse_datetime
+
+from thenewboston.tribes.models import ActionReceipt
+
+from .events import enqueue_event
+from .game_context import remember_identity, saved_identity
+
+PRODUCTIVE_ACTIONS = {
+    'queue',
+    'purchase_land',
+    'create_listing',
+    'fill_listing',
+    'transfer_items',
+    'transfer_tnb',
+    'deploy',
+    'transfer_unit',
+    'treasury_deposit',
+    'treasury_withdraw',
+}
+ACTIONS = PRODUCTIVE_ACTIONS | {
+    'cancel_job',
+    'move_job',
+    'cancel_listing',
+    'message',
+    'edit_message',
+    'delete_message',
+    'react_message',
+}
+BLOCK_REASONS = {
+    'You are not enrolled in this tournament.': 'not_enrolled',
+    'An administrator must assign you to a tribe first.': 'tribe_not_assigned',
+    'This tournament has ended; all actions are locked.': 'tournament_finished',
+    'Production, trading and treasury TNB open when the tournament starts.': 'tournament_not_started',
+    'Your worker queue cannot exceed 24 hours.': 'queue_full',
+    'This assignment would finish after the final battle.': 'tournament_deadline',
+    'This deposit already has five workers during that time.': 'deposit_full',
+    'New land must be adjacent to your existing territory.': 'non_adjacent_land',
+    'That assignment is no longer active.': 'assignment_inactive',
+    'Only work that has not started can be moved.': 'assignment_started',
+    'Please wait a moment before sending another message.': 'message_rate_limit',
+    'Unknown game action.': 'unknown_action',
+}
+
+
+def queue_key(tournament_id, job_id):
+    # Job IDs are unique within a tournament's JSON state, not globally.
+    return f'tribes_queue:{tournament_id}:{job_id}'
+
+
+def properties(tournament, activity_type):
+    return {
+        'game': 'tribes',
+        'tournament_id': tournament.pk,
+        'tournament_phase': tournament.status,
+        'activity_type': activity_type,
+    }
+
+
+def record_action(tournament, receipt):
+    identity = remember_identity(f'tribes_player:{tournament.pk}:{receipt.actor_id}', receipt.actor_id)
+    action = receipt.action if receipt.action in ACTIONS else 'unknown'
+    props = {**properties(tournament, 'player'), 'action': action}
+    enqueue_event(f'tribes_action:{receipt.pk}', 'tribes_action_succeeded', identity, props, receipt.created_at)
+    if (
+        receipt.action in PRODUCTIVE_ACTIONS
+        and not ActionReceipt.objects.filter(
+            tournament_id=tournament.pk,
+            actor_id=receipt.actor_id,
+            action__in=PRODUCTIVE_ACTIONS,
+            pk__lt=receipt.pk,
+        ).exists()
+    ):
+        # Receipts, rather than analytics presence, establish first-ever activity,
+        # including when telemetry was disabled or the player previously opted out.
+        enqueue_event(
+            f'tribes_first_productive:{tournament.pk}:{receipt.actor_id}',
+            'tribes_first_productive_action',
+            identity,
+            props,
+            receipt.created_at,
+        )
+    if receipt.action == 'queue':
+        job = max(
+            (job for job in tournament.state['jobs'] if job['user_id'] == receipt.actor_id), key=lambda job: job['id']
+        )
+        identity = remember_identity(queue_key(tournament.pk, job['id']), receipt.actor_id)
+        enqueue_event(
+            f'tribes_work_queued:{tournament.pk}:{job["id"]}',
+            'tribes_work_queued',
+            identity,
+            {
+                **props,
+                'job_id': job['id'],
+                'work_kind': job['kind'],
+                'queue_seconds': max(0, (parse_datetime(job['end_at']) - receipt.created_at).total_seconds()),
+            },
+            receipt.created_at,
+        )
+    elif receipt.action == 'cancel_job':
+        # Cancellation may empty the queue too; this derived state is not a new
+        # player action or a completion. The receipt-backed action is above.
+        jobs = [job for job in tournament.state['jobs'] if job['user_id'] == receipt.actor_id]
+        if jobs and not any(job['status'] in ('working', 'queued') for job in jobs):
+            enqueue_event(
+                f'tribes_queue_idle:cancel:{receipt.pk}',
+                'tribes_queue_idle',
+                {**identity, 'session_id': ''},
+                {**properties(tournament, 'background'), 'reason': 'cancelled'},
+                receipt.created_at,
+            )
+
+
+def record_completed_work(tournament, completed):
+    terminal_jobs = {}
+    for job in completed:
+        identity = saved_identity(queue_key(tournament.pk, job['id']), background=True)
+        end = parse_datetime(job['end_at'])
+        enqueue_event(
+            f'tribes_work_completed:{tournament.pk}:{job["id"]}',
+            'tribes_work_completed',
+            identity,
+            {**properties(tournament, 'background'), 'job_id': job['id'], 'work_kind': job['kind']},
+            end,
+        )
+        previous = terminal_jobs.get(job['user_id'])
+        if previous is None or (job['end_at'], job['id']) > (previous['end_at'], previous['id']):
+            terminal_jobs[job['user_id']] = job
+    for user_id, job in terminal_jobs.items():
+        if any(
+            item['user_id'] == user_id and item['status'] in ('working', 'queued') for item in tournament.state['jobs']
+        ):
+            continue
+        enqueue_event(
+            f'tribes_queue_idle:complete:{tournament.pk}:{job["id"]}',
+            'tribes_queue_idle',
+            saved_identity(queue_key(tournament.pk, job['id']), background=True),
+            {**properties(tournament, 'background'), 'job_id': job['id'], 'reason': 'completed'},
+            parse_datetime(job['end_at']),
+        )
+
+
+def record_roster_change(tournament, actor, user_id, *, kind, change_id, tribe_id=None):
+    if kind not in {'enrolled', 'assigned'}:
+        return
+    # An organizer editing a roster does not activate the enrolled player.
+    identity = remember_identity(f'tribes_organizer:{tournament.pk}:{actor.pk}', actor.pk)
+    enqueue_event(
+        f'tribes_participant_{kind}:{change_id}',
+        f'tribes_participant_{kind}',
+        identity,
+        {
+            **properties(tournament, 'organizer'),
+            'participant_id': user_id,
+            'tribe_id': tribe_id,
+        },
+    )
+
+
+def rejection_reason(error):
+    detail = error.detail
+    if isinstance(detail, list) and len(detail) == 1:
+        detail = detail[0]
+    if isinstance(detail, str):
+        if detail in BLOCK_REASONS:
+            return BLOCK_REASONS[detail]
+        if detail.startswith('Not enough '):
+            return 'insufficient_resources'
+        if detail.startswith('Build a ') and detail.endswith(' before manufacturing this item.'):
+            return 'facility_required'
+    return {403: 'permission_denied', 404: 'not_found', 409: 'request_conflict'}.get(
+        error.status_code, 'invalid_request'
+    )
+
+
+def record_rejection(user, data, error):
+    data = data if isinstance(data, dict) else {}
+    tournament_id = data.get('tournament_id')
+    if type(tournament_id) is not int or not 1 <= tournament_id <= 1_000_000_000:
+        tournament_id = None
+    action = data.get('action')
+    action = action if isinstance(action, str) and action in ACTIONS else 'unknown'
+    identity = remember_identity(f'tribes_player:{tournament_id}:{user.pk}', user.pk)
+    enqueue_event(
+        # A corrected/retried command can have a different outcome; each rejected
+        # attempt is distinct from its eventual successful action receipt.
+        f'tribes_action_failed:{uuid4()}',
+        'tribes_action_failed',
+        identity,
+        {
+            'game': 'tribes',
+            'activity_type': 'player',
+            'tournament_id': tournament_id,
+            'action': action,
+            'reason': rejection_reason(error),
+            'status': error.status_code,
+        },
+    )

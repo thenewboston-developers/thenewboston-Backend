@@ -8,6 +8,8 @@ from django.utils import timezone
 from thenewboston.casino.fairness import FairRandom, decrypt_seed, seed_hash
 from thenewboston.casino.models import MAX_SAFE_INTEGER, CasinoBet
 from thenewboston.casino.services import CasinoError, _locked_fund, _publish_wallet, _uuid, pay_out
+from thenewboston.product_analytics.casino import record_action_completed
+from thenewboston.product_analytics.events import safely_record
 from thenewboston.wallets.models import Wallet
 
 from . import engine
@@ -117,6 +119,7 @@ def act(*, user, request_id, action_id, action, expected_revision):
     seed, deck = _verified(bet)
     bet.result = engine.apply_action(bet.result, deck, action)
     VideoPokerDraw.objects.create(bet=bet, action_id=action_id, action=action)
+    safely_record(record_action_completed, bet, 'draw', expected_revision)
     _settle(fund=fund, bet=bet, wallet=wallet, seed=seed)
     _publish_wallet(wallet)
     return bet, fund, wallet
