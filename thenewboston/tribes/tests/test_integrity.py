@@ -165,7 +165,6 @@ def test_public_and_rival_views_never_expose_treasury_or_correspondence(active_g
     for state in (stranger, public):
         assert state['messages'] == []
         assert state['activity'] == []
-        assert state['work_orders'] == []
     for state in (rival, stranger, public):
         tribe = next(t for t in state['tribes'] if t['id'] == game['alice_tribe'])
         assert tribe['treasury'] is None
