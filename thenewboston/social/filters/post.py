@@ -6,12 +6,13 @@ from ..models import Post, PostImage
 
 class PostFilter(django_filters.FilterSet):
     has_image = django_filters.BooleanFilter(method='filter_has_image')
+    is_transfer = django_filters.BooleanFilter(field_name='recipient', lookup_expr='isnull', exclude=True)
     owner = django_filters.CharFilter(field_name='owner', lookup_expr='exact')
     user = django_filters.CharFilter(method='filter_user')
 
     class Meta:
         model = Post
-        fields = ('has_image', 'owner', 'user')
+        fields = ('has_image', 'is_transfer', 'owner', 'user')
 
     @staticmethod
     def filter_has_image(queryset, name, value):
