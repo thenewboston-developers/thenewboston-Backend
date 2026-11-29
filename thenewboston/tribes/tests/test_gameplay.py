@@ -212,6 +212,52 @@ def test_work_orders_hold_then_release_or_cancel_without_losing_materials(active
     assert state['work_orders'][-1]['status'] == 'completed'
 
 
+def test_the_record_and_the_refusals_call_a_work_order_a_project(active_game):
+    game = active_game
+    alice, bob, tournament = game['alice'], game['bob'], game['tournament']
+    stock = next(listing for listing in snapshot(alice, tournament)['listings'] if listing['item'] == 'timber')
+    action(alice, tournament, 'fill_listing', listing_id=stock['id'], quantity=20, account='personal')
+
+    def record(state):
+        return [entry['text'] for entry in state['activity']]
+
+    state = action(alice, tournament, 'create_work_order', title='Build tools', item='timber', quantity=10)
+    first = state['work_orders'][0]['id']
+    assert 'Started a project: Build tools.' in record(state)
+    action(alice, tournament, 'contribute_work_order', work_order_id=first, quantity=4, source='personal')
+    state = action(alice, tournament, 'cancel_work_order', work_order_id=first)
+    assert 'Cancelled a project: Build tools. Its 4 timber went back to the warehouse.' in record(state)
+    refusal = action(alice, tournament, 'cancel_work_order', work_order_id=first, expected=400)
+    assert 'This project is no longer open.' in str(refusal)
+
+    state = action(alice, tournament, 'create_work_order', title='Reserve timber', item='timber', quantity=6)
+    second = state['work_orders'][-1]['id']
+    state = action(alice, tournament, 'cancel_work_order', work_order_id=second)
+    # Nothing had been handed in, so nothing is said to have gone back
+    assert 'Cancelled a project: Reserve timber.' in record(state)
+
+    state = action(alice, tournament, 'create_work_order', title='Fill the shed', item='timber', quantity=6)
+    third = state['work_orders'][-1]['id']
+    refusal = action(bob, tournament, 'cancel_work_order', work_order_id=third, expected=403)
+    assert 'This project belongs to another tribe.' in str(refusal)
+    refusal = action(alice, tournament, 'cancel_work_order', work_order_id=10**6, expected=404)
+    assert 'Project not found.' in str(refusal)
+    state = action(alice, tournament, 'contribute_work_order', work_order_id=third, quantity=6, source='personal')
+    assert 'Completed a project: Fill the shed.' in record(state)
+
+    state = action(alice, tournament, 'create_work_order', title='Two catapults', item='catapult', quantity=2)
+    refusal = action(
+        alice,
+        tournament,
+        'contribute_work_order',
+        work_order_id=state['work_orders'][-1]['id'],
+        quantity=1,
+        expected=400,
+    )
+    assert 'Military and building projects progress automatically' in str(refusal)
+    assert not any('work order' in text.lower() for text in record(snapshot(alice, tournament)))
+
+
 def test_building_and_military_queue_requires_facilities_and_produces_offline(active_game):
     game = active_game
     tournament = game['tournament']
@@ -291,6 +337,7 @@ def test_military_queue_preserves_secret_target_and_completes_production_goal(ac
         state = snapshot(game['alice'], tournament)
         assert state['units'][0]['quantity'] == 2
         assert state['work_orders'][0]['status'] == 'completed'
+        assert 'Completed a project: Prepare two catapults.' in [entry['text'] for entry in state['activity']]
         action(
             game['alice'],
             tournament,
