@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 import pytest
-from django.db import connection
+from django.db import connection, migrations
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
@@ -41,7 +41,14 @@ def test_the_game_no_longer_knows_shared_projects(active_game):
 @pytest.fixture
 def before_retirement(transactional_db):
     executor = MigrationExecutor(connection)
-    executor.migrate(BEFORE)
+    # The empty test database has no activity to recover; production cleanup stays irreversible.
+    cleanup = executor.loader.get_migration('tribes', '0007_clear_restarted_playtest_activity').operations[0]
+    reverse_code = cleanup.reverse_code
+    cleanup.reverse_code = migrations.RunPython.noop
+    try:
+        executor.migrate(BEFORE)
+    finally:
+        cleanup.reverse_code = reverse_code
     try:
         yield executor.loader.project_state(BEFORE).apps
     finally:
