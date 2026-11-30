@@ -34,6 +34,7 @@ from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
 from .images import prepare_cover_image
+from .mentions import sync_mentions
 from .models import ActionReceipt, Activity, MoneyEntry, Tournament, TournamentParticipant
 from .rules import (
     BUILDING_CAPACITY,
@@ -422,13 +423,14 @@ def _avatars(user_ids, request=None):
 
 
 def _message_view(message, avatars):
-    """A message as its readers get it. Messages sent before edits, deletion and reactions existed lack the keys."""
+    """A message as its readers get it. Messages sent before edits, deletion, reactions and tags lack the keys."""
     return {
         **message,
         'avatar': avatars.get(message['user_id']),
         'edited_at': message.get('edited_at'),
         'deleted_at': message.get('deleted_at'),
         'reactions': message.get('reactions', []),
+        'mentions': message.get('mentions', []),
     }
 
 
@@ -1397,7 +1399,7 @@ def _perform_action(user, data, request=None):
                     if not tournament.participants.filter(user=user).exists():
                         raise PermissionDenied('You are not enrolled in this tournament.')
                     tribe = _tribe(tournament.state, user.pk)
-                    _execute_action(tournament, tribe, user, action, data, now)
+                    _execute_action(tournament, tribe, user, action, data, now, request)
                     _conserve(tournament)
                     tournament.save()
                     receipt = ActionReceipt.objects.create(
@@ -1413,13 +1415,22 @@ def _perform_action(user, data, request=None):
     return result
 
 
-def _change_message(tournament, tribe, user, action, data, now):
+def _tag(tournament, message, user, request):
+    """Record who a message tags and bring the notifications of those people in line with it."""
+    sender, recipient = (
+        next((t for t in tournament.state['tribes'] if t['id'] == message[key]), None)
+        for key in ('from_tribe_id', 'to_tribe_id')
+    )
+    sync_mentions(tournament, message, user, sender, recipient, avatar=_media_url(user.avatar.name, request))
+
+
+def _change_message(tournament, tribe, user, action, data, now, request=None):
     """Edit or delete one's own message, or react to any message of a conversation the tribe is part of.
 
     Tribe chat and letters to another tribe follow the same rules. An author may reword or take back anything
     they wrote until the tournament ends, a promise to another tribe included: going back on one's word is part
     of the diplomacy. It cannot be done unseen, though. An edit is stamped with its time, and a deleted message
-    leaves an empty entry behind in place of its words.
+    leaves an empty entry behind in place of its words. The notifications of the people a message tags follow it.
     """
     message_id = _integer(data, 'message_id')
     message = next((m for m in tournament.state['messages'] if m['id'] == message_id), None)
@@ -1455,29 +1466,30 @@ def _change_message(tournament, tribe, user, action, data, now):
     else:
         message.update(text='', edited_at=None, deleted_at=now.isoformat(), reactions=[])
         _log(tournament, tribe['id'], user.pk, f'Deleted a message to {target_name}.')
+    _tag(tournament, message, user, request)
 
 
-def _execute_action(tournament, tribe, user, action, data, now):
+def _execute_action(tournament, tribe, user, action, data, now, request=None):
     if action == 'message':
         target = _find(tournament.state['tribes'], _integer(data, 'to_tribe_id', default=tribe['id']), 'Tribe')
         text = _text(data, 'text', 2000, required=True)
         last = [m for m in tournament.state['messages'] if m['user_id'] == user.pk and m['to_tribe_id'] == target['id']]
         if last and (now - parse_datetime(last[-1]['created_at'])).total_seconds() < 2:
             raise ValidationError('Please wait a moment before sending another message.')
-        tournament.state['messages'].append(
-            {
-                'id': _id(tournament.state),
-                'from_tribe_id': tribe['id'],
-                'to_tribe_id': target['id'],
-                'user_id': user.pk,
-                'username': user.username,
-                'text': text,
-                'created_at': now.isoformat(),
-            }
-        )
+        message = {
+            'id': _id(tournament.state),
+            'from_tribe_id': tribe['id'],
+            'to_tribe_id': target['id'],
+            'user_id': user.pk,
+            'username': user.username,
+            'text': text,
+            'created_at': now.isoformat(),
+        }
+        tournament.state['messages'].append(message)
+        _tag(tournament, message, user, request)
         _log(tournament, tribe['id'], user.pk, f'Sent a message to {target["name"]}.')
     elif action in ('edit_message', 'delete_message', 'react_message'):
-        _change_message(tournament, tribe, user, action, data, now)
+        _change_message(tournament, tribe, user, action, data, now, request)
     else:
         if tournament.status != 'active':
             raise ValidationError('Production, trading and treasury TNB open when the tournament starts.')
