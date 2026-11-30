@@ -13,6 +13,14 @@ from thenewboston.tribes.rules import BUILDINGS, DEFENSES, LAND, MAX_MEMBERS, RE
 def verify_tournament(tournament):
     balance_for(tournament)
     state = tournament.state
+    activity_start_id = state.get('activity_start_id')
+    if activity_start_id is not None:
+        if type(activity_start_id) is not int or activity_start_id <= 0:
+            raise CommandError(f'Tournament {tournament.pk}: invalid activity restart boundary.')
+        if not tournament.activity.filter(pk=activity_start_id).exists():
+            raise CommandError(f'Tournament {tournament.pk}: missing activity restart marker.')
+        if tournament.activity.filter(pk__lt=activity_start_id).exists():
+            raise CommandError(f'Tournament {tournament.pk}: pre-restart activity was not deleted.')
     tribes = state.get('tribes', [])
     listings = state.get('listings', [])
     participants = set(tournament.participants.values_list('user_id', flat=True))
@@ -84,12 +92,21 @@ class Command(BaseCommand):
         if not scheduled:
             raise CommandError('The Tribes tournament and production sweep is not scheduled.')
         count, reserve = 0, 0
+        activity_windows = []
         # Lock one tournament at a time so each economic snapshot matches its immutable ledger.
         for tournament_id in Tournament.objects.order_by('id').values_list('id', flat=True).iterator():
             with transaction.atomic():
                 tournament = Tournament.objects.select_for_update().get(pk=tournament_id)
                 reserve += verify_tournament(tournament)
+                if tournament.state.get('activity_start_id') is not None:
+                    activity_windows.append(
+                        {
+                            'tournament_id': tournament.pk,
+                            'activity_start_id': tournament.state['activity_start_id'],
+                            'activity_entries': tournament.activity.count(),
+                            'chat_messages': len(tournament.state.get('messages', [])),
+                        }
+                    )
                 count += 1
-        self.stdout.write(
-            self.style.SUCCESS(f'Tribes verified: {json.dumps({"tournaments": count, "tnb_reserve": reserve})}')
-        )
+        result = {'tournaments': count, 'tnb_reserve': reserve, 'activity_windows': activity_windows}
+        self.stdout.write(self.style.SUCCESS(f'Tribes verified: {json.dumps(result)}'))

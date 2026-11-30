@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ('tribes', '0006_tournament_restart'),
+        ('tribes', '0007_clear_restarted_playtest_activity'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

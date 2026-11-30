@@ -24,7 +24,7 @@ State:
  units:[{id,tribe_id,controller_id,item,quantity,plot_id,target_id:number|null (omitted for rivals),valid_target_ids:number[]}],
  listings:[{id,kind:'sell'|'buy',item,quantity,price,user_id:null|number,tribe_id:null|number,account:'personal'|'tribe'}],
  messages:[{id,from_tribe_id,to_tribe_id,user_id,username,avatar:string|null,text,created_at,edited_at:string|null,deleted_at:string|null,reactions:[{emoji,user_ids:number[]}]}],
- activity:[{id,tribe_id,user_id,username,avatar:string|null,text,created_at}],
+ activity_start_id:number|null, activity:[{id,tribe_id,user_id,username,avatar:string|null,text,created_at}],
  battle:null|{standings:[{tribe_id,name,outgoing,incoming,raw_incoming,blocked,defense,score,rank,attacks:[]}],attacks:[{unit_id,tribe_id,target_id,controller_id,raw_damage,effective_damage}]}
 }
 ```
@@ -59,6 +59,8 @@ Actions (flat fields besides common envelope):
 MVP crafting entries include all material refinements, tools, infantry/catapult/trebuchet, barricade/stone_wall, lumber_camp/mine/farm/quarry_building/furnace/workshop. Resource specialization +1/hour per100 produced up to +5, equipment pickaxe/axe +5/hour (held personal or warehouse), matching building +10/hour; base10/hour. A furnace or workshop serves the whole tribe from any plot, one of each per tribe; the other buildings add +10/hour on their own plot, one of a kind per plot. Buildings max3 per plot, military max100 units per plot; gathering max5 players on a plot at once.
 
 Activity history: GET `/api/tribes/activity?tournament_id=123&before=456` authenticated own historical tribe only, returns `{results: Activity[], next_before: number|null}` latest100 descending. Omit before for first page; use final state.activity ID to load older dashboard records. GET `/api/tribes/tournaments?before=123` returns older100 tournaments for permanent history browsing.
+
+Restarted tournaments expose `activity_start_id`, the inclusive first restart marker ID. Both state activity and history exclude older IDs. Clients must clear cached history when this boundary or the tournament start time changes, reject stale in-flight pages, and stop pagination at the boundary. Restarts permanently delete old activity and add one restart entry per tribe; tribe chat and correspondence remain intact.
 
 Correspondence history: GET `/api/tribes/messages?tournament_id=123&before=456` returns `{results: Message[], next_before: number|null}` with the latest100 accessible messages in descending ID order. Only the viewer’s tribe as sender or recipient may read the thread, even after the tournament ends. `state.messages` remains chronological (ascending) latest200; use its minimum ID to retrieve older messages. Optional `tribe_id` restricts results to that tribe's conversation with the viewer's tribe (use the viewer's own tribe ID for regular tribe chat). Omit `before` to fetch the latest messages in a conversation, including ones outside the recent state window. Every new message includes the sending action's `request_id` for exact optimistic-client reconciliation; legacy messages return `request_id: null`.
 

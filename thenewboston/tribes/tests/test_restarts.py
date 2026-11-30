@@ -18,7 +18,7 @@ from thenewboston.social.models import Post
 from thenewboston.tribes import services
 from thenewboston.tribes.management.commands.verify_tribes import verify_tournament
 from thenewboston.tribes.models import ActionReceipt, Activity, MoneyEntry, Tournament, TournamentRestart
-from thenewboston.tribes.restarts import restart_tournaments
+from thenewboston.tribes.restarts import RESTART_ACTIVITY_TEXT, restart_tournaments
 from thenewboston.tribes.rules import distance
 from thenewboston.wallets.models import Wallet
 
@@ -119,6 +119,8 @@ def test_restart_refunds_all_reserves_tops_up_deficits_and_preserves_history(res
     game = restart_game
     tournament = game['tournament']
     before = copy.deepcopy(tournament.state)
+    old_activity_ids = list(tournament.activity.values_list('pk', flat=True))
+    assert old_activity_ids
     old_money = list(tournament.money_entries.order_by('pk').values())
     old_receipts = list(ActionReceipt.objects.filter(tournament=tournament).order_by('pk').values())
     mint_count = Mint.objects.count()
@@ -162,6 +164,12 @@ def test_restart_refunds_all_reserves_tops_up_deficits_and_preserves_history(res
     assert list(ActionReceipt.objects.filter(tournament=tournament).order_by('pk').values()) == old_receipts
     assert tournament.state['next_id'] == before['next_id']
     assert tournament.state['messages'] == before['messages']
+    markers = list(tournament.activity.order_by('pk'))
+    assert not Activity.objects.filter(pk__in=old_activity_ids).exists()
+    assert len(markers) == len(before['tribes'])
+    assert {marker.tribe_id for marker in markers} == {tribe['id'] for tribe in before['tribes']}
+    assert all(marker.text == RESTART_ACTIVITY_TEXT for marker in markers)
+    assert tournament.state['activity_start_id'] == markers[0].pk
     assert tournament.state['battle'] is None
     for field in ('plots', 'jobs', 'units', 'listings'):
         assert tournament.state[field] == []

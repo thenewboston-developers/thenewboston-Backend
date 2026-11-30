@@ -312,6 +312,32 @@ def test_activity_history_is_paginated_and_private(active_game):
     )
 
 
+def test_activity_respects_restart_boundary_in_state_and_history(active_game):
+    game = active_game
+    tournament = game['tournament']
+    entries = Activity.objects.bulk_create(
+        [
+            Activity(tournament=tournament, tribe_id=game['alice_tribe'], text=text)
+            for text in ['Before restart', 'Restarted', 'After restart']
+        ]
+    )
+    tournament.refresh_from_db()
+    tournament.state['activity_start_id'] = entries[1].pk
+    tournament.save(update_fields=['state'])
+    state = snapshot(game['alice'], tournament)
+    expected = [entries[2].pk, entries[1].pk]
+    assert state['activity_start_id'] == entries[1].pk
+    assert [row['id'] for row in state['activity']] == expected
+    page = game['alice'].get('/api/tribes/activity', {'tournament_id': tournament.pk})
+    assert [row['id'] for row in page.data['results']] == expected
+    assert page.data['next_before'] is None
+    for cursor in [entries[0].pk, entries[1].pk]:
+        page = game['alice'].get('/api/tribes/activity', {'tournament_id': tournament.pk, 'before': cursor})
+        assert page.data == {'results': [], 'next_before': None}
+    rival = snapshot(game['bob'], tournament)
+    assert rival['activity'] == []
+
+
 def test_controller_permission_rejection_is_distinct_from_authentication_failure(active_game):
     game = active_game
     unit_id, plot_id = seed_army(game)

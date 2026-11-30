@@ -17,6 +17,10 @@ from .management.commands.verify_tribes import verify_tournament
 from .models import Tournament, TournamentRestart
 from .services import _conserve, _log, _money, _publish, _require_admin, _wallets, new_state
 
+RESTART_ACTIVITY_TEXT = (
+    'Restarted the tournament. Production, inventory, and territory were reset; your tribe and chat are unchanged.'
+)
+
 
 def _refunds(tournament):
     refunds = defaultdict(int)
@@ -171,9 +175,11 @@ def restart_tournaments(
         tournament.status = 'upcoming'
         tournament.currency = currency
         _conserve(tournament)
-        tournament.save()
+        tournament.activity.all().delete()
         for tribe in tournament.state['tribes']:
-            _log(tournament, tribe['id'], actor.pk, 'The playtest was restarted. Your tribe and chat are unchanged.')
+            marker = _log(tournament, tribe['id'], actor.pk, RESTART_ACTIVITY_TEXT)
+            tournament.state.setdefault('activity_start_id', marker.pk)
+        tournament.save()
     for row in topups:
         if row['topup']:
             transfer_coins(
