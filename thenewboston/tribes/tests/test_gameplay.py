@@ -174,18 +174,27 @@ def test_player_market_sale_and_buy_order_conserve_actual_tnb(active_game):
 
 def test_land_requires_funds_ownership_and_contiguous_expansion(active_game):
     game = active_game
-    state = snapshot(game['alice'], game['tournament'])
-    home = next(p for p in state['plots'] if p['tribe_id'] == game['alice_tribe'])
-    nearby = next(
-        p for p in state['plots'] if p['tribe_id'] is None and p['x'] == home['x'] + 1 and p['y'] == home['y']
-    )
-    far = next(p for p in state['plots'] if p['tribe_id'] is None and abs(p['x'] - home['x']) > 1)
-    action(game['alice'], game['tournament'], 'purchase_land', plot_id=nearby['id'], expected=400)
-    action(game['alice'], game['tournament'], 'treasury_deposit', amount=200)
-    action(game['alice'], game['tournament'], 'purchase_land', plot_id=far['id'], expected=400)
-    state = action(game['alice'], game['tournament'], 'purchase_land', plot_id=nearby['id'])
-    assert next(p for p in state['plots'] if p['id'] == nearby['id'])['tribe_id'] == game['alice_tribe']
-    action(game['bob'], game['tournament'], 'purchase_land', plot_id=nearby['id'], expected=400)
+    tournament = game['tournament']
+    state = snapshot(game['alice'], tournament)
+    homes = [p for p in state['plots'] if p['tribe_id'] == game['alice_tribe']]
+
+    def adjacent(plot):
+        return any(max(abs(plot['x'] - home['x']), abs(plot['y'] - home['y'])) == 1 for home in homes)
+
+    nearby = next(p for p in state['plots'] if p['tribe_id'] is None and adjacent(p))
+    far = next(p for p in state['plots'] if p['tribe_id'] is None and not adjacent(p))
+    action(game['alice'], tournament, 'purchase_land', plot_id=nearby['id'], expected=400)
+    action(game['alice'], tournament, 'treasury_deposit', amount=200)
+    tournament.refresh_from_db()
+    tribe = next(t for t in tournament.state['tribes'] if t['id'] == game['alice_tribe'])
+    tribe['inventory'] = {'lumber': 20, 'stone': 20, 'bread': 10}
+    tournament.save(update_fields=['state'])
+    action(game['alice'], tournament, 'purchase_land', plot_id=far['id'], expected=400)
+    state = action(game['alice'], tournament, 'purchase_land', plot_id=nearby['id'])
+    plot = next(p for p in state['plots'] if p['id'] == nearby['id'])
+    assert plot['tribe_id'] is None
+    assert plot['claim']['tribe_id'] == game['alice_tribe']
+    action(game['bob'], tournament, 'purchase_land', plot_id=nearby['id'], expected=400)
 
 
 def test_building_and_military_queue_requires_facilities_and_produces_offline(active_game):

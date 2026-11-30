@@ -30,7 +30,11 @@ class TournamentForm(forms.ModelForm):
 
     class Meta:
         model = Tournament
-        fields = ('title', 'cover_image', 'starts_at', 'ends_at', 'max_players')
+        fields = ('title', 'cover_image', 'starts_at', 'ends_at', 'max_players', 'balance_settings')
+        help_texts = {
+            'balance_settings': 'Optional JSON overrides for land_costs, settlement_seconds, starting_territory, '
+            'and market_allowances. Leave {} to use the playtest defaults. See tribes/API.md for examples.',
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

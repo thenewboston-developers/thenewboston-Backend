@@ -189,12 +189,12 @@ def test_land_purchase_distinguishes_adjacency_from_insufficient_treasury(active
     track(game['alice'])
     tournament = game['tournament']
     tournament.refresh_from_db()
-    home = next(plot for plot in tournament.state['plots'] if plot['tribe_id'] == game['alice_tribe'])
+    homes = [plot for plot in tournament.state['plots'] if plot['tribe_id'] == game['alice_tribe']]
     for adjacent, reason in ((False, 'non_adjacent_land'), (True, 'insufficient_resources')):
         plot = next(
             plot
             for plot in tournament.state['plots']
-            if plot['tribe_id'] is None and (distance(home, plot) == 1) == adjacent
+            if plot['tribe_id'] is None and any(distance(home, plot) == 1 for home in homes) == adjacent
         )
         action(game['alice'], tournament, 'purchase_land', plot_id=plot['id'], expected=400)
         event = AnalyticsEvent.objects.filter(event='tribes_action_failed').latest('occurred_at')
@@ -202,6 +202,23 @@ def test_land_purchase_distinguishes_adjacency_from_insufficient_treasury(active
         assert event.properties['reason'] == reason
     assert not AnalyticsEvent.objects.filter(event='tribes_action_succeeded').exists()
     assert not ActionReceipt.objects.filter(tournament=tournament).exists()
+
+
+def test_settlement_records_queue_and_completion_with_the_players_identity(active_game):
+    from .test_balance import prepare_settlement
+
+    game = active_game
+    track(game['alice'])
+    target = prepare_settlement(game)[0]
+    state = action(game['alice'], game['tournament'], 'purchase_land', plot_id=target['id'])
+    job = next(row for row in state['jobs'] if row['kind'] == 'settle')
+    queued = AnalyticsEvent.objects.get(event='tribes_work_queued')
+    assert queued.properties['work_kind'] == 'settle'
+    with freeze_time(parse_datetime(job['end_at'])):
+        snapshot(game['alice'], game['tournament'])
+    completed = AnalyticsEvent.objects.get(event='tribes_work_completed')
+    assert completed.properties['work_kind'] == 'settle'
+    assert completed.properties['job_id'] == queued.properties['job_id'] == job['id']
 
 
 def test_opted_out_first_action_does_not_become_a_later_first_action(active_game):

@@ -90,7 +90,7 @@ def record_action(tournament, receipt):
             props,
             receipt.created_at,
         )
-    if receipt.action == 'queue':
+    if receipt.action in ('queue', 'purchase_land'):
         job = max(
             (job for job in tournament.state['jobs'] if job['user_id'] == receipt.actor_id), key=lambda job: job['id']
         )

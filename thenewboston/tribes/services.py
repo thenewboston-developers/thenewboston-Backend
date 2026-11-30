@@ -15,6 +15,7 @@ import random
 from datetime import timedelta
 from uuid import UUID
 
+from django.core.exceptions import ValidationError as ModelValidationError
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils import timezone
@@ -33,6 +34,7 @@ from thenewboston.product_analytics.tribes import (
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
+from .balance import allowance_snapshot, balance_for, consume_allowance, validate_balance_settings
 from .images import prepare_cover_image
 from .mentions import sync_mentions
 from .models import ActionReceipt, Activity, MoneyEntry, Tournament, TournamentParticipant
@@ -221,6 +223,11 @@ def _conserve(tournament):
     held += sum(
         listing['quantity'] * listing['price'] for listing in tournament.state['listings'] if listing['kind'] == 'buy'
     )
+    held += sum(
+        job.get('reserved_tnb', 0)
+        for job in tournament.state['jobs']
+        if job['kind'] == 'settle' and job['status'] in ('queued', 'working')
+    )
     if tournament.total_deposited != tournament.total_withdrawn + tournament.system_revenue + held:
         raise RuntimeError('Tribes TNB conservation check failed.')
 
@@ -229,9 +236,10 @@ def _start(tournament):
     state = tournament.state
     count = len(state['tribes'])
     width = max(1, math.ceil(math.sqrt(count)))
-    # Equal 5x5 home regions, surrounded by a one-tile border. Each region gets
-    # every resource adjacent to its center, including those on map edges.
-    homes = [(2 + 5 * x, 2 + 5 * y) for y in range(width) for x in range(width)]
+    balance = balance_for(tournament)
+    # Every tribe gets the same connected territory inside an equal 5x5 region,
+    # with a free border for expansion even at the outer edges of the map.
+    homes = [(1 + 5 * x, 1 + 5 * y) for y in range(width) for x in range(width)]
     random.SystemRandom().shuffle(homes)
     resources = list(LAND)
     for y in range(width * 5):
@@ -244,18 +252,21 @@ def _start(tournament):
                     'y': y,
                     'terrain': terrain,
                     'tribe_id': None,
-                    'price': LAND[terrain]['price'],
+                    'price': balance['land_costs']['tnb'],
                     'buildings': [],
                 }
             )
     by_position = {(p['x'], p['y']): p for p in state['plots']}
-    offsets = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1)]
+    offsets = [(dx, dy) for dy in range(3) for dx in range(3)]
     for tribe, (x, y) in zip(state['tribes'], homes):
-        home = by_position[x, y]
-        home.update(tribe_id=tribe['id'], terrain='plains', price=0)
-        for terrain, (dx, dy) in zip(resources, offsets):
-            by_position[x + dx, y + dy].update(terrain=terrain, price=LAND[terrain]['price'])
-        _log(tournament, tribe['id'], None, 'The tournament began. Rosters are locked and your home plot is ready.')
+        for terrain, (dx, dy) in zip(balance['starting_territory'], offsets):
+            by_position[x + dx, y + dy].update(terrain=terrain, tribe_id=tribe['id'], price=0)
+        _log(
+            tournament,
+            tribe['id'],
+            None,
+            'The tournament began. Rosters are locked and your shared starting territory is ready.',
+        )
     players = sum(len(t['members']) for t in state['tribes'])
     for item, (per_player, price) in OPENING_STOCK.items():
         state['listings'].append(
@@ -287,7 +298,11 @@ def _produce(tournament, until):
         delta = produced - job['completed']
         tribe = _find(state['tribes'], job['tribe_id'], 'Tribe')
         if delta:
-            if job['kind'] == 'build':
+            if job['kind'] == 'settle':
+                plot = _find(state['plots'], job['plot_id'], 'Plot')
+                plot['tribe_id'] = tribe['id']
+                tournament.system_revenue += job['reserved_tnb']
+            elif job['kind'] == 'build':
                 plot = _find(state['plots'], job['plot_id'], 'Plot')
                 plot['buildings'].append(job['item'])
             elif job['item'] in UNITS or job['item'] in DEFENSES:
@@ -310,9 +325,10 @@ def _produce(tournament, until):
             else:
                 inventory = _inventory(state, tribe, job['user_id'], job['destination'])
                 _items(inventory, job['item'], delta)
-            player = state['players'][str(job['user_id'])]
-            _items(player['production'], job['item'], delta)
-            _items(player['experience'], job['item'], delta)
+            if job['kind'] != 'settle':
+                player = state['players'][str(job['user_id'])]
+                _items(player['production'], job['item'], delta)
+                _items(player['experience'], job['item'], delta)
             job['completed'] = produced
         job['status'] = 'completed' if until >= end else 'working'
         if job['status'] == 'completed':
@@ -326,6 +342,15 @@ def _produce(tournament, until):
 
 def _finish(tournament):
     state = tournament.state
+    # Normally every job is booked before the deadline; remain solvent if a schedule
+    # is shortened administratively while settlement is still unfinished.
+    for job in state['jobs']:
+        if job['kind'] == 'settle' and job['status'] in ('queued', 'working'):
+            tribe = _find(state['tribes'], job['tribe_id'], 'Tribe')
+            tribe['treasury'] += job['reserved_tnb']
+            for item, amount in job['inputs'].items():
+                _items(tribe['inventory'], item, amount)
+            job['status'] = 'cancelled'
     state['battle'] = resolve_battle(state['tribes'], state['units'], state['plots'])
     refunds = {}
     for listing in state['listings']:
@@ -439,11 +464,27 @@ def _serialize(tournament, user, request=None):
     user_id = user.pk if user is not None and user.is_authenticated else None
     own = _tribe(state, user_id, required=False)
     own_id = own['id'] if own else None
+    now = timezone.now()
+    market_allowances = allowance_snapshot(tournament, own, now)
+    balance = balance_for(tournament)
     for tribe in state['tribes']:
+        tribe.pop('market_allowances', None)
         tribe['emblem_image'] = _media_url(tribe.get('emblem_image'), request)
         if tribe['id'] != own_id:
             tribe['treasury'], tribe['inventory'] = None, None
     plots = {p['id']: p for p in state['plots']}
+    for plot in plots.values():
+        plot['claim_costs'] = {item: amount for item, amount in balance['land_costs'].items() if item != 'tnb'}
+        plot['settlement_seconds'] = balance['settlement_seconds']
+        if plot['tribe_id'] is None:
+            plot['price'] = balance['land_costs']['tnb']
+        plot['claim'] = None
+    for job in state['jobs']:
+        if job['kind'] == 'settle' and job['status'] in ('working', 'queued'):
+            plots[job['plot_id']]['claim'] = {
+                'job_id': job['id'],
+                **{key: job[key] for key in ('tribe_id', 'user_id', 'start_at', 'end_at')},
+            }
     for unit in state['units']:
         unit.pop('job_id', None)
         if unit['tribe_id'] != own_id and tournament.status != 'finished':
@@ -467,7 +508,8 @@ def _serialize(tournament, user, request=None):
     ]
     for job in jobs:
         job.pop('inputs', None)
-        if _placed(job['item']):
+        job.pop('reserved_tnb', None)
+        if _placed(job['item']) or job['kind'] == 'settle':
             job['destination'] = None
         if job['tribe_id'] != own_id and tournament.status != 'finished':
             job.pop('target_id', None)
@@ -511,12 +553,16 @@ def _serialize(tournament, user, request=None):
         }
     return {
         'tournament': tournament_summary(tournament, user, request),
-        'server_time': timezone.now().isoformat(),
-        'catalog': catalog(),
+        'server_time': now.isoformat(),
+        'catalog': catalog(balance),
+        'market_allowances': market_allowances,
         'viewer': viewer,
         'tribes': state['tribes'],
         'plots': state['plots'],
-        'jobs': [j for j in jobs if j['tribe_id'] == own_id and j['status'] in ('working', 'queued')]
+        'jobs': sorted(
+            [j for j in jobs if j['tribe_id'] == own_id and j['status'] in ('working', 'queued')],
+            key=lambda job: (job['user_id'], job['start_at'], job['id']),
+        )
         + [j for j in jobs if not (j['tribe_id'] == own_id and j['status'] in ('working', 'queued'))][-500:],
         'units': state['units'],
         'listings': [listing for listing in state['listings'] if listing['quantity'] > 0],
@@ -575,20 +621,33 @@ def _configuration(*, title, starts_at, ends_at, max_players):
     return {'title': title, 'starts_at': starts_at, 'ends_at': ends_at, 'max_players': max_players}
 
 
+def _balance_configuration(value):
+    try:
+        validate_balance_settings(value)
+    except ModelValidationError as error:
+        raise ValidationError({'balance_settings': error.messages}) from error
+    return value
+
+
 @transaction.atomic
-def create_tournament(*, title, starts_at, max_players, actor, ends_at=None, cover_image=None):
+def create_tournament(*, title, starts_at, max_players, actor, ends_at=None, cover_image=None, balance_settings=None):
     _require_admin(actor, 'add_tournament')
     values = _configuration(title=title, starts_at=starts_at, ends_at=ends_at, max_players=max_players)
     cover = prepare_cover_image(cover_image) if cover_image else ''
+    values['balance_settings'] = _balance_configuration({} if balance_settings is None else balance_settings)
     return Tournament.objects.create(**values, state=new_state(), cover_image=cover)
 
 
 @transaction.atomic
-def update_tournament(tournament_id, *, title, starts_at, max_players, actor, ends_at=None, cover_image=None):
+def update_tournament(
+    tournament_id, *, title, starts_at, max_players, actor, ends_at=None, cover_image=None, balance_settings=None
+):
     tournament = _editable_tournament(tournament_id, actor)
     values = _configuration(title=title, starts_at=starts_at, ends_at=ends_at, max_players=max_players)
     if tournament.participants.count() > max_players:
         raise ValidationError('Capacity cannot be lower than the enrolled player count.')
+    if balance_settings is not None:
+        values['balance_settings'] = _balance_configuration(balance_settings)
     old_cover = tournament.cover_image.name
     if cover_image is not None:
         values['cover_image'] = prepare_cover_image(cover_image) if cover_image else ''
@@ -938,6 +997,61 @@ def _queue(tournament, tribe, user, data, now):
     _log(tournament, tribe['id'], user.pk, f'Queued {quantity} {_name(item)} ({kind}){bound}.')
 
 
+def _settle(tournament, tribe, user, data, now):
+    """Reserve one plot and its full cost; ownership is earned by the player's worker finishing the job."""
+    state = tournament.state
+    plot = _find(state['plots'], _integer(data, 'plot_id'), 'Plot')
+    unfinished = [job for job in state['jobs'] if job['status'] in ('queued', 'working')]
+    claims = [job for job in unfinished if job['kind'] == 'settle']
+    if plot['tribe_id'] is not None:
+        raise ValidationError('This land is already owned.')
+    if any(job['tribe_id'] == tribe['id'] for job in claims):
+        raise ValidationError('Your tribe already has an unfinished settlement. Complete or cancel it first.')
+    if any(job['plot_id'] == plot['id'] for job in claims):
+        raise ValidationError('Another tribe is already settling this plot.')
+    if not any(p['tribe_id'] == tribe['id'] and distance(p, plot) == 1 for p in state['plots']):
+        raise ValidationError('New land must be adjacent to your existing territory.')
+    balance = balance_for(tournament)
+    start = max([now] + [parse_datetime(job['end_at']) for job in unfinished if job['user_id'] == user.pk])
+    end = start + timedelta(seconds=balance['settlement_seconds'])
+    if end > now + timedelta(seconds=QUEUE_SECONDS):
+        raise ValidationError('You can line up at most 24 hours of work.')
+    if end > tournament.ends_at:
+        raise ValidationError('This settlement would finish after the final battle.')
+    costs = balance['land_costs']
+    inputs = {item: amount for item, amount in costs.items() if item != 'tnb'}
+    for item, amount in inputs.items():
+        _items(tribe['inventory'], item, -amount, 'the warehouse')
+    _pay(tournament, tribe, user.pk, 'tribe', costs['tnb'], {}, 'settlement_reserve')
+    state['jobs'].append(
+        {
+            'id': _id(state),
+            'user_id': user.pk,
+            'tribe_id': tribe['id'],
+            'kind': 'settle',
+            'item': 'land',
+            'quantity': 1,
+            'completed': 0,
+            'plot_id': plot['id'],
+            'start_at': start.isoformat(),
+            'end_at': end.isoformat(),
+            'status': 'working' if start <= now else 'queued',
+            'source': 'tribe',
+            'destination': None,
+            'inputs': inputs,
+            'reserved_tnb': costs['tnb'],
+            'target_id': None,
+        }
+    )
+    _log(
+        tournament,
+        tribe['id'],
+        user.pk,
+        f'Queued settlement at ({plot["x"]}, {plot["y"]}); resources and {costs["tnb"]} TNB reserved. '
+        'The plot becomes shared territory when settlement finishes.',
+    )
+
+
 def _cancel_job(tournament, tribe, user, data, now):
     job = _find(tournament.state['jobs'], _integer(data, 'job_id'), 'Job')
     if job['user_id'] != user.pk:
@@ -947,6 +1061,8 @@ def _cancel_job(tournament, tribe, user, data, now):
     inventory = _inventory(tournament.state, tribe, user.pk, job['source'])
     for item, amount in job['inputs'].items():
         _items(inventory, item, amount * (job['quantity'] - job['completed']))
+    if job['kind'] == 'settle':
+        tribe['treasury'] += job['reserved_tnb']
     job['status'] = 'cancelled'
     # The work behind it moves up so the player is not left idle. When that would put a gathering job on a
     # deposit that is full at the earlier time, the rest of the queue keeps the times it had.
@@ -1125,6 +1241,8 @@ def _fill_wallets(tournament, user, account, listings):
 def _fill(tournament, tribe, user, listing, quantity, account, data, wallets):
     state = tournament.state
     owner_tribe = _find(state['tribes'], listing['tribe_id'], 'Tribe') if listing['user_id'] else None
+    buyer = tribe if listing['kind'] == 'sell' else owner_tribe
+    consume_allowance(tournament, buyer, listing['item'], quantity, timezone.now())
     amount = quantity * listing['price']
     owner_account = listing['account']
     listing['quantity'] -= quantity
@@ -1215,15 +1333,7 @@ def _active_action(tournament, tribe, user, action, data, now):
         else:
             _log(tournament, tribe['id'], user.pk, f'Withdrew {amount} TNB from the treasury into their wallet.')
     elif action == 'purchase_land':
-        plot = _find(state['plots'], _integer(data, 'plot_id'), 'Plot')
-        if plot['tribe_id'] is not None:
-            raise ValidationError('This land is already owned.')
-        if not any(p['tribe_id'] == tribe['id'] and distance(p, plot) == 1 for p in state['plots']):
-            raise ValidationError('New land must be adjacent to your existing territory.')
-        _pay(tournament, tribe, user.pk, 'tribe', plot['price'], {}, 'land_purchase')
-        tournament.system_revenue += plot['price']
-        plot['tribe_id'] = tribe['id']
-        _log(tournament, tribe['id'], user.pk, f'Purchased land ({plot["x"]}, {plot["y"]}) for {plot["price"]} TNB.')
+        _settle(tournament, tribe, user, data, now)
     elif action == 'queue':
         _queue(tournament, tribe, user, data, now)
     elif action == 'cancel_job':
