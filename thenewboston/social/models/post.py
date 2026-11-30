@@ -5,7 +5,8 @@ from thenewboston.general.models import CreatedModified
 
 class Post(CreatedModified):
     owner = models.ForeignKey('users.User', on_delete=models.CASCADE)
-    content = models.TextField()
+    # Empty for a post that is only images. The API requires a post to have text or at least one image.
+    content = models.TextField(blank=True)
     recipient = models.ForeignKey(
         'users.User', on_delete=models.CASCADE, related_name='received_posts', blank=True, null=True
     )
@@ -14,7 +15,7 @@ class Post(CreatedModified):
     mentioned_users = models.ManyToManyField('users.User', related_name='mentioned_in_posts', blank=True)
 
     def __str__(self):
-        return self.content[:50]
+        return self.content[:50] or f'Post {self.pk}'
 
     @property
     def cover_image(self):
