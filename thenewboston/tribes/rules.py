@@ -69,9 +69,14 @@ def distance(a, b):
     return max(abs(a['x'] - b['x']), abs(a['y'] - b['y']))
 
 
-def catalog():
+def catalog(balance_settings=None):
+    # Imported here because balance validation uses the item and terrain catalogs above.
+    from .balance import resolve_balance
+
+    balance = resolve_balance(balance_settings)
     return {
-        'land': LAND,
+        'land': {terrain: {**rule, 'price': balance['land_costs']['tnb']} for terrain, rule in LAND.items()},
+        'balance': balance,
         'recipes': RECIPES,
         'units': UNITS,
         'defenses': DEFENSES,

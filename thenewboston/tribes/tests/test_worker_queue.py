@@ -240,7 +240,8 @@ def test_a_sixth_worker_cannot_be_booked_on_a_full_deposit(active_game):
     book_other_workers(game, plot['id'], now + timedelta(minutes=30), now + timedelta(minutes=90), workers=4)
     with freeze_time(now):
         state = action(game['alice'], tournament, 'queue', kind='gather', plot_id=plot['id'], hours=1)
-        action(game['alice'], tournament, 'cancel_job', job_id=state['jobs'][-1]['id'])
+        own_job = next(job for job in state['jobs'] if job['user_id'] == game['alice_wallet'].owner_id)
+        action(game['alice'], tournament, 'cancel_job', job_id=own_job['id'])
     book_other_workers(game, plot['id'], now + timedelta(minutes=59), now + timedelta(minutes=120), workers=1)
     with freeze_time(now):
         action(game['alice'], tournament, 'queue', kind='gather', plot_id=plot['id'], hours=1, expected=400)

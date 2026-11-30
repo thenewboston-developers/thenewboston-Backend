@@ -5,11 +5,13 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q, Sum
 
+from thenewboston.tribes.balance import balance_for
 from thenewboston.tribes.models import Tournament
 from thenewboston.tribes.rules import BUILDINGS, DEFENSES, LAND, MAX_MEMBERS, RECIPES, UNITS
 
 
 def verify_tournament(tournament):
+    balance_for(tournament)
     state = tournament.state
     tribes = state.get('tribes', [])
     listings = state.get('listings', [])
@@ -28,6 +30,18 @@ def verify_tournament(tournament):
         seen.update(members)
     treasury = sum(tribe['treasury'] for tribe in tribes)
     escrow = sum(listing['quantity'] * listing['price'] for listing in listings if listing['kind'] == 'buy')
+    settlements = [
+        job for job in state.get('jobs', []) if job['kind'] == 'settle' and job['status'] in ('queued', 'working')
+    ]
+    settlement_escrow = sum(job['reserved_tnb'] for job in settlements)
+    if len({job['tribe_id'] for job in settlements}) != len(settlements):
+        raise CommandError(f'Tournament {tournament.pk}: a tribe has multiple unfinished settlements.')
+    if len({job['plot_id'] for job in settlements}) != len(settlements):
+        raise CommandError(f'Tournament {tournament.pk}: a plot has multiple unfinished settlements.')
+    plots = {plot['id']: plot for plot in state.get('plots', [])}
+    for job in settlements:
+        if job['reserved_tnb'] <= 0 or job['plot_id'] not in plots or plots[job['plot_id']]['tribe_id'] is not None:
+            raise CommandError(f'Tournament {tournament.pk}: an unfinished settlement has invalid escrow or ownership.')
     reserve = tournament.total_deposited - tournament.total_withdrawn
     ledger = tournament.money_entries.aggregate(
         deposited=Sum('amount', filter=Q(amount__gt=0)),
@@ -37,13 +51,13 @@ def verify_tournament(tournament):
         ledger['withdrawn'] or 0
     ):
         raise CommandError(f'Tournament {tournament.pk}: wallet ledger does not match the reserve.')
-    if reserve != treasury + escrow + tournament.system_revenue:
+    if reserve != treasury + escrow + settlement_escrow + tournament.system_revenue:
         raise CommandError(f'Tournament {tournament.pk}: TNB reserve is not conserved.')
     if any(tribe['treasury'] < 0 for tribe in tribes):
         raise CommandError(f'Tournament {tournament.pk}: a treasury is negative.')
     if any(listing['quantity'] < 0 or listing['price'] <= 0 for listing in listings):
         raise CommandError(f'Tournament {tournament.pk}: invalid market quantity or price.')
-    if tournament.status == 'finished' and (treasury or escrow):
+    if tournament.status == 'finished' and (treasury or escrow or settlement_escrow):
         raise CommandError(f'Tournament {tournament.pk}: unsettled TNB remains after the final battle.')
     if tournament.ends_at <= tournament.starts_at:
         raise CommandError(f'Tournament {tournament.pk}: invalid tournament deadline.')

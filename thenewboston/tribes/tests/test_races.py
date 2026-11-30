@@ -106,6 +106,9 @@ def test_game_debit_serializes_with_another_app_wallet_debit(active_game):
 def test_last_market_stock_cannot_be_sold_to_two_buyers(active_game):
     game = active_game
     tournament = game['tournament']
+    tournament.refresh_from_db()
+    next(entry for entry in tournament.state['listings'] if entry['item'] == 'timber')['quantity'] = 100
+    tournament.save(update_fields=['state'])
     listing = next(
         entry
         for entry in snapshot(game['alice'], tournament)['listings']

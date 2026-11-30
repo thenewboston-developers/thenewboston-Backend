@@ -2,6 +2,8 @@ from typing import ClassVar
 
 from django.db import models
 
+from .balance import validate_balance_settings
+
 
 class Tournament(models.Model):
     title = models.CharField(max_length=120)
@@ -11,6 +13,7 @@ class Tournament(models.Model):
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     state = models.JSONField(default=dict)
+    balance_settings = models.JSONField(default=dict, blank=True, validators=[validate_balance_settings])
     currency = models.ForeignKey('currencies.Currency', on_delete=models.PROTECT, null=True)
     total_deposited = models.PositiveBigIntegerField(default=0)
     total_withdrawn = models.PositiveBigIntegerField(default=0)
@@ -80,3 +83,14 @@ class TournamentParticipant(models.Model):
         constraints: ClassVar[list] = [
             models.UniqueConstraint(fields=['tournament', 'user'], name='tribes_participant_once')
         ]
+
+
+class TournamentRestart(models.Model):
+    """An immutable receipt and pre-reset archive for an administrator's restart."""
+
+    operation_key = models.UUIDField(unique=True)
+    actor = models.ForeignKey('users.User', on_delete=models.PROTECT)
+    specification = models.JSONField()
+    snapshot = models.JSONField()
+    result = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)

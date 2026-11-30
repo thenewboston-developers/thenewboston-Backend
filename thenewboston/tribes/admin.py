@@ -19,7 +19,7 @@ from .admin_forms import (
     RemoveTribeForm,
     TournamentForm,
 )
-from .models import ActionReceipt, Activity, MoneyEntry, Tournament, TournamentParticipant
+from .models import ActionReceipt, Activity, MoneyEntry, Tournament, TournamentParticipant, TournamentRestart
 from .rules import MAX_MEMBERS
 
 
@@ -60,7 +60,10 @@ class TournamentAdmin(admin.ModelAdmin):
         return super().get_queryset(request).annotate(_participant_count=Count('participants'))
 
     def get_fieldsets(self, request, obj=None):
-        fieldsets = [(None, {'fields': ('title', 'cover_image', 'starts_at', 'ends_at', 'max_players')})]
+        fieldsets = [
+            (None, {'fields': ('title', 'cover_image', 'starts_at', 'ends_at', 'max_players')}),
+            ('Playtest balance', {'fields': ('balance_settings',)}),
+        ]
         if obj:
             fieldsets.extend(
                 [
@@ -89,7 +92,10 @@ class TournamentAdmin(admin.ModelAdmin):
         return False
 
     def save_model(self, request, obj, form, change):
-        values = {field: form.cleaned_data[field] for field in ('title', 'starts_at', 'ends_at', 'max_players')}
+        values = {
+            field: form.cleaned_data[field]
+            for field in ('title', 'starts_at', 'ends_at', 'max_players', 'balance_settings')
+        }
         # A missing upload retains the current file; ClearableFileInput returns False for an explicit clear.
         if form.cleaned_data.get('cover_image') is False:
             values['cover_image'] = False
@@ -246,3 +252,10 @@ class ActionReceiptAdmin(ReadOnlyAdmin):
 class ActivityAdmin(ReadOnlyAdmin):
     list_display = ('id', 'tournament', 'tribe_id', 'user', 'text', 'created_at')
     list_select_related = ('tournament', 'user')
+
+
+@admin.register(TournamentRestart)
+class TournamentRestartAdmin(ReadOnlyAdmin):
+    list_display = ('operation_key', 'actor', 'created_at')
+    readonly_fields = ('operation_key', 'actor', 'specification', 'snapshot', 'result', 'created_at')
+    ordering = ('-created_at',)
