@@ -1,10 +1,12 @@
 from django.db import models
-from django.db.models import Count, OuterRef, Subquery, Value
+from django.db.models import Count, OuterRef, Prefetch, Subquery, Value
 from django.db.models.functions import Coalesce
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 
+from thenewboston.currencies.models import Currency
+from thenewboston.currencies.views.currency import with_stats
 from thenewboston.users.models import User
 
 from ..models import Wallet
@@ -32,9 +34,12 @@ class UserWalletListView(generics.ListAPIView):
             .values('rank')  # noqa: E126
         )
 
+        # The currencies come with the figures the currency list shows, in one more query whatever their number
+        currencies = with_stats(Currency.objects.select_related('owner__connect_five_stats'), self.request.user)
+
         queryset = (
             Wallet.objects.filter(owner_id=user_id, balance__gt=0)
-            .select_related('currency__owner__connect_five_stats')
+            .prefetch_related(Prefetch('currency', queryset=currencies))
             .annotate(
                 rank=Coalesce(Subquery(rank_subquery, output_field=models.IntegerField()), Value(0)) + 1,
                 total_users=Coalesce(Subquery(total_users_subquery, output_field=models.IntegerField()), Value(1)),

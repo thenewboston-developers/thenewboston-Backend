@@ -20,8 +20,9 @@ def test_wallet_lists_have_constant_query_counts(
         expected_wallets[wallet.id] = (currency.id, currency_owner.id, elo, wallet.balance)
 
     url = '/api/wallets' if endpoint == 'wallets' else f'/api/user-wallets/{bucky.id}'
-    # Request savepoints and results, plus pagination count or the requested user lookup.
-    with django_assert_num_queries(4):
+    # Request savepoints and results, plus pagination count or the requested user lookup. The wallets of a member
+    # read their currencies, with the figures of each, in one more query.
+    with django_assert_num_queries(4 if endpoint == 'wallets' else 5):
         response = authenticated_api_client.get(url)
 
     assert response.status_code == 200

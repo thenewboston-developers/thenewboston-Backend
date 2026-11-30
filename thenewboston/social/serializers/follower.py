@@ -6,13 +6,35 @@ from ..models import Follower
 
 
 class FollowerReadSerializer(serializers.ModelSerializer):
+    """
+    A follower relationship, together with how the member who is asking stands to both of its members
+    (see `FollowerViewSet.get_queryset()`; always `False` for visitors).
+    """
+
     follower = UserReadSerializer(read_only=True)
+    # The follower of the row follows the member who is asking
+    follower_follows_self = serializers.BooleanField(read_only=True)
     following = UserReadSerializer(read_only=True)
+    # The followed member of the row follows the member who is asking
+    following_follows_self = serializers.BooleanField(read_only=True)
+    # The member who is asking follows the follower of the row
     self_following = serializers.SerializerMethodField()
+    # The member who is asking follows the followed member of the row
+    self_follows_following = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Follower
-        fields = ('created_date', 'follower', 'following', 'self_following', 'id', 'modified_date')
+        fields = (
+            'created_date',
+            'follower',
+            'follower_follows_self',
+            'following',
+            'following_follows_self',
+            'self_following',
+            'self_follows_following',
+            'id',
+            'modified_date',
+        )
         read_only_fields = fields
 
     def get_self_following(self, obj):

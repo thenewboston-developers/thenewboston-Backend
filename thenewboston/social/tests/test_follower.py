@@ -1,5 +1,8 @@
+from datetime import timedelta
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from model_bakery import baker
 from rest_framework import status
 
@@ -225,3 +228,123 @@ class TestFollowerViewSet:
         assert 'following' in response.data
         assert response.data['following']['id'] == user_to_follow.id
         assert response.data['following']['username'] == 'target_user'
+
+    def test_list_is_ordered_newest_first(self, api_client):
+        profile = baker.make(User)
+        now = timezone.now()
+        followers = [
+            baker.make(Follower, following=profile, created_date=now - timedelta(days=days)) for days in (5, 1, 30, 12)
+        ]
+        # Rows of the same moment keep a fixed order as well, so pages never overlap
+        followers += [baker.make(Follower, following=profile, created_date=now - timedelta(days=40)) for _ in range(2)]
+
+        response = api_client.get(f'/api/followers?following={profile.id}')
+
+        assert response.status_code == status.HTTP_200_OK
+        expected = [followers[index].id for index in (1, 0, 3, 2, 5, 4)]
+        assert [row['id'] for row in response.data['results']] == expected
+
+        first_page = api_client.get(f'/api/followers?following={profile.id}&page_size=4')
+        second_page = api_client.get(f'/api/followers?following={profile.id}&page_size=4&page=2')
+        assert [row['id'] for row in first_page.data['results'] + second_page.data['results']] == expected
+
+    def test_list_reports_how_the_reader_stands_to_both_members(self, api_client):
+        reader = baker.make(User)
+        profile = baker.make(User)
+        mutual = baker.make(User)
+        admirer = baker.make(User)
+        idol = baker.make(User)
+        stranger = baker.make(User)
+
+        # The members on the profile, as followers and as followed members
+        for user in (reader, mutual, admirer, idol, stranger):
+            Follower.objects.create(follower=user, following=profile)
+            Follower.objects.create(follower=profile, following=user)
+
+        # What the reader has to do with them
+        Follower.objects.create(follower=reader, following=mutual)
+        Follower.objects.create(follower=mutual, following=reader)
+        Follower.objects.create(follower=admirer, following=reader)
+        Follower.objects.create(follower=reader, following=idol)
+
+        api_client.force_authenticate(user=reader)
+
+        response = api_client.get(f'/api/followers?following={profile.id}')
+        assert response.status_code == status.HTTP_200_OK
+        followers = {row['follower']['id']: row for row in response.data['results']}
+        assert {
+            user_id: (row['self_following'], row['follower_follows_self']) for user_id, row in followers.items()
+        } == {
+            admirer.id: (False, True),
+            idol.id: (True, False),
+            mutual.id: (True, True),
+            reader.id: (False, False),
+            stranger.id: (False, False),
+        }
+        # The other member of these rows is the profile, which the reader follows and which follows the reader
+        assert all(row['self_follows_following'] and row['following_follows_self'] for row in followers.values())
+
+        response = api_client.get(f'/api/followers?follower={profile.id}')
+        assert response.status_code == status.HTTP_200_OK
+        following = {row['following']['id']: row for row in response.data['results']}
+        assert {
+            user_id: (row['self_follows_following'], row['following_follows_self'])
+            for user_id, row in following.items()
+        } == {
+            admirer.id: (False, True),
+            idol.id: (True, False),
+            mutual.id: (True, True),
+            reader.id: (False, False),
+            stranger.id: (False, False),
+        }
+
+    def test_list_reports_no_relationships_to_a_visitor(self, api_client):
+        profile = baker.make(User)
+        Follower.objects.create(follower=baker.make(User), following=profile)
+
+        response = api_client.get(f'/api/followers?following={profile.id}')
+
+        assert response.status_code == status.HTTP_200_OK
+        (row,) = response.data['results']
+        assert not any(
+            row[name]
+            for name in ('follower_follows_self', 'following_follows_self', 'self_following', 'self_follows_following')
+        )
+
+    def test_list_is_searched_by_username(self, api_client):
+        profile = baker.make(User, username='moonwalker')
+        moana = baker.make(User, username='Moana')
+        simon = baker.make(User, username='simon')
+        dmitry = baker.make(User, username='dmitry')
+        for user in (moana, simon, dmitry):
+            Follower.objects.create(follower=user, following=profile)
+            Follower.objects.create(follower=profile, following=user)
+
+        def read_usernames(query, member):
+            response = api_client.get(f'/api/followers?{query}')
+            assert response.status_code == status.HTTP_200_OK
+            assert response.data['count'] == len(response.data['results'])
+            return {row[member]['username'] for row in response.data['results']}
+
+        # Any part of the username, whatever its case. The profile itself ("moonwalker") is not what is searched
+        followers = f'following={profile.id}&follower_username'
+        assert read_usernames(f'{followers}=MO', 'follower') == {'Moana', 'simon'}
+        assert read_usernames(f'{followers}=dmi', 'follower') == {'dmitry'}
+        assert read_usernames(f'{followers}=walker', 'follower') == set()
+
+        following = f'follower={profile.id}&following_username'
+        assert read_usernames(f'{following}=mo', 'following') == {'Moana', 'simon'}
+        assert read_usernames(f'{following}=walker', 'following') == set()
+
+    def test_follow_response_reports_relationships(self, authenticated_api_client):
+        user = authenticated_api_client.forced_user
+        fan = baker.make(User)
+        Follower.objects.create(follower=fan, following=user)
+
+        response = authenticated_api_client.post('/api/followers', {'following': fan.id})
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data['self_follows_following'] is True
+        assert response.data['following_follows_self'] is True
+        assert response.data['self_following'] is False
+        assert response.data['follower_follows_self'] is False

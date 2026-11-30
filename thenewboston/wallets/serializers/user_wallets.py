@@ -1,12 +1,12 @@
 from rest_framework import serializers
 
-from thenewboston.currencies.serializers.currency import CurrencyReadSerializer
+from thenewboston.currencies.serializers.currency import CurrencyWithStatsSerializer
 
 from ..models import Wallet
 
 
 class UserWalletSerializer(serializers.ModelSerializer):
-    currency = CurrencyReadSerializer(read_only=True)
+    currency = CurrencyWithStatsSerializer(read_only=True)
     rank = serializers.IntegerField(read_only=True)
     total_users = serializers.IntegerField(read_only=True)
     is_owner = serializers.SerializerMethodField()
