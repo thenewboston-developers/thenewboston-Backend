@@ -7,7 +7,7 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 
 from thenewboston.tribes.management.commands.verify_tribes import verify_tournament
-from thenewboston.tribes.models import MoneyEntry, Tournament, TournamentParticipant
+from thenewboston.tribes.models import Activity, MoneyEntry, Tournament, TournamentParticipant
 
 pytestmark = pytest.mark.django_db
 
@@ -59,6 +59,22 @@ def test_verification_detects_missing_wallet_movement(accounted_tournament):
     accounted_tournament.money_entries.filter(amount__lt=0).delete()
     with pytest.raises(CommandError, match='wallet ledger'):
         verify_tournament(accounted_tournament)
+
+
+@pytest.mark.parametrize('corruption', ['invalid', 'missing', 'old_rows'])
+def test_verification_detects_incomplete_activity_cleanup(accounted_tournament, corruption):
+    tournament = accounted_tournament
+    old = Activity.objects.create(tournament=tournament, tribe_id=1, text='Old activity')
+    marker = Activity.objects.create(tournament=tournament, tribe_id=1, text='Restarted')
+    tournament.state['activity_start_id'] = marker.pk
+    if corruption == 'invalid':
+        tournament.state['activity_start_id'] = 'bad'
+    elif corruption == 'missing':
+        marker.delete()
+    with pytest.raises(CommandError, match='activity'):
+        verify_tournament(tournament)
+    tournament.state['activity_start_id'] = old.pk
+    assert verify_tournament(tournament) == 400
 
 
 def test_verification_detects_reserve_imbalance(accounted_tournament):

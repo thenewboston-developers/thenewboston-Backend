@@ -526,7 +526,9 @@ def _serialize(tournament, user, request=None):
                 'text': a.text,
                 'created_at': a.created_at.isoformat(),
             }
-            for a in tournament.activity.filter(tribe_id=own_id).select_related('user').order_by('-id')[:200]
+            for a in tournament.activity.filter(tribe_id=own_id, pk__gte=state.get('activity_start_id', 0))
+            .select_related('user')
+            .order_by('-id')[:200]
         ]
     people = [m for t in state['tribes'] for m in t['members']]
     avatars = _avatars(
@@ -568,6 +570,7 @@ def _serialize(tournament, user, request=None):
         'listings': [listing for listing in state['listings'] if listing['quantity'] > 0],
         'messages': messages,
         'activity': activity,
+        'activity_start_id': state.get('activity_start_id'),
         'battle': state['battle'],
     }
 
@@ -1614,7 +1617,11 @@ def activity_page(user, tournament_id, before=None, request=None):
     tribe = _tribe(tournament.state, user.pk, required=False)
     if tribe is None:
         raise PermissionDenied('Activity is private to this tournament’s tribe members.')
-    query = tournament.activity.filter(tribe_id=tribe['id']).select_related('user').order_by('-id')
+    query = (
+        tournament.activity.filter(tribe_id=tribe['id'], pk__gte=tournament.state.get('activity_start_id', 0))
+        .select_related('user')
+        .order_by('-id')
+    )
     if before is not None:
         query = query.filter(pk__lt=before)
     rows = list(query[:101])

@@ -20,13 +20,18 @@ def old_game_database(transactional_db):
     executor = MigrationExecutor(connection)
     # Only this empty test database may roll back the irreversible reset. Production
     # cannot reverse a refund or recover discarded game state through migrations.
-    reset = executor.loader.get_migration('tribes', MIGRATION)
-    reverse_code = reset.operations[0].reverse_code
-    reset.operations[0].reverse_code = migrations.RunPython.noop
+    data_operations = [
+        executor.loader.get_migration('tribes', name).operations[0]
+        for name in (MIGRATION, '0007_clear_restarted_playtest_activity')
+    ]
+    reverse_codes = [operation.reverse_code for operation in data_operations]
+    for operation in data_operations:
+        operation.reverse_code = migrations.RunPython.noop
     try:
         executor.migrate([('tribes', '0001_initial')])
     finally:
-        reset.operations[0].reverse_code = reverse_code
+        for operation, reverse_code in zip(data_operations, reverse_codes, strict=True):
+            operation.reverse_code = reverse_code
     historical = executor.loader.project_state([('tribes', '0001_initial')]).apps
     try:
         yield historical
