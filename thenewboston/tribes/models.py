@@ -85,6 +85,23 @@ class TournamentParticipant(models.Model):
         ]
 
 
+class DiplomacyReadReceipt(models.Model):
+    """A player's read position in one tribe-to-tribe conversation."""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='diplomacy_reads')
+    user = models.ForeignKey('users.User', on_delete=models.CASCADE)
+    tribe_id = models.PositiveIntegerField()
+    from_tribe_id = models.PositiveIntegerField()
+    message_id = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints: ClassVar[list] = [
+            models.UniqueConstraint(
+                fields=['tournament', 'user', 'tribe_id', 'from_tribe_id'], name='tribes_diplomacy_read_once'
+            )
+        ]
+
+
 class TournamentRestart(models.Model):
     """An immutable receipt and pre-reset archive for an administrator's restart."""
 

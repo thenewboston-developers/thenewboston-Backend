@@ -37,7 +37,7 @@ from thenewboston.wallets.models import Wallet
 from .balance import allowance_snapshot, balance_for, consume_allowance, validate_balance_settings
 from .images import prepare_cover_image
 from .mentions import sync_mentions
-from .models import ActionReceipt, Activity, MoneyEntry, Tournament, TournamentParticipant
+from .models import ActionReceipt, Activity, DiplomacyReadReceipt, MoneyEntry, Tournament, TournamentParticipant
 from .rules import (
     BUILDING_CAPACITY,
     BUILDINGS,
@@ -456,7 +456,27 @@ def _message_view(message, avatars):
         'deleted_at': message.get('deleted_at'),
         'reactions': message.get('reactions', []),
         'mentions': message.get('mentions', []),
+        'request_id': message.get('request_id'),
     }
+
+
+def diplomacy_unread(tournament, user_id, tribe_id):
+    """Count all incoming letters, independently of the recent-message window."""
+    if tribe_id is None:
+        return []
+    read_positions = dict(
+        tournament.diplomacy_reads.filter(user_id=user_id, tribe_id=tribe_id).values_list('from_tribe_id', 'message_id')
+    )
+    conversations = {}
+    for message in tournament.state['messages']:
+        sender = message['from_tribe_id']
+        if message['to_tribe_id'] != tribe_id or sender == tribe_id or message.get('deleted_at'):
+            continue
+        conversation = conversations.setdefault(sender, {'tribe_id': sender, 'unread_count': 0, 'latest_message_id': 0})
+        conversation['latest_message_id'] = max(conversation['latest_message_id'], message['id'])
+        if message['id'] > read_positions.get(sender, 0):
+            conversation['unread_count'] += 1
+    return sorted(conversations.values(), key=lambda row: row['tribe_id'])
 
 
 def _serialize(tournament, user, request=None):
@@ -567,6 +587,7 @@ def _serialize(tournament, user, request=None):
         'units': state['units'],
         'listings': [listing for listing in state['listings'] if listing['quantity'] > 0],
         'messages': messages,
+        'diplomacy_unread': diplomacy_unread(tournament, user_id, own_id),
         'activity': activity,
         'battle': state['battle'],
     }
@@ -1594,6 +1615,7 @@ def _execute_action(tournament, tribe, user, action, data, now, request=None):
             'username': user.username,
             'text': text,
             'created_at': now.isoformat(),
+            'request_id': str(data['request_id']),
         }
         tournament.state['messages'].append(message)
         _tag(tournament, message, user, request)
@@ -1633,7 +1655,7 @@ def activity_page(user, tournament_id, before=None, request=None):
     return {'results': results, 'next_before': results[-1]['id'] if len(rows) > 100 else None}
 
 
-def messages_page(user, tournament_id, before=None, request=None):
+def messages_page(user, tournament_id, before=None, request=None, tribe_id=None):
     try:
         tournament = Tournament.objects.get(pk=tournament_id)
     except Tournament.DoesNotExist:
@@ -1647,6 +1669,7 @@ def messages_page(user, tournament_id, before=None, request=None):
             for message in tournament.state['messages']
             if tribe['id'] in (message['from_tribe_id'], message['to_tribe_id'])
             and (before is None or message['id'] < before)
+            and (tribe_id is None or {message['from_tribe_id'], message['to_tribe_id']} == {tribe['id'], tribe_id})
         ),
         key=lambda message: message['id'],
         reverse=True,
@@ -1654,3 +1677,37 @@ def messages_page(user, tournament_id, before=None, request=None):
     avatars = _avatars([row['user_id'] for row in rows[:100]], request)
     results = [_message_view(row, avatars) for row in rows[:100]]
     return {'results': results, 'next_before': results[-1]['id'] if len(rows) > 100 else None}
+
+
+@transaction.atomic
+def mark_messages_read(user, tournament_id, tribe_id, message_id):
+    # Share the send/roster lock so membership, the acknowledged message and the
+    # returned count belong to one snapshot. No gameplay advance or full state save.
+    tournament = _locked_tournament(tournament_id)
+    own = _tribe(tournament.state, user.pk, required=False)
+    if own is None:
+        raise PermissionDenied('Correspondence is private to this tournament’s tribe members.')
+    message = next(
+        (
+            row
+            for row in tournament.state['messages']
+            if row['id'] == message_id
+            and row['from_tribe_id'] == tribe_id
+            and row['to_tribe_id'] == own['id']
+            and tribe_id != own['id']
+        ),
+        None,
+    )
+    if message is None:
+        raise NotFound('Message not found.')
+    receipt, created = DiplomacyReadReceipt.objects.get_or_create(
+        tournament=tournament,
+        user=user,
+        tribe_id=own['id'],
+        from_tribe_id=tribe_id,
+        defaults={'message_id': message_id},
+    )
+    if not created and receipt.message_id < message_id:
+        receipt.message_id = message_id
+        receipt.save(update_fields=['message_id'])
+    return {'diplomacy_unread': diplomacy_unread(tournament, user.pk, own['id'])}

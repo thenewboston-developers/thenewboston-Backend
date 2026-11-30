@@ -22,7 +22,7 @@ from thenewboston.tribes.restarts import restart_tournaments
 from thenewboston.tribes.rules import distance
 from thenewboston.wallets.models import Wallet
 
-from .test_integrity import action
+from .test_integrity import action, snapshot
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -190,6 +190,23 @@ def test_restart_retries_are_idempotent_and_changed_specifications_are_rejected(
     with pytest.raises(ValidationError, match='different settings'):
         restart(game, target_balance=6000)
     assert database_snapshot() == after
+
+
+def test_restart_preserves_diplomacy_read_positions_and_new_letters_remain_unread(restart_game):
+    game = restart_game
+    tournament = game['tournament']
+    state = action(game['bob'], tournament, 'message', to_tribe_id=game['alice_tribe'], text='Before the restart')
+    previous_id = state['messages'][-1]['id']
+    services.mark_messages_read(game['alice_wallet'].owner, tournament.pk, game['bob_tribe'], previous_id)
+    restart(game)
+    assert snapshot(game['alice'], tournament)['diplomacy_unread'][0]['unread_count'] == 0
+    with freeze_time(datetime(2026, 11, 30, 3, 0, 3, tzinfo=UTC)):
+        state = action(game['bob'], tournament, 'message', to_tribe_id=game['alice_tribe'], text='After the restart')
+        latest_id = state['messages'][-1]['id']
+        assert latest_id > previous_id
+        assert snapshot(game['alice'], tournament)['diplomacy_unread'] == [
+            {'tribe_id': game['bob_tribe'], 'unread_count': 1, 'latest_message_id': latest_id}
+        ]
 
 
 def test_insufficient_funding_rolls_back_the_entire_restart(restart_game):
