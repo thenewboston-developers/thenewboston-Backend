@@ -134,6 +134,8 @@ class PostReadSerializer(serializers.ModelSerializer):
 
 class PostWriteSerializer(serializers.ModelSerializer):
     """
+    A post has text, images or both: `content` may be left out or empty when the post has at least one image.
+
     The images of a post are set with `image_ids`: the ids of images uploaded through `/api/post-images`, in the
     order they are shown. On update the list replaces the images of the post, so it also names the images to keep.
 
@@ -274,6 +276,9 @@ class PostWriteSerializer(serializers.ModelSerializer):
         if 'image_ids' in data and ('image' in data or data.get('clear_image')):
             raise serializers.ValidationError('Use either image_ids or the single-image fields, not both.')
 
+        if not self._will_have_content(data) and not self._will_have_images(data):
+            raise serializers.ValidationError({'content': ['Write something or add an image.']})
+
         # Only validate transfer fields on create
         if not self.instance:
             user = self.context['request'].user
@@ -305,3 +310,25 @@ class PostWriteSerializer(serializers.ModelSerializer):
         if value is not None and value == 0:
             raise serializers.ValidationError('price_amount must be greater than 0.')
         return value
+
+    def _will_have_content(self, data):
+        if 'content' in data:
+            return bool(data['content'])
+
+        return bool(self.instance and self.instance.content)
+
+    def _will_have_images(self, data):
+        """Whether the post has at least one image once the request is applied."""
+        if 'image_ids' in data:
+            return bool(data['image_ids'])
+
+        # `clear_image` applies to updates only, where it wins over `image` and removes the first image
+        clears_image = bool(self.instance and data.get('clear_image'))
+
+        if 'image' in data and not clears_image:
+            return True
+
+        if not self.instance:
+            return False
+
+        return self.instance.images.count() > (1 if clears_image else 0)

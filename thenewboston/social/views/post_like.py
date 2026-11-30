@@ -1,3 +1,4 @@
+from django.db.models import BooleanField, Exists, OuterRef, Value
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -15,7 +16,7 @@ from thenewboston.product_analytics.events import record_post_liked, safely_reco
 from thenewboston.users.serializers.user import UserReadSerializer
 
 from ..filters.post_like import PostLikeFilter
-from ..models import Post, PostLike
+from ..models import Follower, Post, PostLike
 from ..serializers.post_like import PostLikeReadSerializer
 from ..utils.images import get_post_image_thumbnail
 
@@ -25,8 +26,19 @@ class PostLikeViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_class = PostLikeFilter
     pagination_class = CustomPageNumberPagination
     permission_classes = [IsAuthenticatedOrReadOnly]
-    queryset = PostLike.objects.select_related('user__connect_five_stats').order_by('-created_date')
+    # The id settles the order of likes created at the same moment, so a page never repeats or skips one
+    queryset = PostLike.objects.select_related('user__connect_five_stats').order_by('-created_date', '-id')
     serializer_class = PostLikeReadSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+
+        if user.is_authenticated:
+            self_following = Exists(Follower.objects.filter(follower_id=user.pk, following_id=OuterRef('user_id')))
+        else:
+            self_following = Value(False, output_field=BooleanField())
+
+        return super().get_queryset().annotate(self_following=self_following)
 
 
 class PostActionViewSet(GenericViewSet):

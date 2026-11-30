@@ -136,6 +136,69 @@ class TestPostImages:
         assert response.data['image'] is None
         assert response.data['images'] == []
 
+    @pytest.mark.parametrize('payload', [{}, {'content': ''}, {'content': '   '}])
+    def test_create_with_images_needs_no_text(self, authenticated_api_client, bucky, payload):
+        image = make_post_image(bucky)
+
+        response = authenticated_api_client.post('/api/posts', {**payload, 'image_ids': [image.id]}, format='json')
+
+        assert response.status_code == 201
+        assert response.data['content'] == ''
+        assert [image['id'] for image in response.data['images']] == [image.id]
+        assert str(Post.objects.get()) == f'Post {response.data["id"]}'
+
+    @pytest.mark.parametrize('payload', [{}, {'content': ''}, {'content': '   '}, {'content': '', 'image_ids': []}])
+    def test_create_needs_text_or_an_image(self, authenticated_api_client, payload):
+        response = authenticated_api_client.post('/api/posts', payload, format='json')
+
+        assert response.status_code == 400
+        assert response.data == {'content': [{'code': 'invalid', 'message': 'Write something or add an image.'}]}
+        assert not Post.objects.exists()
+
+    def test_update_can_remove_the_text_of_a_post_with_images(self, authenticated_api_client, bucky):
+        post = baker.make(Post, owner=bucky, content='Photos')
+        make_post_image(bucky, post=post)
+
+        response = authenticated_api_client.patch(f'/api/posts/{post.pk}', {'content': ''}, format='json')
+
+        assert response.status_code == 200
+        assert response.data['content'] == ''
+        assert len(response.data['images']) == 1
+
+    @pytest.mark.parametrize(
+        'case',
+        ['remove_text_from_a_text_post', 'remove_text_and_images', 'remove_images_from_an_image_post'],
+    )
+    def test_update_cannot_leave_a_post_empty(self, authenticated_api_client, bucky, case):
+        post = baker.make(Post, owner=bucky, content='' if case == 'remove_images_from_an_image_post' else 'Text')
+        if case != 'remove_text_from_a_text_post':
+            make_post_image(bucky, post=post)
+        payload = {
+            'remove_text_from_a_text_post': {'content': ''},
+            'remove_text_and_images': {'content': '', 'image_ids': []},
+            'remove_images_from_an_image_post': {'image_ids': []},
+        }[case]
+
+        response = authenticated_api_client.patch(f'/api/posts/{post.pk}', payload, format='json')
+
+        assert response.status_code == 400
+        assert response.data == {'content': [{'code': 'invalid', 'message': 'Write something or add an image.'}]}
+        post.refresh_from_db()
+        assert post.content == ('' if case == 'remove_images_from_an_image_post' else 'Text')
+        assert post.images.count() == (0 if case == 'remove_text_from_a_text_post' else 1)
+
+    def test_update_can_replace_the_images_of_a_post_without_text(self, authenticated_api_client, bucky):
+        post = baker.make(Post, owner=bucky, content='')
+        make_post_image(bucky, post=post)
+        replacement = make_post_image(bucky)
+
+        response = authenticated_api_client.patch(
+            f'/api/posts/{post.pk}', {'image_ids': [replacement.id]}, format='json'
+        )
+
+        assert response.status_code == 200
+        assert [image['id'] for image in response.data['images']] == [replacement.id]
+
     @pytest.mark.parametrize('case', ['other_owner', 'other_post', 'missing'])
     def test_create_rejects_images_the_user_cannot_attach(self, authenticated_api_client, bucky, dmitry, case):
         own_image = make_post_image(bucky)
@@ -203,7 +266,7 @@ class TestPostImages:
         assert image_ids_of(post) == [image.id for image in images]
 
     def test_update_with_an_empty_list_removes_every_image(self, authenticated_api_client, bucky):
-        post = baker.make(Post, owner=bucky)
+        post = baker.make(Post, owner=bucky, content='Text')
         for position in range(2):
             make_post_image(bucky, post=post, position=position)
 
@@ -375,6 +438,33 @@ class TestSingleImageApi:
         assert response.status_code == 200
         assert image_ids_of(post) == [second.id]
         assert response.data['image'] == second.image.url
+
+    def test_create_with_an_image_file_needs_no_text(self, authenticated_api_client, bucky):
+        response = authenticated_api_client.post('/api/posts', {'image': make_image_file()}, format='multipart')
+
+        assert response.status_code == 201
+        assert response.data['content'] == ''
+        assert len(response.data['images']) == 1
+
+    def test_clear_image_cannot_leave_a_post_empty(self, authenticated_api_client, bucky):
+        post = baker.make(Post, owner=bucky, content='')
+        make_post_image(bucky, post=post)
+
+        response = authenticated_api_client.patch(f'/api/posts/{post.pk}', {'clear_image': True}, format='json')
+
+        assert response.status_code == 400
+        assert response.data == {'content': [{'code': 'invalid', 'message': 'Write something or add an image.'}]}
+        assert post.images.count() == 1
+
+    def test_clear_image_keeps_a_post_that_has_another_image(self, authenticated_api_client, bucky):
+        post = baker.make(Post, owner=bucky, content='')
+        make_post_image(bucky, post=post, position=0)
+        kept = make_post_image(bucky, post=post, position=1)
+
+        response = authenticated_api_client.patch(f'/api/posts/{post.pk}', {'clear_image': True}, format='json')
+
+        assert response.status_code == 200
+        assert [image['id'] for image in response.data['images']] == [kept.id]
 
     def test_image_ids_cannot_be_combined_with_the_single_image_fields(self, authenticated_api_client, bucky):
         post = baker.make(Post, owner=bucky)
