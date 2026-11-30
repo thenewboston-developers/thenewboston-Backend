@@ -12,6 +12,7 @@ from .rules import catalog
 from .services import (
     activity_page,
     get_state,
+    mark_messages_read,
     messages_page,
     perform_action,
     set_emblem,
@@ -101,4 +102,23 @@ class MessagesView(APIView):
         before = None
         if 'before' in request.query_params:
             before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
-        return Response(messages_page(request.user, tournament_id, before, request))
+        tribe_id = None
+        if 'tribe_id' in request.query_params:
+            tribe_id = serializers.IntegerField(min_value=1).run_validation(request.query_params['tribe_id'])
+        return Response(messages_page(request.user, tournament_id, before, request, tribe_id))
+
+
+class MessagesReadSerializer(serializers.Serializer):
+    tournament_id = serializers.IntegerField(min_value=1)
+    tribe_id = serializers.IntegerField(min_value=1)
+    message_id = serializers.IntegerField(min_value=1)
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class MessagesReadView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        serializer = MessagesReadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(mark_messages_read(request.user, **serializer.validated_data))
