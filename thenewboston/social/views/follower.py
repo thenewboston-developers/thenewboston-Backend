@@ -28,17 +28,38 @@ class FollowerViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
 
+        # How the member who is asking stands to both members of each row. A list of followers shows the `follower`
+        # of its rows and a list of followed members the `following`, so both get the two directions
         if user.is_authenticated:
-            self_following = Exists(Follower.objects.filter(follower_id=user.pk, following_id=OuterRef('follower_id')))
+            relationships = {
+                'follower_follows_self': self.is_following(OuterRef('follower_id'), user.pk),
+                'following_follows_self': self.is_following(OuterRef('following_id'), user.pk),
+                'self_following': self.is_following(user.pk, OuterRef('follower_id')),
+                'self_follows_following': self.is_following(user.pk, OuterRef('following_id')),
+            }
         else:
-            self_following = Value(False, output_field=BooleanField())
+            relationships = {
+                name: Value(False, output_field=BooleanField())
+                for name in (
+                    'follower_follows_self',
+                    'following_follows_self',
+                    'self_following',
+                    'self_follows_following',
+                )
+            }
 
+        # Newest first, with the row itself as the tie-breaker, so no row repeats or goes missing between pages
         return (
             super()
             .get_queryset()
             .select_related('follower__connect_five_stats', 'following__connect_five_stats')
-            .annotate(self_following=self_following)
+            .annotate(**relationships)
+            .order_by('-created_date', '-pk')
         )
+
+    @staticmethod
+    def is_following(follower_id, following_id):
+        return Exists(Follower.objects.filter(follower_id=follower_id, following_id=following_id))
 
     @staticmethod
     def notify_profile_owner(follower, request):
@@ -62,6 +83,8 @@ class FollowerViewSet(viewsets.ModelViewSet):
         follower = serializer.save()
         safely_record(record_user_followed, follower)
         self.notify_profile_owner(follower, request)
+        # The new row is read once more, so every response describes a row the same way
+        follower = self.get_queryset().get(pk=follower.pk)
         read_serializer = FollowerReadSerializer(follower, context={'request': request})
 
         return Response(read_serializer.data, status=status.HTTP_201_CREATED)
