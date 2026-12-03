@@ -1823,6 +1823,9 @@ def _serialize(tournament, user, request=None):
         plot['claim_costs'] = {k: v for k, v in balance_for(tournament)['land_costs'].items() if k != 'tnb'}
         plot['price'] = balance_for(tournament)['land_costs']['tnb']
         plot['settlement_seconds'] = balance_for(tournament)['settlement_seconds']
+        if own_id is not None and plot['tribe_id'] == own_id:
+            # Citizens choose where to gather by what their own land holds. Tile terrain is already public.
+            plot['resources'] = world.resources(tournament, plot)
     for plot, row, entity in _entities(tournament):
         plots[plot['id']]['buildings'].append(entity['item'])
     for job in state['jobs']:

@@ -80,6 +80,16 @@ def _generate_layout(tournament, plot):
     return tiles, veins
 
 
+def resources(tournament, plot):
+    """Count a plot's tiles by the resource they hold. Terrain is public; richness and deposits stay secret."""
+    tiles, veins = layout(tournament, plot)
+    counts = {}
+    for tile in tiles:
+        resource = veins[tile['vein_id']]['resource']
+        counts[resource] = counts.get(resource, 0) + 1
+    return counts
+
+
 def contents(tournament, plot_id):
     row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plot_id)
     return row

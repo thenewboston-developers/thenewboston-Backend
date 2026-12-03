@@ -18,7 +18,7 @@ Suggested values remain subject to local playtesting. The stronger defense chose
 
 - `GET /catalog`: rules without selecting or creating a tournament.
 - `GET /tournaments?before=<id>`: up to 100 non-retired tournament summaries.
-- `GET /state?tournament_id=<id>`: current public world plus the viewer's private country/pack data.
+- `GET /state?tournament_id=<id>`: current public world plus the viewer's private country/pack data. Each plot of the viewer's own country also carries `resources`, the number of its tiles holding each resource (`{timber: 48, wheat: 32, ...}`, 256 tiles in all), so a citizen can choose where to gather. It repeats what the plot's tiles already show and says nothing about richness or deposits.
 - `GET /plots/<plot_id>?tournament_id=<id>`: `{plot,tile_size,tiles:[{x,y,terrain}],buildings:[...]}`. No richness or vein totals are returned for unexplored tiles.
 - `GET /activity?tournament_id=<id>&before=<id>`: private country activity, `{results,next_before}`.
 - `GET /messages?tournament_id=<id>&tribe_id=<country_id>&before=<id>`: private conversation pagination.

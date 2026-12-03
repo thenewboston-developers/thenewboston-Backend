@@ -102,6 +102,31 @@ def test_world_tiles_are_repeatable_and_secret_while_state_stays_small(country_g
     assert any(p['country_code'] == 'CA' and p['tribe_id'] is None for p in response['plots'])
 
 
+def test_state_tells_citizens_which_resources_their_own_plots_hold(country_game):
+    game = country_game
+    tournament = fresh(game)
+    state = services.get_state(game['alice'], tournament.pk)
+    own = [plot for plot in state['plots'] if plot['tribe_id'] == 1]
+    assert own and all(sum(plot['resources'].values()) == 256 for plot in own)
+    assert all('resources' not in plot for plot in state['plots'] if plot['tribe_id'] != 1)
+    # The counts say no more than the plot's own tiles, which anyone may read
+    plot = land(game)
+    counts = next(entry for entry in state['plots'] if entry['id'] == plot['id'])['resources']
+    terrain = {name: row['resource'] for name, row in services.catalog()['land'].items()}
+    tiles = services.get_plot(game['alice'], tournament.pk, plot['id'])['tiles']
+    assert counts == {resource: sum(terrain[tile['terrain']] == resource for tile in tiles) for resource in set(counts)}
+    assert sum(counts.values()) == len(tiles)
+    assert all(entry['resources'] == {'fish': 256} for entry in own if entry['terrain'] == 'sea')
+    # Every resource the state names can be gathered there, and one it leaves out cannot
+    with freeze_time(game['start']):
+        act(game, 'queue_job', kind='gather', item=next(iter(counts)), hours=1, plot_id=plot['id'])
+        with pytest.raises(ValidationError, match='present on this plot'):
+            act(game, 'queue_job', kind='gather', item='fish', hours=1, plot_id=plot['id'])
+    # A signed-out reader belongs to no country and learns nothing extra
+    public = services.get_state(None, tournament.pk)
+    assert all('resources' not in entry for entry in public['plots'])
+
+
 def test_personal_sell_escrow_and_reservations_keep_pack_full(country_game):
     game = country_game
     seed_goods(game, personal={'timber': 100})
