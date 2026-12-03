@@ -22,9 +22,12 @@ Suggested values remain subject to local playtesting. The stronger defense chose
 - `GET /plots/<plot_id>?tournament_id=<id>`: `{plot,tile_size,tiles:[{x,y,terrain}],buildings:[...]}`. No richness or vein totals are returned for unexplored tiles.
 - `GET /activity?tournament_id=<id>&before=<id>`: private country activity, `{results,next_before}`.
 - `GET /messages?tournament_id=<id>&tribe_id=<country_id>&before=<id>`: private conversation pagination.
+- `POST /message-images`: signed in, multipart `{tournament_id,image}`. Stores one picture for a message the player is about to send and answers `{id,image,width,height}`. JPEG, PNG and WebP up to 10 MB are accepted and kept as a JPEG of at most 1600 pixels a side. The ID is then listed in `image_ids` of the `message` action. A picture that is not sent within a day is removed.
 - `POST /transfers/check`: signed in, `{tournament_id}` plus the `transfer_items` fields. Answers `{ok,full,detail}`: whether that transfer would go through now, `full` when only the receiving pack, warehouse or silo lacks room, and the reason it would fail. Nothing moves and no receipt is written. It answers for one amount and never says how much room is left, so other countries' storage stays private.
 
 The established JSON names `tribes` and `tribe_id` now refer to countries. Each country has `country_code`, `leader_id`, `members`, `shelter`, `hungry`, `food`, `elections`, `storage`, and private `inventory`/`treasury`. No captain/founder privilege or eight-member cap exists. An election is `{id,opens_at,closes_at,closed,winner_id,my_vote}`. Once closed it also includes `votes`, `outcome` (`most_votes`, `tie`, `no_votes` or `vacant`), `tied` (the members who shared the highest count; the winner was drawn from them) and `usernames` (members' names at closing, keyed by ID). Applications are visible only to their applicant, inviter and destination leader; the old country does not see an application.
+
+Each message carries `images` (`[{id,image,width,height}]`) and `pinned` (`{at,user_id,username}` or null). The state's `messages` holds the latest 200 of the viewer's conversations; `pinned_messages` holds every pinned message of those conversations, however old. A pin belongs to the conversation, so both countries of a letter see it and either may take it off. The catalog's `message_images` and `pinned_messages` give the most pictures a message can show and the most messages a conversation can keep pinned.
 
 The `units` array includes finished weapons waiting in the country's armory as well as deployed weapons and defenses. An armory weapon has `plot_id`, `x` and `y` set to null, no target and an empty `valid_target_ids` list. It cannot attack until the elected leader deploys it. Plot-detail `buildings` contains all actual footprints, including deployed military units.
 
@@ -61,9 +64,10 @@ All IDs are integers. Accounts are `personal` (pack/wallet) or `tribe` (country 
 | `accept_invite`, `decline_invite` | `application_id`, invited player only |
 | `cancel_application` | `application_id`, applicant only |
 | `remove_member` | `user_id`, leader only, never while voting is open |
-| `message` | `text`, optional `to_tribe_id` (defaults to own country) |
-| `edit_message`, `delete_message` | `message_id`, and `text` for editing; author only |
+| `message` | `text`, optional `to_tribe_id` (defaults to own country), optional `image_ids` (the player's own unsent uploads, in the order shown; `text` may be empty when there is one) |
+| `edit_message`, `delete_message` | `message_id`, and `text` for editing (may be empty when the message has pictures); author only. Pictures cannot be changed; deleting removes them |
 | `react_message` | `message_id`, `emoji` from catalog |
+| `pin_message`, `unpin_message` | `message_id`; any member of either country of the conversation |
 
 Gathering specifies owned `plot_id`, `item`, `destination` and `hours` (1–24) or base `quantity`; optional `tile_x`,`tile_y` select a visible resource vein. Without coordinates the first matching visible vein is used; job duration is quantity×360 seconds. Craft/build specifies `item` and `quantity`; buildings and defenses are placed one at a time and require `tile_x`,`tile_y`. Weapon crafting uses `{kind:"craft",item,quantity:1,source}` and produces one unplaced weapon at a time; it requires neither `plot_id`, tile coordinates nor a destination. Any member can manufacture weapons; only the elected leader chooses their first placement and subsequent movement. Workshop requirements apply to a completed workshop anywhere in the country. Upgrade specifies `building_id`. Queues may extend at most 24 hours and never beyond tournament end. Buildings and defenses reserve their footprints immediately. Finished weapons enter country stock without a footprint or target; only the leader deploys them to free tiles. Buildings cannot move; deployed weapons can be repositioned by the leader.
 

@@ -104,6 +104,32 @@ class DiplomacyReadReceipt(models.Model):
         ]
 
 
+class MessageImage(models.Model):
+    """A picture sent in a conversation.
+
+    Pictures are uploaded one request at a time before their message is sent, so a picture has no message until the
+    message that lists it is accepted. The message itself lives in the tournament state and keeps a copy of what is
+    needed to show the picture; this row says who may attach the upload and lets unsent uploads be removed.
+    """
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='message_images')
+    owner = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+    image = models.ImageField(upload_to='images/tribes/messages/')
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    # The ID of the message in the tournament state
+    message_id = models.PositiveBigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes: ClassVar[list] = [
+            models.Index(
+                fields=['created_at'], condition=models.Q(message_id__isnull=True), name='tribes_unsent_image_idx'
+            ),
+            models.Index(fields=['tournament', 'message_id'], name='tribes_message_image_idx'),
+        ]
+
+
 class TournamentRestart(models.Model):
     """An immutable receipt and pre-reset archive for an administrator's restart."""
 

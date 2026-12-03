@@ -20,6 +20,7 @@ from .services import (
     set_emblem,
     sweep_tournaments,
     tournament_summary,
+    upload_message_image,
 )
 
 
@@ -127,6 +128,27 @@ class MessagesView(APIView):
         if 'tribe_id' in request.query_params:
             tribe_id = serializers.IntegerField(min_value=1).run_validation(request.query_params['tribe_id'])
         return Response(messages_page(request.user, tournament_id, before, request, tribe_id))
+
+
+class MessageImageSerializer(serializers.Serializer):
+    image = serializers.ImageField()
+    tournament_id = serializers.IntegerField(min_value=1)
+
+
+class MessageImageView(APIView):
+    """Upload of one picture for a chat message that is about to be sent.
+
+    The returned id is then listed in `image_ids` of the `message` action. Pictures are uploaded one request at a
+    time, so the size of a request does not grow with the number of pictures of the message.
+    """
+
+    parser_classes = (MultiPartParser,)
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        serializer = MessageImageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(upload_message_image(request.user, request=request, **serializer.validated_data), status=201)
 
 
 class MessagesReadSerializer(serializers.Serializer):

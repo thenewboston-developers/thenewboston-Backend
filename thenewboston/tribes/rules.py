@@ -76,6 +76,9 @@ TRADE_ITEMS = list(RESOURCES) + [
 ]
 ITEMS = list(dict.fromkeys([*RESOURCES, *RECIPES]))
 REACTIONS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉', '🤝', '⚔️', '🛡️', '👀']
+# A message can show this many pictures, and a conversation can keep this many of its messages pinned
+MAX_MESSAGE_IMAGES = 10
+MAX_PINNED_MESSAGES = 10
 OPENING_STOCK = {item: (100, 2 if item not in ('oil', 'iron_ore') else 4) for item in RESOURCES}
 
 
@@ -104,6 +107,8 @@ def catalog(balance=None):
         'currency': 'TNB',
         'gather_rate': 10,
         'reactions': REACTIONS,
+        'message_images': MAX_MESSAGE_IMAGES,
+        'pinned_messages': MAX_PINNED_MESSAGES,
         'countries': [{'code': code, 'name': row['name']} for code, row in COUNTRIES.items()],
         'immigration_per_member': 20,
         'food_per_member_day': FOOD_PER_MEMBER_DAY,

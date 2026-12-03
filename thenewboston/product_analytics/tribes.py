@@ -47,6 +47,8 @@ ACTIONS = PRODUCTIVE_ACTIONS | {
     'edit_message',
     'delete_message',
     'react_message',
+    'pin_message',
+    'unpin_message',
 }
 BLOCK_REASONS = {
     'Add this player to the tournament roster first.': 'not_enrolled',

@@ -35,12 +35,13 @@ from thenewboston.wallets.models import Wallet
 from . import world
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
-from .images import prepare_cover_image
+from .images import prepare_cover_image, prepare_message_image
 from .mentions import sync_mentions
 from .models import (
     ActionReceipt,
     Activity,
     DiplomacyReadReceipt,
+    MessageImage,
     MoneyEntry,
     Tournament,
     TournamentParticipant,
@@ -50,6 +51,8 @@ from .rules import (
     DEFENSES,
     FOOD,
     FOOD_PER_MEMBER_DAY,
+    MAX_MESSAGE_IMAGES,
+    MAX_PINNED_MESSAGES,
     MEALS,
     OPENING_STOCK,
     PACK_CAPACITY,
@@ -69,6 +72,10 @@ logger = logging.getLogger(__name__)
 MAX_AMOUNT = 1_000_000_000
 MAX_TOTAL = 9_007_199_254_740_991
 EMBLEM_IMAGE_SIZE = 512
+# A message that is rejected or never sent leaves its uploads behind. One player can have this many of them at a
+# time; they are removed once they are this old.
+MAX_UNSENT_MESSAGE_IMAGES = MAX_MESSAGE_IMAGES * 3
+UNSENT_MESSAGE_IMAGE_LIFETIME = timedelta(hours=24)
 NO_ROOM = 'The receiving pack, warehouse or silo has no room for these goods.'
 PLACES = {'goods': {'personal': 'pack', 'tribe': 'country storage'}, 'tnb': {'personal': 'wallet', 'tribe': 'treasury'}}
 
@@ -238,8 +245,8 @@ def _avatars(user_ids, request=None):
     return {user_id: _media_url(name, request) for user_id, name in rows}
 
 
-def _message_view(message, avatars):
-    """A message as its readers get it. Messages sent before edits, deletion, reactions and tags lack the keys."""
+def _message_view(message, avatars, request=None):
+    """A message as its readers get it. Messages sent before a later addition to the chat lack its key."""
     return {
         **message,
         'avatar': avatars.get(message['user_id']),
@@ -247,8 +254,52 @@ def _message_view(message, avatars):
         'deleted_at': message.get('deleted_at'),
         'reactions': message.get('reactions', []),
         'mentions': message.get('mentions', []),
+        'images': [{**image, 'image': _media_url(image['image'], request)} for image in message.get('images', [])],
+        'pinned': message.get('pinned'),
         'request_id': message.get('request_id'),
     }
+
+
+def _conversation(message):
+    """The two countries a message is between: one country twice for its own chat."""
+    return {message['from_tribe_id'], message['to_tribe_id']}
+
+
+def _delete_files(names):
+    """Remove stored uploads once the change that dropped them is committed."""
+
+    def delete():
+        for name in names:
+            try:
+                default_storage.delete(name)
+            except Exception:
+                logger.exception('Could not delete Tribes upload %s', name)
+
+    if names:
+        transaction.on_commit(delete)
+
+
+def _message_images(tournament, user, data):
+    """The uploads a new message lists, in the order it lists them. Each is the sender's own and not yet sent."""
+    image_ids = data.get('image_ids', [])
+    if (
+        not isinstance(image_ids, list)
+        or len(image_ids) > MAX_MESSAGE_IMAGES
+        or any(type(image_id) is not int or image_id < 1 for image_id in image_ids)
+        or len(set(image_ids)) != len(image_ids)
+    ):
+        raise ValidationError(f'image_ids must list at most {MAX_MESSAGE_IMAGES} different pictures.')
+    if not image_ids:
+        return []
+    rows = {
+        row.pk: row
+        for row in MessageImage.objects.select_for_update().filter(
+            pk__in=image_ids, tournament=tournament, owner=user, message_id__isnull=True
+        )
+    }
+    if len(rows) != len(image_ids):
+        raise ValidationError('A picture of this message is no longer available. Add it again.')
+    return [rows[image_id] for image_id in image_ids]
 
 
 def diplomacy_unread(tournament, user_id, tribe_id):
@@ -345,12 +396,16 @@ def _tag(tournament, message, user, request):
 
 
 def _change_message(tournament, tribe, user, action, data, now, request=None):
-    """Edit or delete one's own message, or react to any message of a conversation the tribe is part of.
+    """Edit or delete one's own message, or react to or pin any message of a conversation the tribe is part of.
 
     Tribe chat and letters to another tribe follow the same rules. An author may reword or take back anything
     they wrote until the tournament ends, a promise to another tribe included: going back on one's word is part
     of the diplomacy. It cannot be done unseen, though. An edit is stamped with its time, and a deleted message
-    leaves an empty entry behind in place of its words. The notifications of the people a message tags follow it.
+    leaves an empty entry behind in place of its words and pictures. The notifications of the people a message
+    tags follow it.
+
+    A pin belongs to the conversation: everyone who reads it sees the pinned messages, and any of them may pin
+    a message or take a pin off. Who did so is kept with the pin and in the record of their country.
     """
     message_id = _integer(data, 'message_id')
     message = next((m for m in tournament.state['messages'] if m['id'] == message_id), None)
@@ -373,20 +428,53 @@ def _change_message(tournament, tribe, user, action, data, now, request=None):
             if not reaction['user_ids']:
                 reactions.remove(reaction)
         return
+    if action in ('pin_message', 'unpin_message'):
+        _pin_message(tournament, tribe, user, message, action == 'pin_message', now)
+        return
     if message['user_id'] != user.pk:
         raise PermissionDenied('Only the author can change a message.')
     target = next((t for t in tournament.state['tribes'] if t['id'] == message['to_tribe_id']), None)
     target_name = target['name'] if target else 'a tribe that has left'
     if action == 'edit_message':
-        text = _text(data, 'text', 2000, required=True)
+        # The pictures of a message stay as they were sent, and a message of pictures needs no words
+        text = _text(data, 'text', 2000, required=not message.get('images'))
         if text == message['text']:
             return
         message.update(text=text, edited_at=now.isoformat())
         _log(tournament, tribe['id'], user.pk, f'Edited a message to {target_name}.')
     else:
-        message.update(text='', edited_at=None, deleted_at=now.isoformat(), reactions=[])
+        MessageImage.objects.filter(tournament=tournament, message_id=message['id']).delete()
+        _delete_files([image['image'] for image in message.get('images', [])])
+        message.update(text='', edited_at=None, deleted_at=now.isoformat(), reactions=[], images=[])
+        message.pop('pinned', None)
         _log(tournament, tribe['id'], user.pk, f'Deleted a message to {target_name}.')
     _tag(tournament, message, user, request)
+
+
+def _pin_message(tournament, tribe, user, message, pin, now):
+    """Pin a message to the top of its conversation, or take its pin off. Doing either twice changes nothing."""
+    if pin == bool(message.get('pinned')):
+        return
+    if pin:
+        pinned = sum(
+            1
+            for other in tournament.state['messages']
+            if other.get('pinned') and _conversation(other) == _conversation(message)
+        )
+        if pinned >= MAX_PINNED_MESSAGES:
+            raise ValidationError(
+                f'A conversation keeps at most {MAX_PINNED_MESSAGES} pinned messages. Unpin one first.'
+            )
+        message['pinned'] = {'at': now.isoformat(), 'user_id': user.pk, 'username': user.username}
+    else:
+        message.pop('pinned')
+    other_id = next((tribe_id for tribe_id in _conversation(message) if tribe_id != tribe['id']), None)
+    other = next((t for t in tournament.state['tribes'] if t['id'] == other_id), None)
+    if other_id is None:
+        place = 'the country chat'
+    else:
+        place = f'the letters with {other["name"] if other else "a tribe that has left"}'
+    _log(tournament, tribe['id'], user.pk, f'{"Pinned" if pin else "Unpinned"} a message in {place}.')
 
 
 def activity_page(user, tournament_id, before=None, request=None):
@@ -440,8 +528,49 @@ def messages_page(user, tournament_id, before=None, request=None, tribe_id=None)
         reverse=True,
     )
     avatars = _avatars([row['user_id'] for row in rows[:100]], request)
-    results = [_message_view(row, avatars) for row in rows[:100]]
+    results = [_message_view(row, avatars, request) for row in rows[:100]]
     return {'results': results, 'next_before': results[-1]['id'] if len(rows) > 100 else None}
+
+
+def upload_message_image(user, tournament_id, image, request=None):
+    """Store one picture for a message the player is about to send, and answer with what the message will list."""
+    from .accounting import assert_writes_enabled
+
+    assert_writes_enabled()
+    tournament = Tournament.objects.filter(pk=tournament_id, gameplay_retired_at__isnull=True).first()
+    if tournament is None:
+        raise NotFound('Tournament not found.')
+    if tournament.status == 'finished' or timezone.now() >= tournament.ends_at:
+        raise ValidationError('This tournament has ended.')
+    if _tribe(tournament.state, user.pk, required=False) is None:
+        raise PermissionDenied('Correspondence is private to this tournament’s tribe members.')
+    unsent = MessageImage.objects.filter(tournament=tournament, owner=user, message_id__isnull=True).count()
+    if unsent >= MAX_UNSENT_MESSAGE_IMAGES:
+        raise ValidationError('You have too many pictures that were not sent with a message. Try again later.')
+    try:
+        picture, width, height = prepare_message_image(image)
+    except ModelValidationError as error:
+        raise ValidationError({'image': error.messages}) from error
+    row = MessageImage.objects.create(tournament=tournament, owner=user, image=picture, width=width, height=height)
+    return {'id': row.pk, 'image': _media_url(row.image.name, request), 'width': width, 'height': height}
+
+
+def delete_unsent_message_images():
+    """Remove the pictures that were uploaded for a message but never sent with one, together with their files."""
+    cutoff = timezone.now() - UNSENT_MESSAGE_IMAGE_LIFETIME
+    deleted = 0
+    for row in MessageImage.objects.filter(message_id__isnull=True, created_at__lt=cutoff).iterator():
+        # The row goes first and only while it is still unsent, so a message that lists the picture at this very
+        # moment either keeps it with its file or does not get it at all
+        removed, _ = MessageImage.objects.filter(pk=row.pk, message_id__isnull=True).delete()
+        if not removed:
+            continue
+        deleted += 1
+        try:
+            row.image.storage.delete(row.image.name)
+        except Exception:
+            logger.warning('Could not delete the file of unsent Tribes message image %s', row.pk, exc_info=True)
+    return deleted
 
 
 @transaction.atomic
@@ -1913,10 +2042,13 @@ def _serialize(tournament, user, request=None):
         or (own_id == a['tribe_id'] and own and own['leader_id'] == user_id)
         or a.get('inviter_id') == user_id
     ]
-    messages = [
+    conversations = [
         m for m in state['messages'] if own_id is not None and own_id in (m['from_tribe_id'], m['to_tribe_id'])
-    ][-200:]
-    message_avatars = _avatars([m['user_id'] for m in messages], request)
+    ]
+    messages = conversations[-200:]
+    # A pinned message can be older than the latest messages, so the pinned ones travel on their own as well
+    pinned = [m for m in conversations if m.get('pinned')]
+    message_avatars = _avatars([m['user_id'] for m in [*messages, *pinned]], request)
     activity = activity_page(user, tournament.pk, request=request)['results'] if own else []
     return {
         'tournament': tournament_summary(tournament, user, request),
@@ -1929,7 +2061,8 @@ def _serialize(tournament, user, request=None):
         'units': units,
         'listings': [listing for listing in state['listings'] if listing['quantity'] > 0],
         'applications': applications,
-        'messages': [_message_view(m, message_avatars) for m in messages],
+        'messages': [_message_view(m, message_avatars, request) for m in messages],
+        'pinned_messages': [_message_view(m, message_avatars, request) for m in pinned],
         'diplomacy_unread': diplomacy_unread(tournament, user_id, own_id),
         'activity': activity,
         'activity_start_id': state.get('activity_start_id'),
@@ -1990,7 +2123,9 @@ def _execute_action(tournament, tribe, user, action, data, now, request=None):
         raise PermissionDenied('Join a country before starting work or trades.')
     if action == 'message':
         target = _find(tournament.state['tribes'], _integer(data, 'to_tribe_id', default=tribe['id']), 'Country')
-        text = _text(data, 'text', 2000, required=True)
+        images = _message_images(tournament, user, data)
+        # A message has words, pictures or both
+        text = _text(data, 'text', 2000, required=not images)
         recent = [
             m for m in tournament.state['messages'] if m['user_id'] == user.pk and m['to_tribe_id'] == target['id']
         ]
@@ -2006,10 +2141,15 @@ def _execute_action(tournament, tribe, user, action, data, now, request=None):
             'created_at': now.isoformat(),
             'request_id': str(data['request_id']),
         }
+        if images:
+            message['images'] = [
+                {'id': row.pk, 'image': row.image.name, 'width': row.width, 'height': row.height} for row in images
+            ]
+            MessageImage.objects.filter(pk__in=[row.pk for row in images]).update(message_id=message['id'])
         tournament.state['messages'].append(message)
         _tag(tournament, message, user, request)
         _log(tournament, tribe['id'], user.pk, f'Sent a message to {target["name"]}.')
-    elif action in ('edit_message', 'delete_message', 'react_message'):
+    elif action in ('edit_message', 'delete_message', 'react_message', 'pin_message', 'unpin_message'):
         _change_message(tournament, tribe, user, action, data, now, request)
     else:
         if tournament.status != 'active':
