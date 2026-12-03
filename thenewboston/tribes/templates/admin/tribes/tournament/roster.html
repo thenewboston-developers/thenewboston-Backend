@@ -18,32 +18,33 @@
       <h2>{{ participant_count }} / {{ tournament.max_players }} players enrolled</h2>
       <p>Starts {{ tournament.starts_at|date:"M j, Y, g:i A" }}. Ends {{ tournament.ends_at|date:"M j, Y, g:i A" }}. All times use <strong>{{ timezone_name }}</strong>. Status: {{ tournament.status }}.</p>
       {% if is_locked %}
-        <p><strong>This tournament has started. Settings, enrollment, teams, and captains are read only.</strong></p>
+        <p><strong>This tournament has started. Starting assignments and settings are read only. Players manage membership and elect leaders in the game.</strong></p>
       {% elif can_manage %}
-        <p>Enroll registered users, then create tribes or assign players to existing tribes. Each tribe allows {{ max_tribe_members }} players.</p>
-        <p>Choose a replacement captain before moving or removing a captain with teammates. Unassigned players cannot play until assigned to a tribe.</p>
+        <p>Add country templates, then enroll registered players in their real country. Starting members join free and are housed from kickoff.</p>
+        <p>Players elect their first leader before kickoff; administrators do not appoint leaders. Later population growth requires shelter and an immigration payment.</p>
+        <p>A country with no players at kickoff is left out of the tournament, because nobody could join it without a leader.</p>
       {% else %}
         <p>You have read-only access to this tournament.</p>
       {% endif %}
     </div>
     <div class="module">
-      <h2>Tribes</h2>
+      <h2>Countries</h2>
       <table>
-        <thead><tr><th>Tribe</th><th>Captain</th><th>Players</th><th>Roster</th></tr></thead>
+        <thead><tr><th>Country</th><th>Elected leader</th><th>Players</th><th>Roster</th></tr></thead>
         <tbody>
           {% for tribe in tribes %}
             <tr>
-              <td>{{ tribe.name }}</td><td>{{ tribe.captain_name }}</td>
-              <td>{{ tribe.members|length }} / {{ max_tribe_members }}</td>
+              <td>{{ tribe.name }}</td><td>{{ tribe.leader_name }}</td>
+              <td>{{ tribe.members|length }}{% if not tribe.members and not is_locked %} (left out at kickoff unless you assign players){% endif %}</td>
               <td>{% for member in tribe.members %}{{ member.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
             </tr>
-          {% empty %}<tr><td colspan="4">No tribes yet. Enroll a captain, then create the first tribe below.</td></tr>{% endfor %}
+          {% empty %}<tr><td colspan="4">No countries yet. Choose the first country template below.</td></tr>{% endfor %}
         </tbody>
       </table>
     </div>
     <div class="module">
       <h2>Enrolled and unassigned ({{ unassigned|length }})</h2>
-      {% if unassigned and not is_locked %}<p><strong>Assign these players before the start. The roster locks automatically, and unassigned players will be unable to play in this tournament.</strong></p>{% endif %}
+      {% if unassigned and not is_locked %}<p><strong>Assign these players before the start. Starting assignments close at kickoff; later joins need leader approval and an immigration payment.</strong></p>{% endif %}
       <ul>{% for user in unassigned %}<li>{{ user.username }}</li>{% empty %}<li>No unassigned players.</li>{% endfor %}</ul>
     </div>
     {% if can_manage %}
@@ -54,22 +55,16 @@
         <div class="submit-row"><input type="submit" value="Enroll player"></div>
       </form>
       <form method="post" class="module aligned">
-        {% csrf_token %}<input type="hidden" name="operation" value="create_tribe">
-        <h2>Create a tribe</h2>
-        {{ forms.create_tribe.as_p }}
-        <div class="submit-row"><input type="submit" value="Create tribe"></div>
+        {% csrf_token %}<input type="hidden" name="operation" value="create_country">
+        <h2>Add a country template</h2>
+        {{ forms.create_country.as_p }}
+        <div class="submit-row"><input type="submit" value="Add country"></div>
       </form>
       <form method="post" class="module aligned">
         {% csrf_token %}<input type="hidden" name="operation" value="assign">
         <h2>Assign or move an enrolled player</h2>
         {{ forms.assign.as_p }}
         <div class="submit-row"><input type="submit" value="Save assignment"></div>
-      </form>
-      <form method="post" class="module aligned">
-        {% csrf_token %}<input type="hidden" name="operation" value="captain">
-        <h2>Change a tribe captain</h2>
-        {{ forms.captain.as_p }}
-        <div class="submit-row"><input type="submit" value="Set captain"></div>
       </form>
       <form method="post" class="module aligned">
         {% csrf_token %}<input type="hidden" name="operation" value="remove_player">
@@ -79,10 +74,10 @@
         <div class="submit-row"><input type="submit" value="Remove player"></div>
       </form>
       <form method="post" class="module aligned">
-        {% csrf_token %}<input type="hidden" name="operation" value="remove_tribe">
-        <h2>Remove a tribe</h2>
-        {{ forms.remove_tribe.as_p }}
-        <div class="submit-row"><input type="submit" value="Remove tribe"></div>
+        {% csrf_token %}<input type="hidden" name="operation" value="remove_country">
+        <h2>Remove a country</h2>
+        {{ forms.remove_country.as_p }}
+        <div class="submit-row"><input type="submit" value="Remove country"></div>
       </form>
     {% endif %}
   </div>

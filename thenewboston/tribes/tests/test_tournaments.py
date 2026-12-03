@@ -10,7 +10,8 @@ from model_bakery import baker
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from thenewboston.tribes import services
-from thenewboston.tribes.models import Tournament, TournamentParticipant
+from thenewboston.tribes.accounting_models import TribesControl
+from thenewboston.tribes.models import Activity, Tournament, TournamentParticipant
 
 from .test_integrity import action, client_for, snapshot
 
@@ -24,10 +25,11 @@ def another_tournament(game, *, max_players=12):
         max_players=max_players,
         actor=game['admin'],
     )
-    for name in ('alice', 'bob'):
+    for name, code in [('alice', 'US'), ('bob', 'IN')]:
         user_id = game[f'{name}_wallet'].owner_id
         services.add_participant(tournament.pk, user_id, actor=game['admin'])
-        services.create_tribe(tournament.pk, name=f'{name} second tribe', founder_id=user_id, actor=game['admin'])
+        tournament = services.create_country(tournament.pk, country_code=code, actor=game['admin'])
+        services.assign_participant(tournament.pk, user_id, tournament.state['tribes'][-1]['id'], actor=game['admin'])
     return tournament
 
 
@@ -40,6 +42,9 @@ def activate(tournament):
 
 
 def test_public_directory_does_not_create_a_game_and_selection_is_required():
+    TribesControl.objects.update_or_create(
+        pk=1, defaults={'writes_enabled': True, 'processing_enabled': True, 'transition_completed': True}
+    )
     client = client_for()
     assert client.get('/api/tribes/tournaments').data == []
     assert client.get('/api/tribes/state').status_code == 400
@@ -71,7 +76,7 @@ def test_public_directory_metadata_and_unassigned_participant(tribes_game):
     assert state['viewer']['is_participant'] is True
     assert state['viewer']['tribe_id'] is None
     assert all(tribe['treasury'] is None for tribe in state['tribes'])
-    action(client_for(member), tournament, 'message', text='No tribe', expected=400)
+    action(client_for(member), tournament, 'message', text='No tribe', expected=403)
 
 
 def test_only_admin_with_permission_can_create_and_manage_tournaments(tribes_game):
@@ -83,8 +88,8 @@ def test_only_admin_with_permission_can_create_and_manage_tournaments(tribes_gam
         )
     with pytest.raises(PermissionDenied):
         services.add_participant(game['tournament'].pk, outsider.pk, actor=game['alice_wallet'].owner)
-    action(client_for(outsider), game['tournament'], 'create_tribe', name='Bypass', expected=403)
-    action(game['alice'], game['tournament'], 'create_tribe', name='Bypass', expected=400)
+    action(client_for(outsider), game['tournament'], 'create_country', country_code='US', expected=403)
+    action(game['alice'], game['tournament'], 'create_country', country_code='US', expected=400)
     assert Tournament.objects.count() == 1
 
 
@@ -97,32 +102,27 @@ def test_capacity_enrollment_idempotency_and_one_tribe_per_tournament(tribes_gam
     services.add_participant(tournament.pk, game['alice_wallet'].owner_id, actor=game['admin'])
     with pytest.raises(ValidationError, match='full'):
         services.add_participant(tournament.pk, baker.make('users.User').pk, actor=game['admin'])
-    with pytest.raises(ValidationError, match='lower'):
+    with pytest.raises(ValidationError, match='Capacity'):
         services.update_tournament(
             tournament.pk, title=tournament.title, starts_at=tournament.starts_at, max_players=1, actor=game['admin']
         )
-    with pytest.raises(ValidationError, match='already belongs'):
-        services.create_tribe(
-            tournament.pk, name='Duplicate membership', founder_id=game['alice_wallet'].owner_id, actor=game['admin']
-        )
+    with pytest.raises(ValidationError, match='already'):
+        services.create_country(tournament.pk, country_code='US', actor=game['admin'])
     assert tournament.participants.count() == 2
 
 
-def test_captain_transfer_required_before_moving_member(tribes_game):
+def test_admin_assigns_real_countries_before_elections_without_charging(tribes_game):
     game = tribes_game
     tournament = game['tournament']
-    member = baker.make('users.User')
-    services.add_participant(tournament.pk, member.pk, actor=game['admin'])
-    services.assign_participant(tournament.pk, member.pk, game['alice_tribe'], actor=game['admin'])
-    with pytest.raises(ValidationError, match='replacement captain'):
-        services.assign_participant(
-            tournament.pk, game['alice_wallet'].owner_id, game['bob_tribe'], actor=game['admin']
-        )
-    services.set_tribe_captain(tournament.pk, game['alice_tribe'], member.pk, actor=game['admin'])
-    services.assign_participant(tournament.pk, game['alice_wallet'].owner_id, game['bob_tribe'], actor=game['admin'])
-    state = snapshot(game['alice'], tournament)
+    newcomer = baker.make('users.User')
+    services.add_participant(tournament.pk, newcomer.pk, actor=game['admin'])
+    services.assign_participant(tournament.pk, newcomer.pk, game['alice_tribe'], actor=game['admin'])
+    services.assign_participant(tournament.pk, newcomer.pk, game['bob_tribe'], actor=game['admin'])
+    state = snapshot(client_for(newcomer), tournament)
     assert state['viewer']['tribe_id'] == game['bob_tribe']
-    assert sum(m['id'] == game['alice_wallet'].owner_id for t in state['tribes'] for m in t['members']) == 1
+    assert sum(m['id'] == newcomer.pk for t in state['tribes'] for m in t['members']) == 1
+    tournament.refresh_from_db()
+    assert tournament.total_deposited == tournament.system_revenue == 0
 
 
 def test_roster_and_schedule_are_frozen_after_start(active_game):
@@ -143,6 +143,51 @@ def test_roster_and_schedule_are_frozen_after_start(active_game):
     assert tournament.participants.count() == 2
 
 
+def test_setup_edits_after_a_vote_keep_ballots_and_lock_only_the_schedule(tribes_game):
+    game = tribes_game
+    tournament = another_tournament(game)
+    alice_id = game['alice_wallet'].owner_id
+    action(game['alice'], tournament, 'vote', candidate_id=alice_id)
+    values = {'starts_at': tournament.starts_at, 'ends_at': tournament.ends_at, 'max_players': 20}
+    services.update_tournament(
+        tournament.pk, title='Renamed', balance_settings={'settlement_seconds': 600}, actor=game['admin'], **values
+    )
+    tournament.refresh_from_db()
+    assert (tournament.title, tournament.max_players) == ('Renamed', 20)
+    assert tournament.state['tribes'][0]['elections'][0]['votes'] == {str(alice_id): alice_id}
+    for change in (
+        {'starts_at': tournament.starts_at + timedelta(hours=1)},
+        {'balance_settings': {'election_count': 2}},
+    ):
+        with pytest.raises(ValidationError, match='already voted'):
+            services.update_tournament(tournament.pk, title='Renamed', actor=game['admin'], **{**values, **change})
+
+
+def test_reassigned_player_takes_their_setup_ballot_with_them(tribes_game):
+    game = tribes_game
+    tournament = another_tournament(game)
+    alice_id = game['alice_wallet'].owner_id
+    usa, india = (country['id'] for country in tournament.state['tribes'])
+    action(game['alice'], tournament, 'vote', candidate_id=alice_id)
+    services.assign_participant(tournament.pk, alice_id, india, actor=game['admin'])
+    tournament = services.assign_participant(tournament.pk, alice_id, usa, actor=game['admin'])
+    assert tournament.state['tribes'][0]['elections'][0]['votes'] == {}
+
+
+def test_kickoff_leaves_out_countries_without_players(tribes_game):
+    game = tribes_game
+    tournament = services.create_country(another_tournament(game).pk, country_code='BR', actor=game['admin'])
+    brazil = tournament.state['tribes'][-1]['id']
+    with freeze_time(tournament.starts_at):
+        services.advance_tournament(tournament.pk)
+    tournament.refresh_from_db()
+    assert tournament.status == 'active'
+    assert [country['country_code'] for country in tournament.state['tribes']] == ['US', 'IN']
+    assert all(country['leader_id'] for country in tournament.state['tribes'])
+    assert all(plot['tribe_id'] != brazil for plot in tournament.state['plots'])
+    assert not Activity.objects.filter(tournament=tournament, tribe_id=brazil).exists()
+
+
 def test_same_user_plays_two_games_without_sharing_state(active_game):
     game = active_game
     first, second = game['tournament'], another_tournament(game)
@@ -150,7 +195,7 @@ def test_same_user_plays_two_games_without_sharing_state(active_game):
     action(game['alice'], first, 'treasury_deposit', amount=100)
     action(game['alice'], first, 'message', text='First game only')
     own_plot = next(p for p in snapshot(game['alice'], first)['plots'] if p['tribe_id'] == game['alice_tribe'])
-    action(game['alice'], first, 'queue', kind='gather', plot_id=own_plot['id'], hours=1)
+    action(game['alice'], first, 'queue_job', kind='gather', plot_id=own_plot['id'], item='wheat', hours=1)
     other = snapshot(game['alice'], second)
     assert other['viewer']['is_participant'] is True
     assert other['viewer']['tribe_id'] is not None

@@ -21,6 +21,7 @@ class RequestConflict(APIException):
 
 
 def fund_summary(fund=None):
+    """Totals include both player donations and source-labelled Tribes revenue transfers."""
     if fund is None:
         fund = GameFund.objects.filter(pk=1).first()
     balance = fund.balance if fund else 0

@@ -35,7 +35,7 @@ def test_the_game_no_longer_knows_shared_projects(active_game):
         ('cancel_work_order', {'work_order_id': 1}),
     ):
         refused = action(alice, tournament, name, expected=400, **fields)
-        assert refused[0]['message'] == 'Unknown game action.'
+        assert refused[0]['message'] == 'Unknown country game action.'
 
 
 @pytest.fixture

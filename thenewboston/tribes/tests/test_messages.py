@@ -8,7 +8,7 @@ from model_bakery import baker
 
 from thenewboston.tribes.models import Activity, Tournament
 from thenewboston.tribes.rules import REACTIONS
-from thenewboston.tribes.services import add_participant, create_tribe
+from thenewboston.tribes.services import add_participant, assign_participant, create_country
 
 from .test_integrity import action, client_for, snapshot
 
@@ -39,7 +39,8 @@ def outsider(tribes_game):
     """The captain of a third tribe, which takes no part in the letters between the other two."""
     user = baker.make('users.User', username='carol')
     add_participant(tribes_game['tournament'].pk, user.pk, actor=tribes_game['admin'])
-    create_tribe(tribes_game['tournament'].pk, name='Stone Ravens', founder_id=user.pk, actor=tribes_game['admin'])
+    third = create_country(tribes_game['tournament'].pk, country_code='DE', actor=tribes_game['admin'])
+    assign_participant(third.pk, user.pk, third.state['tribes'][-1]['id'], actor=tribes_game['admin'])
     return client_for(user)
 
 
@@ -62,7 +63,7 @@ def test_the_author_can_reword_a_letter_and_both_tribes_see_that_it_was_edited(t
     assert edited['created_at'] == message['created_at']
     received = message_for(game, 'bob', message['id'])
     assert (received['text'], received['edited_at']) == ('We may.', edited['edited_at'])
-    assert activity(game, 'alice')[-1] == 'Edited a message to Golden Legion.'
+    assert activity(game, 'alice')[-1] == 'Edited a message to India.'
     assert activity(game, 'bob') == []
 
 
@@ -73,7 +74,7 @@ def test_an_edit_that_changes_nothing_is_not_stamped(tribes_game):
     state = action(game['alice'], game['tournament'], 'edit_message', message_id=message['id'], text=message['text'])
 
     assert state['messages'][-1]['edited_at'] is None
-    assert activity(game, 'alice')[-1] == 'Sent a message to Iron Wolves.'
+    assert activity(game, 'alice')[-1] == 'Sent a message to United States.'
 
 
 @pytest.mark.parametrize('text', ['', '   ', 'x' * 2001, None, 5])
@@ -102,7 +103,7 @@ def test_a_deleted_message_leaves_an_empty_entry_and_its_words_are_gone_for_good
     page = game['bob'].get('/api/tribes/messages', {'tournament_id': game['tournament'].pk}).data['results']
     assert (page[0]['text'], page[0]['deleted_at']) == ('', deleted['deleted_at'])
     assert '500 TNB' not in str(Tournament.objects.get(pk=game['tournament'].pk).state['messages'])
-    assert activity(game, 'alice')[-1] == 'Deleted a message to Golden Legion.'
+    assert activity(game, 'alice')[-1] == 'Deleted a message to India.'
     # Nothing more can be done with it
     for name, fields in (
         ('edit_message', {'text': 'Again'}),
@@ -115,7 +116,7 @@ def test_a_deleted_message_leaves_an_empty_entry_and_its_words_are_gone_for_good
 
 def test_only_the_author_can_edit_or_delete_a_message(tribes_game):
     game = tribes_game
-    message = send(game, 'alice', 'bob', 'Signed: the Iron Wolves.')
+    message = send(game, 'alice', 'bob', 'Signed: the United States.')
 
     for name, fields in (('edit_message', {'text': 'Forged'}), ('delete_message', {})):
         response = game['bob'].post(
@@ -153,7 +154,7 @@ def test_reactions_are_counted_per_player_and_the_same_emoji_again_takes_one_bac
     state = action(game['alice'], game['tournament'], 'react_message', message_id=message['id'], emoji='🔥')
     assert state['messages'][-1]['reactions'] == [{'emoji': '🤝', 'user_ids': [alice_id]}]
     # Reactions are not part of the tribe's activity record
-    assert activity(game, 'alice') == ['Sent a message to Golden Legion.']
+    assert activity(game, 'alice') == ['Sent a message to India.']
     assert activity(game, 'bob') == []
 
 
@@ -199,7 +200,7 @@ def test_teammates_and_the_other_tribe_can_react_but_a_spectator_cannot(tribes_g
     add_participant(game['tournament'].pk, spectator.pk, actor=game['admin'])
 
     action(
-        client_for(spectator), game['tournament'], 'react_message', message_id=message['id'], emoji='👍', expected=400
+        client_for(spectator), game['tournament'], 'react_message', message_id=message['id'], emoji='👍', expected=403
     )
     stranger = client_for(baker.make('users.User')).post(
         '/api/tribes/actions',
@@ -232,7 +233,7 @@ def test_the_record_is_frozen_when_the_tournament_ends(active_game):
         ('react_message', {'emoji': '👍'}),
     ):
         error = action(game['alice'], tournament, name, message_id=message['id'], expected=400, **fields)
-        assert error[0]['message'] == 'This tournament has ended; all actions are locked.'
+        assert error[0]['message'] == 'This tournament has ended.'
 
     kept = message_for(game, 'bob', message['id'])
     assert (kept['text'], kept['edited_at'], kept['deleted_at']) == (message['text'], None, None)

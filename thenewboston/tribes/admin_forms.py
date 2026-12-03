@@ -5,6 +5,7 @@ from django.contrib.admin.widgets import AdminSplitDateTime
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
+from .countries import COUNTRIES
 from .images import MAX_COVER_BYTES, validate_cover_image
 from .models import Tournament, TournamentParticipant
 
@@ -32,8 +33,8 @@ class TournamentForm(forms.ModelForm):
         model = Tournament
         fields = ('title', 'cover_image', 'starts_at', 'ends_at', 'max_players', 'balance_settings')
         help_texts = {
-            'balance_settings': 'Optional JSON overrides for land_costs, settlement_seconds, starting_territory, '
-            'and market_allowances. Leave {} to use the playtest defaults. See tribes/API.md for examples.',
+            'balance_settings': 'Optional JSON overrides for land_costs, settlement_seconds, election_count, '
+            'and election_seconds. election_count includes the initial election. See tribes/API.md.',
         }
 
     def __init__(self, *args, **kwargs):
@@ -83,7 +84,7 @@ class EnrollPlayerForm(forms.Form):
         label='Registered username',
         help_text='Enter an existing active account username. Matching is case-insensitive.',
     )
-    tribe_id = forms.ChoiceField(required=False, label='Assign to tribe')
+    tribe_id = forms.ChoiceField(required=False, label='Real country')
 
     def __init__(self, *args, tournament, **kwargs):
         super().__init__(*args, **kwargs)
@@ -102,25 +103,20 @@ class EnrollPlayerForm(forms.Form):
         return matches[0]
 
 
-class CreateTribeForm(forms.Form):
-    name = forms.CharField(max_length=40, label='Tribe name')
-    founder_id = forms.ChoiceField(
-        label='Captain', help_text='Enroll a player first, then choose an unassigned player.'
-    )
+class CreateCountryForm(forms.Form):
+    country_code = forms.ChoiceField(label='Country template')
 
-    def __init__(self, *args, tournament, participants, **kwargs):
+    def __init__(self, *args, tournament, **kwargs):
         super().__init__(*args, **kwargs)
-        assigned = {member['id'] for tribe in tournament.state.get('tribes', []) for member in tribe['members']}
-        self.fields['founder_id'].choices = [('', 'Choose a captain')] + [
-            (str(participant.user_id), participant.user.username)
-            for participant in participants
-            if participant.user_id not in assigned
+        used = {country['country_code'] for country in tournament.state.get('tribes', [])}
+        self.fields['country_code'].choices = [
+            (code, template['name']) for code, template in COUNTRIES.items() if code not in used
         ]
 
 
 class AssignPlayerForm(forms.Form):
     user_id = forms.ChoiceField(label='Enrolled player')
-    tribe_id = forms.ChoiceField(required=False, label='Assign to tribe')
+    tribe_id = forms.ChoiceField(required=False, label='Real country')
 
     def __init__(self, *args, tournament, participants, **kwargs):
         super().__init__(*args, **kwargs)
@@ -136,19 +132,9 @@ class RemovePlayerForm(forms.Form):
         self.fields['user_id'].choices = [(str(p.user_id), p.user.username) for p in participants]
 
 
-class CaptainForm(forms.Form):
-    tribe_id = forms.ChoiceField(label='Tribe')
-    user_id = forms.ChoiceField(label='New captain', help_text='Choose a player already assigned to this tribe.')
-
-    def __init__(self, *args, tournament, participants, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields['tribe_id'].choices = tribe_choices(tournament, include_unassigned=False)
-        self.fields['user_id'].choices = [(str(p.user_id), p.user.username) for p in participants]
-
-
-class RemoveTribeForm(forms.Form):
-    tribe_id = forms.ChoiceField(label='Tribe')
-    confirm = forms.BooleanField(label='Remove this tribe and leave its players enrolled but unassigned')
+class RemoveCountryForm(forms.Form):
+    tribe_id = forms.ChoiceField(label='Country')
+    confirm = forms.BooleanField(label='Remove this country and leave its players enrolled but unassigned')
 
     def __init__(self, *args, tournament, **kwargs):
         super().__init__(*args, **kwargs)

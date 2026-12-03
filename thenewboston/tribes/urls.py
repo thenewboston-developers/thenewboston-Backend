@@ -7,8 +7,10 @@ from .views import (
     EmblemView,
     MessagesReadView,
     MessagesView,
+    PlotView,
     StateView,
     TournamentsView,
+    TransferCheckView,
 )
 
 urlpatterns = [
@@ -17,7 +19,9 @@ urlpatterns = [
     path('tribes/messages/read', MessagesReadView.as_view(), name='tribes-messages-read'),
     path('tribes/activity', ActivityView.as_view(), name='tribes-activity'),
     path('tribes/state', StateView.as_view(), name='tribes-state'),
+    path('tribes/plots/<int:plot_id>', PlotView.as_view(), name='tribes-plot'),
     path('tribes/tournaments', TournamentsView.as_view(), name='tribes-tournaments'),
     path('tribes/actions', ActionView.as_view(), name='tribes-actions'),
+    path('tribes/transfers/check', TransferCheckView.as_view(), name='tribes-transfers-check'),
     path('tribes/emblem', EmblemView.as_view(), name='tribes-emblem'),
 ]

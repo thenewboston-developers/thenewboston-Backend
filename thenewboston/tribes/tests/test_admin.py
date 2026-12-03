@@ -12,7 +12,19 @@ from model_bakery import baker
 from rest_framework.exceptions import ValidationError
 
 from thenewboston.tribes import services
-from thenewboston.tribes.models import Tournament, TournamentParticipant
+from thenewboston.tribes.models import Tournament, TournamentParticipant, TribesControl
+
+
+@pytest.fixture(autouse=True)
+def open_tribes_gate():
+    TribesControl.objects.update_or_create(
+        pk=1, defaults={'writes_enabled': True, 'processing_enabled': True, 'transition_completed': True}
+    )
+
+
+def assigned_country(tournament, code, user, actor):
+    tournament = services.create_country(tournament.pk, country_code=code, actor=actor)
+    return services.assign_participant(tournament.pk, user.pk, tournament.state['tribes'][-1]['id'], actor=actor)
 
 
 @pytest.fixture
@@ -39,6 +51,7 @@ def setup_payload(starts_at, **extra):
         'ends_at_0': '',
         'ends_at_1': '',
         'max_players': '12',
+        'balance_settings': '{}',
         '_save': 'Save',
         **extra,
     }
@@ -63,7 +76,9 @@ def test_create_tournament_initializes_game_and_defaults_duration(tournament_adm
     assert tournament.starts_at == starts_at
     assert tournament.ends_at == starts_at + timedelta(days=7)
     assert tournament.status == 'upcoming'
-    assert tournament.state == services.new_state()
+    assert tournament.state['tribes'] == []
+    assert tournament.state['players'] == {}
+    assert len(tournament.state['world_seed']) == 64
     assert tournament.total_deposited == 0
     assert LogEntry.objects.filter(user=actor, object_id=str(tournament.pk), action_flag=ADDITION).exists()
     page = client.get(reverse('admin:tribes_tournament_change', args=[tournament.pk]))
@@ -112,7 +127,7 @@ def test_settings_updates_preserve_rosters_and_validate_capacity(tournament_admi
     first, second = baker.make('users.User', is_active=True, _quantity=2)
     for user in (first, second):
         services.add_participant(upcoming_tournament.pk, user.pk, actor=actor)
-    tournament = services.create_tribe(upcoming_tournament.pk, name='Oak', founder_id=first.pk, actor=actor)
+    tournament = assigned_country(upcoming_tournament, 'US', first, actor)
     saved_state = tournament.state
     url = reverse('admin:tribes_tournament_change', args=[tournament.pk])
     response = client.post(url, setup_payload(tournament.starts_at, max_players='1'))
@@ -135,7 +150,8 @@ def test_settings_updates_preserve_rosters_and_validate_capacity(tournament_admi
     assert tournament.title == 'Updated cup'
     assert tournament.max_players == 8
     assert tournament.ends_at == end
-    assert tournament.state == saved_state
+    assert tournament.state['tribes'][0]['members'] == saved_state['tribes'][0]['members']
+    assert tournament.state['tribes'][0]['leader_id'] is None
 
 
 def test_roster_workflow_and_admin_audit(tournament_admin, upcoming_tournament):
@@ -144,45 +160,44 @@ def test_roster_workflow_and_admin_audit(tournament_admin, upcoming_tournament):
     tournament = upcoming_tournament
     for user in (first, second, third):
         assert roster_action(client, tournament, 'enroll', username=user.username, tribe_id='').status_code == 302
-    assert roster_action(client, tournament, 'create_tribe', name='Oak', founder_id=first.pk).status_code == 302
+    assert roster_action(client, tournament, 'create_country', country_code='US').status_code == 302
     tournament.refresh_from_db()
-    oak = tournament.state['tribes'][0]['id']
-    assert roster_action(client, tournament, 'assign', user_id=second.pk, tribe_id=oak).status_code == 302
-    assert roster_action(client, tournament, 'captain', user_id=second.pk, tribe_id=oak).status_code == 302
-    assert roster_action(client, tournament, 'assign', user_id=first.pk, tribe_id='').status_code == 302
-    assert roster_action(client, tournament, 'create_tribe', name='Pine', founder_id=first.pk).status_code == 302
+    usa = tournament.state['tribes'][0]['id']
+    for user in (first, second):
+        assert roster_action(client, tournament, 'assign', user_id=user.pk, tribe_id=usa).status_code == 302
+    assert roster_action(client, tournament, 'captain', user_id=second.pk, tribe_id=usa).status_code == 200
+    assert roster_action(client, tournament, 'create_country', country_code='IN').status_code == 302
     tournament.refresh_from_db()
-    pine = tournament.state['tribes'][1]['id']
-    assert roster_action(client, tournament, 'assign', user_id=third.pk, tribe_id=oak).status_code == 302
-    assert roster_action(client, tournament, 'assign', user_id=third.pk, tribe_id=pine).status_code == 302
+    india = tournament.state['tribes'][1]['id']
+    assert roster_action(client, tournament, 'assign', user_id=third.pk, tribe_id=india).status_code == 302
     assert roster_action(client, tournament, 'remove_player', user_id=third.pk).status_code == 302
     tournament.refresh_from_db()
-    assert tournament.state['tribes'][0]['founder_id'] == second.pk
-    assert tournament.state['tribes'][1]['members'] == [{'id': first.pk, 'username': first.username}]
+    assert tournament.state['tribes'][0]['leader_id'] is None
+    assert tournament.state['tribes'][0]['shelter'] == 2
+    assert tournament.state['tribes'][1]['members'] == []
     assert not TournamentParticipant.objects.filter(tournament=tournament, user=third).exists()
-    assert LogEntry.objects.filter(user=actor, object_id=str(tournament.pk), action_flag=CHANGE).count() == 11
+    assert LogEntry.objects.filter(user=actor, object_id=str(tournament.pk), action_flag=CHANGE).count() == 9
     page = client.get(reverse('admin:tribes_tournament_roster', args=[tournament.pk]))
     assert page.status_code == 200
-    assert b'Oak' in page.content and b'Pine' in page.content
+    assert b'United States' in page.content and b'India' in page.content
+    assert b'0 (left out at kickoff unless you assign players)' in page.content
+    assert b'name="captain-user_id"' not in page.content
 
 
-def test_enroll_and_assignment_roll_back_together_when_tribe_is_full(tournament_admin, upcoming_tournament):
+def test_starting_country_population_is_housed_without_old_eight_member_limit(tournament_admin, upcoming_tournament):
     client, actor = tournament_admin
-    members = baker.make('users.User', is_active=True, _quantity=8)
+    tournament = services.create_country(upcoming_tournament.pk, country_code='US', actor=actor)
+    country_id = tournament.state['tribes'][0]['id']
+    members = baker.make('users.User', is_active=True, _quantity=9)
     for user in members:
-        services.add_participant(upcoming_tournament.pk, user.pk, actor=actor)
-    tournament = services.create_tribe(upcoming_tournament.pk, name='Full tribe', founder_id=members[0].pk, actor=actor)
-    tribe_id = tournament.state['tribes'][0]['id']
-    for user in members[1:]:
-        services.assign_participant(tournament.pk, user.pk, tribe_id, actor=actor)
-    newcomer = baker.make('users.User', is_active=True)
-    response = roster_action(client, tournament, 'enroll', username=newcomer.username, tribe_id=tribe_id)
-    assert response.status_code == 200
-    assert b'at most 8 members' in response.content
-    assert not TournamentParticipant.objects.filter(tournament=tournament, user=newcomer).exists()
+        assert (
+            roster_action(client, tournament, 'enroll', username=user.username, tribe_id=country_id).status_code == 302
+        )
     tournament.refresh_from_db()
-    assert str(newcomer.pk) not in tournament.state['players']
-    assert not LogEntry.objects.filter(object_id=str(tournament.pk), action_flag=CHANGE).exists()
+    country = tournament.state['tribes'][0]
+    assert len(country['members']) == country['shelter'] == 9
+    assert country['leader_id'] is None
+    assert tournament.total_deposited == tournament.system_revenue == 0
 
 
 def test_capacity_errors_are_shown_without_overbooking(tournament_admin, upcoming_tournament):
@@ -205,7 +220,14 @@ def test_admin_reassignment_is_scoped_to_one_tournament(tournament_admin, upcomi
     )
     for tournament in (upcoming_tournament, other):
         assert roster_action(client, tournament, 'enroll', username=player.username, tribe_id='').status_code == 302
-        assert roster_action(client, tournament, 'create_tribe', name='Oak', founder_id=player.pk).status_code == 302
+        assert roster_action(client, tournament, 'create_country', country_code='US').status_code == 302
+        tournament.refresh_from_db()
+        assert (
+            roster_action(
+                client, tournament, 'assign', user_id=player.pk, tribe_id=tournament.state['tribes'][0]['id']
+            ).status_code
+            == 302
+        )
     assert roster_action(client, upcoming_tournament, 'remove_player', user_id=player.pk).status_code == 302
     other.refresh_from_db()
     assert other.participants.filter(user=player).exists()
@@ -249,16 +271,16 @@ def test_roster_requires_model_permission_and_csrf(upcoming_tournament, tourname
     assert csrf_client.post(url, {'operation': 'enroll'}).status_code == 403
 
 
-def test_remove_tribe_requires_confirmation_and_keeps_enrollment(tournament_admin, upcoming_tournament):
+def test_remove_country_requires_confirmation_and_keeps_enrollment(tournament_admin, upcoming_tournament):
     client, actor = tournament_admin
     player = baker.make('users.User', is_active=True)
     services.add_participant(upcoming_tournament.pk, player.pk, actor=actor)
-    tournament = services.create_tribe(upcoming_tournament.pk, name='Oak', founder_id=player.pk, actor=actor)
+    tournament = assigned_country(upcoming_tournament, 'US', player, actor)
     tribe_id = tournament.state['tribes'][0]['id']
-    assert roster_action(client, tournament, 'remove_tribe', tribe_id=tribe_id).status_code == 200
+    assert roster_action(client, tournament, 'remove_country', tribe_id=tribe_id).status_code == 200
     tournament.refresh_from_db()
     assert len(tournament.state['tribes']) == 1
-    assert roster_action(client, tournament, 'remove_tribe', tribe_id=tribe_id, confirm='on').status_code == 302
+    assert roster_action(client, tournament, 'remove_country', tribe_id=tribe_id, confirm='on').status_code == 302
     tournament.refresh_from_db()
     assert tournament.state['tribes'] == []
     assert tournament.participants.filter(user=player).exists()

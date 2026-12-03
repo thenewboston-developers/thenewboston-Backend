@@ -1,0 +1,306 @@
+"""Elections and atomic, paid country membership changes.
+
+Called with the tournament locked and production caught up. Applications never
+change the applicant's current country until shelter and payment both succeed.
+"""
+
+import copy
+import random
+from datetime import timedelta
+
+from django.utils.dateparse import parse_datetime
+from rest_framework.exceptions import PermissionDenied, ValidationError
+
+from thenewboston.users.models import User
+
+from .balance import balance_for
+from .models import TournamentParticipant
+
+MEMBERSHIP_ACTIONS = {
+    'vote',
+    'apply_join',
+    'invite',
+    'accept_invite',
+    'approve_join',
+    'reject_join',
+    'decline_invite',
+    'remove_member',
+    'cancel_application',
+}
+
+
+def configure_elections(tournament, tribe, now):
+    balance = balance_for(tournament)
+    count = balance['election_count']
+    duration = timedelta(seconds=balance['election_seconds'])
+    interval = (tournament.ends_at - tournament.starts_at) / count
+    tribe['elections'] = []
+    for index in range(count):
+        closes_at = tournament.starts_at + interval * index
+        opens_at = now if index == 0 else max(now, closes_at - duration)
+        if index:
+            opens_at = max(opens_at, tournament.starts_at + interval * (index - 1))
+        tribe['elections'].append(
+            {
+                'id': index + 1,
+                'opens_at': opens_at.isoformat(),
+                'closes_at': closes_at.isoformat(),
+                'votes': {},
+                'closed': False,
+                'winner_id': None,
+            }
+        )
+
+
+def open_election(tribe, now):
+    return next(
+        (
+            election
+            for election in tribe['elections']
+            if not election['closed']
+            and parse_datetime(election['opens_at']) <= now < parse_datetime(election['closes_at'])
+        ),
+        None,
+    )
+
+
+def advance_elections(tournament, until):
+    from .services import _log
+
+    for tribe in tournament.state['tribes']:
+        for election in tribe['elections']:
+            if election['closed'] or parse_datetime(election['closes_at']) > until:
+                continue
+            members = {member['id']: member['username'] for member in tribe['members']}
+            votes = {
+                voter: candidate
+                for voter, candidate in election['votes'].items()
+                if int(voter) in members and candidate in members
+            }
+            counts = {member_id: 0 for member_id in members}
+            for candidate in votes.values():
+                counts[candidate] += 1
+            top = max(counts.values(), default=0)
+            tied = sorted(member_id for member_id, count in counts.items() if count == top)
+            winner = random.SystemRandom().choice(tied) if tied else None
+            if winner is None:
+                outcome = 'vacant'
+            elif not votes:
+                outcome = 'no_votes'
+            elif len(tied) > 1:
+                outcome = 'tie'
+            else:
+                outcome = 'most_votes'
+            election.update(
+                votes=votes,
+                closed=True,
+                winner_id=winner,
+                outcome=outcome,
+                tied=tied,
+                # Names as they were at closing, so the result still reads after members move away.
+                usernames={str(member_id): username for member_id, username in members.items()},
+            )
+            tribe['leader_id'] = winner
+            _log(tournament, tribe['id'], None, _closing_text(election['id'], outcome, members.get(winner)))
+
+
+def _closing_text(number, outcome, winner):
+    if outcome == 'vacant':
+        return f'Election {number} closed with no citizens to elect.'
+    if outcome == 'no_votes':
+        return f'Election {number} closed. No ballots counted, so {winner} was picked at random from the citizens.'
+    if outcome == 'tie':
+        return (
+            f'Election {number} closed in a tie. {winner} won the random draw and was elected leader. '
+            'Every ballot is now public.'
+        )
+    return f'Election {number} closed. {winner} was elected leader. Every ballot is now public.'
+
+
+def withdraw_ballots(tribe, user_id):
+    """A member who leaves takes back their ballot in every election that has not closed."""
+    for election in tribe['elections']:
+        if not election['closed']:
+            election['votes'].pop(str(user_id), None)
+
+
+def public_elections(tribe, user_id):
+    """Open ballots reveal only the viewer's own choice, never candidate totals."""
+    result = []
+    for election in tribe['elections']:
+        row = copy.deepcopy(election)
+        votes = row.pop('votes')
+        row['my_vote'] = votes.get(str(user_id))
+        if election['closed']:
+            row['votes'] = votes
+        result.append(row)
+    return result
+
+
+def _leader(tribe, user_id):
+    if tribe is None or tribe['leader_id'] != user_id:
+        raise PermissionDenied('Only the elected leader can do that.')
+
+
+def _active_user(user_id):
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    if user is None:
+        raise ValidationError('Choose an active registered player.')
+    return user
+
+
+def _open_application(state, user_id):
+    return next(
+        (row for row in state['applications'] if row['user_id'] == user_id and row['status'] == 'pending'), None
+    )
+
+
+def _new_application(tournament, tribe, user, action, data):
+    from .services import _choice, _find, _id, _integer, _log, _tribe
+
+    state = tournament.state
+    if action == 'invite':
+        _leader(tribe, user.pk)
+        target = tribe
+        applicant = _active_user(_integer(data, 'user_id'))
+        if TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists():
+            raise ValidationError('Invite a player who is not already in this tournament.')
+        payer = _choice(data, 'payer', ('personal', 'inviter', 'tribe'), default='personal')
+        inviter_id = user.pk
+    else:
+        target = _find(state['tribes'], _integer(data, 'tribe_id'), 'Country')
+        applicant = user
+        payer = _choice(data, 'payer', ('personal', 'tribe'), default='personal')
+        inviter_id = None
+    if target['leader_id'] is None:
+        raise ValidationError('Wait until this country has elected its first leader.')
+    current = _tribe(state, applicant.pk, required=False)
+    if current and current['id'] == target['id']:
+        raise ValidationError('This player already belongs to that country.')
+    if current and current['leader_id'] == applicant.pk:
+        raise ValidationError('An elected leader must wait for a successor before moving.')
+    if _open_application(state, applicant.pk):
+        raise ValidationError('Cancel or finish the existing application first.')
+    row = {
+        'id': _id(state),
+        'user_id': applicant.pk,
+        'username': applicant.username,
+        'tribe_id': target['id'],
+        'inviter_id': inviter_id,
+        'payer': payer,
+        'status': 'pending',
+        'kind': 'invitation' if action == 'invite' else 'application',
+    }
+    state['applications'].append(row)
+    _log(
+        tournament,
+        target['id'],
+        user.pk,
+        f'{applicant.username} was invited to join.' if inviter_id else f'{applicant.username} applied to join.',
+    )
+
+
+def _join(tournament, application, target, now):
+    from .services import _cancel_membership_work, _log, _pay, _player, _tribe, _wallets
+
+    state = tournament.state
+    applicant = _active_user(application['user_id'])
+    old = _tribe(state, applicant.pk, required=False)
+    if old and old['id'] == target['id']:
+        raise ValidationError('This player already belongs to that country.')
+    if old and old['leader_id'] == applicant.pk:
+        raise ValidationError('An elected leader must wait for a successor before moving.')
+    if len(target['members']) >= target['shelter']:
+        raise ValidationError('This country needs free shelter before accepting another member.')
+    enrolled = TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists()
+    if not enrolled and tournament.participants.count() >= tournament.max_players:
+        raise ValidationError('This tournament has reached its player limit.')
+    fee = 20 * len(target['members'])
+    payer = application['payer']
+    payer_id = application['inviter_id'] if payer == 'inviter' else applicant.pk
+    if payer == 'inviter' and (application['kind'] != 'invitation' or payer_id is None):
+        raise ValidationError('An inviter must explicitly agree to pay when inviting the player.')
+    account = 'tribe' if payer == 'tribe' else 'personal'
+    wallets = _wallets(tournament, [payer_id]) if account == 'personal' else {}
+    if account == 'tribe' and target['treasury'] < fee:
+        raise ValidationError('Not enough TNB in the destination treasury.')
+    if account == 'personal' and wallets[payer_id].balance < fee:
+        raise ValidationError('Not enough TNB in the chosen payer wallet.')
+    # All of this runs within the outer action transaction. A later failure also
+    # rolls back payment, work cancellation, and the membership change together.
+    _pay(tournament, target, payer_id, account, fee, wallets, 'immigration')
+    tournament.system_revenue += fee
+    if old:
+        _cancel_membership_work(tournament, old, applicant.pk, now)
+        old['members'] = [member for member in old['members'] if member['id'] != applicant.pk]
+        withdraw_ballots(old, applicant.pk)
+        _log(tournament, old['id'], applicant.pk, f'{applicant.username} moved to {target["name"]}.')
+    _player(state, applicant)
+    target['members'].append({'id': applicant.pk, 'username': applicant.username})
+    TournamentParticipant.objects.get_or_create(tournament=tournament, user=applicant)
+    application['status'] = 'accepted'
+    application['fee'] = fee
+    _log(
+        tournament,
+        target['id'],
+        applicant.pk,
+        f'{applicant.username} joined {target["name"]}; immigration fee {fee} TNB, paid by {payer}.',
+    )
+
+
+def membership_action(tournament, tribe, user, action, data, now):
+    from .services import _cancel_membership_work, _find, _integer, _log
+
+    if action not in MEMBERSHIP_ACTIONS:
+        return False
+    state = tournament.state
+    state.setdefault('applications', [])
+    if action == 'vote':
+        if tribe is None:
+            raise PermissionDenied('Join a country before voting.')
+        election = open_election(tribe, now)
+        if election is None:
+            raise ValidationError('Voting is not open.')
+        candidate_id = _integer(data, 'candidate_id')
+        if candidate_id not in {member['id'] for member in tribe['members']}:
+            raise ValidationError('Vote for a current member of your country.')
+        election['votes'][str(user.pk)] = candidate_id
+        # Never write candidate identities to the public activity log while voting.
+        return True
+    if action in ('invite', 'apply_join'):
+        _new_application(tournament, tribe, user, action, data)
+        return True
+    if action == 'remove_member':
+        _leader(tribe, user.pk)
+        if open_election(tribe, now):
+            raise ValidationError('Members cannot be removed while voting is open.')
+        member_id = _integer(data, 'user_id')
+        member = _find(tribe['members'], member_id, 'Member')
+        if member_id == tribe['leader_id']:
+            raise ValidationError('The leader must wait for a successor before leaving.')
+        _cancel_membership_work(tournament, tribe, member_id, now)
+        tribe['members'].remove(member)
+        _log(tournament, tribe['id'], user.pk, f'{member["username"]} was removed without an immigration fee.')
+        return True
+    application = _find(state['applications'], _integer(data, 'application_id'), 'Application')
+    if application['status'] != 'pending':
+        raise ValidationError('This application has already been resolved.')
+    target = _find(state['tribes'], application['tribe_id'], 'Country')
+    if action in ('approve_join', 'reject_join'):
+        _leader(target, user.pk)
+        if application['kind'] != 'application':
+            raise ValidationError('The invited player must respond to this invitation.')
+    else:
+        if application['user_id'] != user.pk:
+            raise PermissionDenied('Only the invited player or applicant may respond.')
+        if action in ('accept_invite', 'decline_invite') and application['kind'] != 'invitation':
+            raise ValidationError('The destination leader must respond to this application.')
+        if action == 'cancel_application' and application['kind'] != 'application':
+            raise ValidationError('Decline the invitation instead.')
+    if action in ('approve_join', 'accept_invite'):
+        _join(tournament, application, target, now)
+    else:
+        status = {'reject_join': 'rejected', 'decline_invite': 'declined', 'cancel_application': 'cancelled'}[action]
+        application['status'] = status
+        _log(tournament, target['id'], user.pk, f"{application['username']}'s {application['kind']} was {status}.")
+    return True

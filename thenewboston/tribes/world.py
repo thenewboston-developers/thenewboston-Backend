@@ -1,0 +1,163 @@
+"""Deterministic tiles and persisted mutable plot contents, never tile arrays in Tournament.state."""
+
+import hashlib
+import random
+from types import MappingProxyType
+
+from rest_framework.exceptions import ValidationError
+
+from .countries import COUNTRIES
+from .models import PlotState
+from .rules import BUILDINGS, FINITE, LAND, RESOURCES, TILE_SIZE, UNITS
+
+
+def layout(tournament, plot):
+    """Cache immutable generated terrain for this locked tournament snapshot only."""
+    if not hasattr(tournament, '_tile_layouts'):
+        tournament._tile_layouts = {}
+    key = (tournament.state['world_seed'], plot['id'], plot.get('country_code'), plot['terrain'])
+    if key not in tournament._tile_layouts:
+        tiles, veins = _generate_layout(tournament, plot)
+        tournament._tile_layouts[key] = (
+            tuple(MappingProxyType(tile) for tile in tiles),
+            MappingProxyType({vein_id: MappingProxyType(vein) for vein_id, vein in veins.items()}),
+        )
+    return tournament._tile_layouts[key]
+
+
+def _generate_layout(tournament, plot):
+    seed = int(hashlib.sha256(f'{tournament.state["world_seed"]}:{plot["id"]}'.encode()).hexdigest()[:16], 16)
+    rng = random.Random(seed)
+    template = COUNTRIES.get(plot.get('country_code'))
+    if template is None:
+        template = {
+            'terrain_shares': {r: 1 for r in RESOURCES if r != 'fish'},
+            'richness': {r: [0.2, 1.2] for r in RESOURCES},
+            'deposit_capacity': {r: 3000 for r in RESOURCES},
+            'food': 'wheat',
+        }
+    tiles, veins = [], {}
+    terrain = {v['resource']: k for k, v in LAND.items()}
+    terrain['animal_hide'] = 'frozen' if template.get('frozen') else 'wilderness'
+    # Adjacent 4x4 cells form a shared vein; richness stays secret until built on.
+    for cy in range(4):
+        for cx in range(4):
+            if plot['terrain'] == 'sea':
+                resource = 'fish'
+            else:
+                choices = [r for r in RESOURCES if r != 'fish']
+                weights = [template['terrain_shares'][r] for r in choices]
+                resource = rng.choices(choices, weights)[0]
+                if cx == cy == 0:
+                    # Every land plot has renewable terrain suitable for homes.
+                    resource = 'wheat' if template.get('food') == 'wheat' else 'animal_hide'
+            vein_id = f'{cx}:{cy}'
+            richness = rng.uniform(*template['richness'][resource])
+            amount = int(template['deposit_capacity'][resource] * richness)
+            veins[vein_id] = {
+                'id': vein_id,
+                'resource': resource,
+                'richness': richness,
+                'capacity': amount,
+                'renewable': resource not in FINITE,
+                'regrowth': 20 * richness,
+            }
+            for dy in range(4):
+                for dx in range(4):
+                    tiles.append({'x': cx * 4 + dx, 'y': cy * 4 + dy, 'terrain': terrain[resource], 'vein_id': vein_id})
+    # Low-yield ground still has a bounded shared deposit. Placing several mines
+    # away from visible ore must not manufacture infinite minerals.
+    for resource in RESOURCES:
+        key = f'trace:{resource}'
+        veins[key] = {
+            'id': key,
+            'resource': resource,
+            'richness': 0.1,
+            'capacity': 100,
+            'renewable': resource not in FINITE,
+            'regrowth': 2,
+        }
+    return tiles, veins
+
+
+def contents(tournament, plot_id):
+    row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plot_id)
+    return row
+
+
+def footprint(item):
+    return BUILDINGS[item]['size'] if item in BUILDINGS else UNITS[item]['size'] if item in UNITS else 2
+
+
+def validate_placement(tournament, plot, item, x, y, row, excluding=None):
+    size = footprint(item)
+    if type(x) is not int or type(y) is not int or not (0 <= x <= TILE_SIZE - size and 0 <= y <= TILE_SIZE - size):
+        raise ValidationError('Choose tiles inside this plot.')
+    sea = item == 'war_galley' or item == 'dock'
+    if sea != (plot['terrain'] == 'sea'):
+        raise ValidationError('Docks and war galleys need sea; all other buildings and weapons need land.')
+    for entity in row.buildings:
+        if entity['id'] == excluding:
+            continue
+        if (
+            x < entity['x'] + entity['size']
+            and x + size > entity['x']
+            and y < entity['y'] + entity['size']
+            and y + size > entity['y']
+        ):
+            raise ValidationError('These tiles are already occupied or reserved.')
+    tiles, veins = layout(tournament, plot)
+    if item == 'house' and any(
+        t['x'] in range(x, x + size) and t['y'] in range(y, y + size) and veins[t['vein_id']]['resource'] in FINITE
+        for t in tiles
+    ):
+        raise ValidationError('A permanent house cannot cover a mineral vein.')
+    return size
+
+
+def deposit_for(tournament, plot, entity):
+    resource = BUILDINGS.get(entity['item'], {}).get('resource')
+    if not resource:
+        return None
+    tiles, veins = layout(tournament, plot)
+    near = {
+        t['vein_id']
+        for t in tiles
+        if entity['x'] - 1 <= t['x'] <= entity['x'] + entity['size']
+        and entity['y'] - 1 <= t['y'] <= entity['y'] + entity['size']
+    }
+    return max(
+        (v for k, v in veins.items() if k in near and v['resource'] == resource),
+        key=lambda v: v['richness'],
+        default=veins[f'trace:{resource}'],
+    )
+
+
+def public_building(tournament, plot, entity, row, own):
+    result = {k: v for k, v in entity.items() if k not in ('fraction', 'last_at')}
+    if entity['status'] == 'constructing':
+        result.update(rate=0, capacity=100 * entity['level'], remaining_seconds=None)
+        if not own:
+            result.pop('stored', None)
+            result.pop('target_id', None)
+        return result
+    deposit = deposit_for(tournament, plot, entity)
+    rate = (
+        20 * entity['level'] * (deposit['richness'] if deposit else 0.1)
+        if BUILDINGS.get(entity['item'], {}).get('resource')
+        else 0
+    )
+    tribe = next((t for t in tournament.state['tribes'] if t['id'] == plot['tribe_id']), None)
+    resource = BUILDINGS.get(entity['item'], {}).get('resource')
+    if tribe and tribe['hungry'] and resource not in ('wheat', 'fish'):
+        rate *= 0.5
+    result.update(rate=round(rate, 2), capacity=100 * entity['level'])
+    result['remaining_seconds'] = (
+        round(row.deposits.get(deposit['id'], deposit['capacity']) / rate * 3600)
+        if deposit and not deposit['renewable'] and rate
+        else None
+    )
+    if not own:
+        result.pop('stored', None)
+        result.pop('target_id', None)
+    return result

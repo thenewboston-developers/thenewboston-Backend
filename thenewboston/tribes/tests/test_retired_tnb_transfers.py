@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import json
 from uuid import uuid4
@@ -15,8 +16,10 @@ pytestmark = pytest.mark.django_db(transaction=True)
 def financial_state(game):
     tournament = game['tournament']
     tournament.refresh_from_db()
+    state = copy.deepcopy(tournament.state)
+    state.pop('last_produced_at', None)  # catch-up watermark may advance on a rejected action
     return {
-        'state': tournament.state,
+        'state': state,
         'totals': (tournament.total_deposited, tournament.total_withdrawn, tournament.system_revenue),
         'wallets': list(
             Wallet.objects.filter(pk__in=[game['alice_wallet'].pk, game['bob_wallet'].pk])
@@ -57,7 +60,7 @@ def test_new_tribal_tnb_transfers_are_rejected_without_financial_or_history_chan
         expected=400,
     )
 
-    assert error[0]['message'] == 'Unknown game action.'
+    assert error[0]['message'] == 'Unknown country game action.'
     assert financial_state(game) == before
     assert not ActionReceipt.objects.filter(tournament=game['tournament'], action='transfer_tnb').exists()
 

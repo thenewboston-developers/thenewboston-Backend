@@ -2,6 +2,7 @@ from typing import ClassVar
 
 from django.db import models
 
+from .accounting_models import TournamentRevenueTransfer, TribesControl, TribesTransition  # noqa: F401
 from .balance import validate_balance_settings
 
 
@@ -18,6 +19,7 @@ class Tournament(models.Model):
     total_deposited = models.PositiveBigIntegerField(default=0)
     total_withdrawn = models.PositiveBigIntegerField(default=0)
     system_revenue = models.PositiveBigIntegerField(default=0)
+    gameplay_retired_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -111,3 +113,16 @@ class TournamentRestart(models.Model):
     snapshot = models.JSONField()
     result = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PlotState(models.Model):
+    """Only changed terrain quantities and placements; base tiles are generated."""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='plot_states')
+    plot_id = models.PositiveIntegerField()
+    deposits = models.JSONField(default=dict)
+    buildings = models.JSONField(default=list)
+    updated_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['tournament', 'plot_id'], name='tribes_plot_once')]

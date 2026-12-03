@@ -5,7 +5,7 @@ from model_bakery import baker
 
 from thenewboston.notifications.models import Notification
 from thenewboston.tribes.mentions import find_mentions
-from thenewboston.tribes.services import add_participant, assign_participant, create_tribe, remove_tribe
+from thenewboston.tribes.services import add_participant, assign_participant, create_country, remove_country
 
 from .test_integrity import action, client_for, snapshot
 from .test_messages import message_for, send
@@ -30,7 +30,8 @@ def game(tribes_game, streamed):
     for user in (ada, carol):
         add_participant(tournament.pk, user.pk, actor=admin)
     assign_participant(tournament.pk, ada.pk, tribes_game['alice_tribe'], actor=admin)
-    create_tribe(tournament.pk, name='Stone Ravens', founder_id=carol.pk, actor=admin)
+    third = create_country(tournament.pk, country_code='DE', actor=admin)
+    assign_participant(third.pk, carol.pk, third.state['tribes'][-1]['id'], actor=admin)
     return {
         **tribes_game,
         'ada': client_for(ada),
@@ -59,8 +60,8 @@ def test_a_tagged_teammate_is_named_on_the_message_and_notified(game, streamed):
         'tournament_title': 'Test tournament',
         'message_id': message['id'],
         'message_preview': 'Can you build the furnace, @ada_99?',
-        'from_tribe': {'id': game['alice_tribe'], 'name': 'Iron Wolves'},
-        'to_tribe': {'id': game['alice_tribe'], 'name': 'Iron Wolves'},
+        'from_tribe': {'id': game['alice_tribe'], 'name': 'United States'},
+        'to_tribe': {'id': game['alice_tribe'], 'name': 'United States'},
     }
     assert not notification.is_read
     assert streamed == [notification.pk]
@@ -100,8 +101,8 @@ def test_a_letter_can_tag_members_of_both_tribes_but_nobody_else(game):
     assert [mention['username'] for mention in message['mentions']] == ['dmitry', 'ada_99']
     assert message_for(game, 'bob', message['id'])['mentions'] == message['mentions']
     [to_bob] = notifications(game['bob_user'])
-    assert to_bob.payload['from_tribe'] == {'id': game['alice_tribe'], 'name': 'Iron Wolves'}
-    assert to_bob.payload['to_tribe'] == {'id': game['bob_tribe'], 'name': 'Golden Legion'}
+    assert to_bob.payload['from_tribe'] == {'id': game['alice_tribe'], 'name': 'United States'}
+    assert to_bob.payload['to_tribe'] == {'id': game['bob_tribe'], 'name': 'India'}
     assert len(notifications(game['ada_user'])) == 1
     assert notifications(game['carol_user']) == []
 
@@ -225,7 +226,7 @@ def test_messages_sent_before_tags_existed_read_as_tagging_nobody(game):
 
 def test_a_letter_to_a_tribe_that_was_removed_can_still_be_taken_back(game):
     message = send(game, 'alice', 'bob', '@dmitry and @ada_99, a deal?')
-    remove_tribe(game['tournament'].pk, game['bob_tribe'], actor=game['admin'])
+    remove_country(game['tournament'].pk, game['bob_tribe'], actor=game['admin'])
 
     state = action(
         game['alice'], game['tournament'], 'edit_message', message_id=message['id'], text='@dmitry @ada_99 no deal.'

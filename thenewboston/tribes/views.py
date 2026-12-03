@@ -11,6 +11,8 @@ from .models import Tournament
 from .rules import catalog
 from .services import (
     activity_page,
+    check_transfer,
+    get_plot,
     get_state,
     mark_messages_read,
     messages_page,
@@ -44,11 +46,20 @@ class TournamentsView(APIView):
 
     def get(self, request):
         sweep_tournaments()
-        query = Tournament.objects.order_by('-id')
+        query = Tournament.objects.filter(gameplay_retired_at__isnull=True).order_by('-id')
         if 'before' in request.query_params:
             before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
             query = query.filter(pk__lt=before)
         return Response([tournament_summary(s, request.user, request) for s in query[:100]])
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class PlotView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request, plot_id):
+        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        return Response(get_plot(request.user, tournament_id, plot_id, request=request))
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')
@@ -65,6 +76,16 @@ class ActionView(APIView):
             # session with an unknown financial result.
             return Response({'detail': str(exc.detail), 'code': 'tribes_action_forbidden'}, status=403)
         return Response(state)
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class TransferCheckView(APIView):
+    """Whether a transfer_items action would go through now. Nothing moves."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        return Response(check_transfer(request.user, request.data))
 
 
 class EmblemSerializer(serializers.Serializer):
