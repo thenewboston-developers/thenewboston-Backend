@@ -61,22 +61,22 @@ def test_building_reservations_and_land_sea_rules():
         validate_placement(tournament(), {**plot, 'terrain': 'sea'}, 'house', 6, 6, row)
 
 
-def test_stone_wall_covers_one_tile_and_other_defenses_keep_two():
+def test_barricade_and_stone_wall_cover_one_tile_and_the_fortress_keeps_two():
     assert set(DEFENSE_SIZES) == set(DEFENSES)
-    assert catalog()['defense_sizes'] == {'barricade': 2, 'stone_wall': 1, 'fortress': 2}
+    assert catalog()['defense_sizes'] == {'barricade': 1, 'stone_wall': 1, 'fortress': 2}
     plot = {'id': 1, 'terrain': 'land', 'country_code': 'US'}
     row = SimpleNamespace(buildings=[{'id': 1, 'x': 4, 'y': 4, 'size': 1}])
-    # A wall fits on every tile around another wall, and on the plot's last tile
-    for x, y in ((3, 4), (5, 4), (4, 3), (4, 5), (15, 15)):
-        assert validate_placement(tournament(), plot, 'stone_wall', x, y, row) == 1
-    with pytest.raises(ValidationError, match='occupied'):
-        validate_placement(tournament(), plot, 'stone_wall', 4, 4, row)
-    for item in ('barricade', 'fortress'):
-        assert validate_placement(tournament(), plot, item, 5, 4, row) == 2
+    for item in ('barricade', 'stone_wall'):
+        # One fits on every tile around another, and on the plot's last tile
+        for x, y in ((3, 4), (5, 4), (4, 3), (4, 5), (15, 15)):
+            assert validate_placement(tournament(), plot, item, x, y, row) == 1
         with pytest.raises(ValidationError, match='occupied'):
-            validate_placement(tournament(), plot, item, 3, 3, row)
-        with pytest.raises(ValidationError, match='inside'):
-            validate_placement(tournament(), plot, item, 15, 15, row)
+            validate_placement(tournament(), plot, item, 4, 4, row)
+    assert validate_placement(tournament(), plot, 'fortress', 5, 4, row) == 2
+    with pytest.raises(ValidationError, match='occupied'):
+        validate_placement(tournament(), plot, 'fortress', 3, 3, row)
+    with pytest.raises(ValidationError, match='inside'):
+        validate_placement(tournament(), plot, 'fortress', 15, 15, row)
 
 
 def test_construction_does_not_disclose_deposit_yield_for_cancelled_surveys():

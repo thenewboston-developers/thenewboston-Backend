@@ -231,25 +231,26 @@ def test_finished_house_cannot_demolish_and_overlap_is_reserved(country_game):
             act(game, 'demolish_building', plot_id=plot['id'], building_id=queued['jobs'][0]['building_id'])
 
 
-def test_stone_walls_reserve_one_tile_each_on_neighbouring_tiles(country_game):
+@pytest.mark.parametrize(('item', 'goods'), [('barricade', {'lumber': 15}), ('stone_wall', {'stone_block': 30})])
+def test_barricades_and_stone_walls_reserve_one_tile_each_on_neighbouring_tiles(country_game, item, goods):
     game = country_game
-    seed_goods(game, inventory={'stone_block': 30})
+    seed_goods(game, inventory=goods)
     plot = land(game)
 
-    def raise_wall(x, y):
-        act(game, 'queue_job', kind='craft', item='stone_wall', plot_id=plot['id'], tile_x=x, tile_y=y, source='tribe')
+    def raise_one(x, y):
+        act(game, 'queue_job', kind='craft', item=item, plot_id=plot['id'], tile_x=x, tile_y=y, source='tribe')
 
     with freeze_time(game['start']):
-        raise_wall(0, 0)
-        raise_wall(1, 0)
-        raise_wall(15, 15)
+        raise_one(0, 0)
+        raise_one(1, 0)
+        raise_one(15, 15)
         with pytest.raises(ValidationError, match='occupied'):
-            raise_wall(1, 0)
-        walls = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])['buildings']
-        assert [(wall['item'], wall['x'], wall['y'], wall['size']) for wall in walls] == [
-            ('stone_wall', 0, 0, 1),
-            ('stone_wall', 1, 0, 1),
-            ('stone_wall', 15, 15, 1),
+            raise_one(1, 0)
+        raised = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])['buildings']
+        assert [(entity['item'], entity['x'], entity['y'], entity['size']) for entity in raised] == [
+            (item, 0, 0, 1),
+            (item, 1, 0, 1),
+            (item, 15, 15, 1),
         ]
 
 

@@ -30,8 +30,9 @@ UNITS = {
     'war_galley': {'damage': 60, 'range': 2, 'size': 3, 'sea': True},
 }
 DEFENSES = {'barricade': 30, 'stone_wall': 100, 'fortress': 400}
-# Tiles along each side. A stone wall fills a single tile, so walls laid on neighbouring tiles join into one line.
-DEFENSE_SIZES = {'barricade': 2, 'stone_wall': 1, 'fortress': 2}
+# Tiles along each side. A barricade and a stone wall each fill a single tile, so ones laid on neighbouring tiles join
+# into one line.
+DEFENSE_SIZES = {'barricade': 1, 'stone_wall': 1, 'fortress': 2}
 BUILDINGS = {
     'lumber_camp': {'resource': 'timber', 'size': 2},
     'iron_mine': {'resource': 'iron_ore', 'size': 2},

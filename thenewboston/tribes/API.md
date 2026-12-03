@@ -12,7 +12,7 @@ Administrators create a tournament with title, cover, starts_at, ends_at (defaul
 
 A plot contains 16×16 tiles generated from its private immutable tournament seed and template. `PlotState` stores only mutable deposit balances and placed/reserved buildings; tile arrays never enter the tournament JSON. Terrain is public; richness, seed and undeveloped deposit quantities are not. A construction reservation does not disclose yield. Completed mines expose output and approximate remaining lifetime.
 
-Suggested values remain subject to local playtesting. The stronger defense chosen for the bombard is a 400-point fortress. Weapon ranges are 1–3 plots; footprints are 2×2 or 3×3 tiles. The catalog's `defense_sizes` gives each defense's footprint: a stone wall covers a single tile, so walls on neighbouring tiles form one line, while a barricade and a fortress cover 2×2. Country area, travel time and trade balance need larger human playtests before launch.
+Suggested values remain subject to local playtesting. The stronger defense chosen for the bombard is a 400-point fortress. Weapon ranges are 1–3 plots; footprints are 2×2 or 3×3 tiles. The catalog's `defense_sizes` gives each defense's footprint: a barricade and a stone wall each cover a single tile, so ones of a kind on neighbouring tiles form one line, while a fortress covers 2×2. Country area, travel time and trade balance need larger human playtests before launch.
 
 ## Read endpoints
 
