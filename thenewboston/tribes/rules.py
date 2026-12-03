@@ -5,6 +5,8 @@ TILE_SIZE = 16
 PACK_CAPACITY = 100
 FOOD = {'wheat', 'fish', 'bread', 'smoked_fish'}
 MEALS = ('bread', 'smoked_fish')
+FOOD_PER_MEMBER_DAY = 3
+STARTING_FOOD_DAYS = 3
 FINITE = {'iron_ore', 'coal', 'stone', 'oil'}
 RESOURCES = ('timber', 'stone', 'iron_ore', 'coal', 'wheat', 'animal_hide', 'fish', 'oil')
 LAND = {
@@ -103,7 +105,7 @@ def catalog(balance=None):
         'reactions': REACTIONS,
         'countries': [{'code': code, 'name': row['name']} for code, row in COUNTRIES.items()],
         'immigration_per_member': 20,
-        'food_per_member_day': 5,
+        'food_per_member_day': FOOD_PER_MEMBER_DAY,
         'house_beds': 4,
         'range_unit': 'plots',
         'balance': balance or {},

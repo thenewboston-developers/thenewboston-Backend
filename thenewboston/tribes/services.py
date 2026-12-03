@@ -49,6 +49,7 @@ from .rules import (
     BUILDINGS,
     DEFENSES,
     FOOD,
+    FOOD_PER_MEMBER_DAY,
     MEALS,
     OPENING_STOCK,
     PACK_CAPACITY,
@@ -56,6 +57,7 @@ from .rules import (
     REACTIONS,
     RECIPES,
     RESOURCES,
+    STARTING_FOOD_DAYS,
     TRADE_ITEMS,
     UNITS,
     catalog,
@@ -794,7 +796,7 @@ def _start(tournament):
         tribe['starting_population'] = len(tribe['members'])
         tribe['shelter'] = len(tribe['members'])
         tribe['inventory']['bread' if COUNTRIES[tribe['country_code']]['food'] == 'wheat' else 'smoked_fish'] = (
-            15 * len(tribe['members'])
+            FOOD_PER_MEMBER_DAY * STARTING_FOOD_DAYS * len(tribe['members'])
         )
         tribe['food_fraction'] = 0
         _log(
@@ -1007,8 +1009,8 @@ def _refresh_hunger(tournament):
 
 def _upkeep(tournament):
     for tribe in tournament.state['tribes']:
-        # Fractional hourly meals persist so small countries pay the same five per day.
-        owed = tribe.get('food_fraction', 0) + len(tribe['members']) * 5 / 24
+        # Fractional hourly meals persist so small countries pay the same three per day.
+        owed = tribe.get('food_fraction', 0) + len(tribe['members']) * FOOD_PER_MEMBER_DAY / 24
         whole = math.floor(owed + 1e-9)
         tribe['food_fraction'] = max(0, owed - whole)
         for item in MEALS:

@@ -293,6 +293,30 @@ def test_hunger_spares_food_gathering(country_game):
         assert next(t for t in result['tribes'] if t['id'] == 1)['inventory']['wheat'] == 10
 
 
+def test_citizens_eat_three_meals_a_day_and_start_with_three_days_of_them(country_game):
+    from copy import deepcopy
+
+    from thenewboston.tribes.rules import catalog
+
+    game = country_game
+    assert catalog()['food_per_member_day'] == 3
+    assert fresh(game).state['tribes'][0]['inventory']['bread'] == 9  # one citizen, three days
+    add_citizen(game, 'second_mouth')
+    seed_goods(game, inventory={'bread': 7})
+    tournament = deepcopy(fresh(game))
+    country = tournament.state['tribes'][0]
+    services._produce(tournament, game['start'] + timedelta(hours=3))
+    assert country['inventory']['bread'] == 7  # two citizens owe a quarter of a meal an hour
+    services._produce(tournament, game['start'] + timedelta(hours=4))
+    assert country['inventory']['bread'] == 6
+    services._produce(tournament, game['start'] + timedelta(days=1))
+    assert country['inventory']['bread'] == 1
+    assert not country['hungry']
+    services._produce(tournament, game['start'] + timedelta(days=1, hours=4))
+    assert country['inventory']['bread'] == 0
+    assert country['hungry']
+
+
 def test_mine_exhausts_shared_deposit_and_upgrade_does_not_refill(country_game):
     game = country_game
     plot, tile = resource_plot(game, 'iron_ore')
