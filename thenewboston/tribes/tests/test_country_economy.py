@@ -231,6 +231,28 @@ def test_finished_house_cannot_demolish_and_overlap_is_reserved(country_game):
             act(game, 'demolish_building', plot_id=plot['id'], building_id=queued['jobs'][0]['building_id'])
 
 
+def test_stone_walls_reserve_one_tile_each_on_neighbouring_tiles(country_game):
+    game = country_game
+    seed_goods(game, inventory={'stone_block': 30})
+    plot = land(game)
+
+    def raise_wall(x, y):
+        act(game, 'queue_job', kind='craft', item='stone_wall', plot_id=plot['id'], tile_x=x, tile_y=y, source='tribe')
+
+    with freeze_time(game['start']):
+        raise_wall(0, 0)
+        raise_wall(1, 0)
+        raise_wall(15, 15)
+        with pytest.raises(ValidationError, match='occupied'):
+            raise_wall(1, 0)
+        walls = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])['buildings']
+        assert [(wall['item'], wall['x'], wall['y'], wall['size']) for wall in walls] == [
+            ('stone_wall', 0, 0, 1),
+            ('stone_wall', 1, 0, 1),
+            ('stone_wall', 15, 15, 1),
+        ]
+
+
 def test_speedup_only_construction_and_revenue_settles_once(country_game):
     game = country_game
     seed_goods(game, inventory={'timber': 20, 'stone': 20})

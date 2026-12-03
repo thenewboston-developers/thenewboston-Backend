@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError
 
 from .countries import COUNTRIES
 from .models import PlotState
-from .rules import BUILDINGS, FINITE, LAND, RESOURCES, TILE_SIZE, UNITS
+from .rules import BUILDINGS, DEFENSE_SIZES, FINITE, LAND, RESOURCES, TILE_SIZE, UNITS
 
 
 def layout(tournament, plot):
@@ -96,7 +96,9 @@ def contents(tournament, plot_id):
 
 
 def footprint(item):
-    return BUILDINGS[item]['size'] if item in BUILDINGS else UNITS[item]['size'] if item in UNITS else 2
+    if item in BUILDINGS:
+        return BUILDINGS[item]['size']
+    return UNITS[item]['size'] if item in UNITS else DEFENSE_SIZES[item]
 
 
 def validate_placement(tournament, plot, item, x, y, row, excluding=None):
