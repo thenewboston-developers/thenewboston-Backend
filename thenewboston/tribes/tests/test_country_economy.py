@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from freezegun import freeze_time
 from model_bakery import baker
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -570,6 +571,89 @@ def test_reordering_queued_work_preserves_reservations_and_rejects_started_work(
             act(game, 'move_job', job_id=state['jobs'][0]['id'])
         with pytest.raises(PermissionDenied):
             act(game, 'move_job', user=game['bob'], job_id=third['id'])
+
+
+def job_by_id(state, job):
+    return next(entry for entry in state['jobs'] if entry['id'] == job['id'])
+
+
+def length(job):
+    return parse_datetime(job['end_at']) - parse_datetime(job['start_at'])
+
+
+def test_cancelling_work_pulls_the_work_behind_it_forward(country_game):
+    game = country_game
+    seed_goods(game, inventory={'timber': 20, 'animal_hide': 10})
+    plot = land(game)
+    with freeze_time(game['start']):
+        first = act(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=plot['id'])['jobs'][-1]
+        second = act(game, 'queue_job', kind='craft', item='lumber', quantity=2, plot_id=plot['id'])['jobs'][-1]
+        third = act(game, 'queue_job', kind='craft', item='leather', quantity=2, plot_id=plot['id'])['jobs'][-1]
+        fourth = act(game, 'queue_job', kind='craft', item='lumber', quantity=3, plot_id=plot['id'])['jobs'][-1]
+        state = act(game, 'cancel_job', job_id=second['id'])
+        # The leather takes the cancelled lumber's place and the rest follows it, each as long as it was
+        moved, last = job_by_id(state, third), job_by_id(state, fourth)
+        assert moved['start_at'] == first['end_at']
+        assert last['start_at'] == moved['end_at']
+        assert (length(moved), length(last)) == (length(third), length(fourth))
+        assert (moved['status'], last['status']) == ('queued', 'queued')
+        assert job_by_id(state, first)['end_at'] == first['end_at']
+        # Only the cancelled lumber's timber went back: the work that moved keeps its materials set aside
+        own = next(t for t in state['tribes'] if t['id'] == 1)
+        assert own['inventory']['timber'] == 14
+        assert own['storage']['materials']['used'] == 30
+    with freeze_time(game['start'] + timedelta(minutes=10)):
+        # Cancelling the work under way starts the next job at once instead of leaving the player idle
+        state = act(game, 'cancel_job', job_id=first['id'])
+        moved, last = job_by_id(state, third), job_by_id(state, fourth)
+        assert parse_datetime(moved['start_at']) == game['start'] + timedelta(minutes=10)
+        assert moved['status'] == 'working'
+        assert (last['start_at'], last['status']) == (moved['end_at'], 'queued')
+        assert (length(moved), length(last)) == (length(third), length(fourth))
+
+
+def test_paid_finish_pulls_the_work_behind_the_building_forward(country_game):
+    game = country_game
+    seed_goods(game, inventory={'timber': 40, 'stone': 20})
+    plot = land(game)
+    with freeze_time(game['start']):
+        build = act(game, 'queue_job', kind='build', item='farm', plot_id=plot['id'], tile_x=0, tile_y=0)['jobs'][-1]
+        craft = act(game, 'queue_job', kind='craft', item='lumber', quantity=2, plot_id=plot['id'])['jobs'][-1]
+        assert craft['start_at'] == build['end_at']
+    with freeze_time(game['start'] + timedelta(minutes=10)):
+        state = act(game, 'speed_up', job_id=build['id'])
+        moved = job_by_id(state, craft)
+        assert parse_datetime(moved['start_at']) == game['start'] + timedelta(minutes=10)
+        assert moved['status'] == 'working'
+        assert length(moved) == length(craft)
+
+
+def test_paid_finish_by_another_citizen_closes_the_gap_in_the_builders_queue(country_game):
+    game = country_game
+    citizen = add_citizen(game, 'builder')
+    seed_goods(game, inventory={'timber': 40, 'stone': 20})
+    plot = land(game)
+    with freeze_time(game['start']):
+        gather = act(game, 'queue_job', user=citizen, kind='gather', item='wheat', hours=1, plot_id=plot['id'])['jobs'][
+            -1
+        ]
+        build = act(game, 'queue_job', user=citizen, kind='build', item='farm', plot_id=plot['id'], tile_x=0, tile_y=0)[
+            'jobs'
+        ][-1]
+        craft = act(game, 'queue_job', user=citizen, kind='craft', item='lumber', quantity=2, plot_id=plot['id'])[
+            'jobs'
+        ][-1]
+        own = act(game, 'queue_job', kind='gather', item='wheat', hours=2, plot_id=plot['id'])['jobs'][-1]
+        waiting = act(game, 'queue_job', kind='craft', item='lumber', quantity=2, plot_id=plot['id'])['jobs'][-1]
+        # A building that waits in the middle of the queue is finished, so the craft behind it follows the gathering
+        state = act(game, 'speed_up', job_id=build['id'])
+        moved = job_by_id(state, craft)
+        assert moved['start_at'] == gather['end_at']
+        assert (moved['status'], length(moved)) == ('queued', length(craft))
+        assert job_by_id(state, gather)['end_at'] == gather['end_at']
+        # The citizen who paid keeps their own queue as it was
+        assert job_by_id(state, own)['end_at'] == own['end_at']
+        assert job_by_id(state, waiting)['start_at'] == waiting['start_at']
 
 
 @pytest.mark.parametrize('renewable', [True, False])

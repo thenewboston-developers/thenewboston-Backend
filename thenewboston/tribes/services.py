@@ -1324,6 +1324,56 @@ def _queue(tournament, tribe, user, data, now):
     )
 
 
+def _unstarted(state, user_id, now):
+    """The player's work that has not begun, in the order it is due to run."""
+    return sorted(
+        (
+            job
+            for job in state['jobs']
+            if job['user_id'] == user_id and job['status'] == 'queued' and parse_datetime(job['start_at']) > now
+        ),
+        key=lambda job: (job['start_at'], job['id']),
+    )
+
+
+def _close_ranks(tournament, user_id, order, now):
+    """Run the player's unstarted work back to back in the given order, straight after the work under way.
+
+    Nothing moves unless every job still ends within the queue and before the tournament does.
+    """
+    under_way = [
+        job
+        for job in tournament.state['jobs']
+        if job['user_id'] == user_id
+        and job['status'] in ('working', 'queued')
+        and parse_datetime(job['start_at']) <= now
+    ]
+    cursor = max([now, *[parse_datetime(job['end_at']) for job in under_way]])
+    times = []
+    for job in order:
+        finish = cursor + (parse_datetime(job['end_at']) - parse_datetime(job['start_at']))
+        if finish > tournament.ends_at or (finish - now).total_seconds() > QUEUE_SECONDS:
+            raise ValidationError('Reordered work must finish within 24 hours and before tournament end.')
+        times.append((job, cursor, finish))
+        cursor = finish
+    for job, start, finish in times:
+        job.update(
+            start_at=start.isoformat(), end_at=finish.isoformat(), status='working' if start == now else 'queued'
+        )
+
+
+def _pull_forward(tournament, user_id, now):
+    """Move a player's waiting work up into the time that cancelled or finished work has left empty.
+
+    New work always starts after the last job, so a gap would sit idle and still count against the queue.
+    """
+    try:
+        _close_ranks(tournament, user_id, _unstarted(tournament.state, user_id, now), now)
+    except ValidationError:
+        # Work only ever moves earlier here. If the times on record still cannot be closed up, they are kept.
+        pass
+
+
 def _cancel(tournament, tribe, job, *, leaving):
     if job['status'] not in ('queued', 'working'):
         raise ValidationError('This work is already complete or cancelled.')
@@ -1361,20 +1411,12 @@ def _cancel_membership_work(tournament, tribe, user_id, now):
 
 def _move_job(tournament, user, data, now):
     """Reorder only this player's unstarted work; reservations stay attached."""
-    jobs = tournament.state['jobs']
-    job = _find(jobs, _integer(data, 'job_id'), 'Job')
+    job = _find(tournament.state['jobs'], _integer(data, 'job_id'), 'Job')
     if job['user_id'] != user.pk:
         raise PermissionDenied('Only the player who queued this work can reorder it.')
     if job['status'] != 'queued' or parse_datetime(job['start_at']) <= now:
         raise ValidationError('Only work that has not started can be moved.')
-    queue = sorted(
-        (
-            entry
-            for entry in jobs
-            if entry['user_id'] == user.pk and entry['status'] == 'queued' and parse_datetime(entry['start_at']) > now
-        ),
-        key=lambda entry: (entry['start_at'], entry['id']),
-    )
+    queue = _unstarted(tournament.state, user.pk, now)
     before = None
     if data.get('before_job_id') is not None:
         before = _find(queue, _integer(data, 'before_job_id'), 'Queued job')
@@ -1382,23 +1424,7 @@ def _move_job(tournament, user, data, now):
             raise ValidationError('Choose a different job to move this one before.')
     queue.remove(job)
     queue.insert(queue.index(before) if before else len(queue), job)
-    active = [
-        entry
-        for entry in jobs
-        if entry['user_id'] == user.pk
-        and entry['status'] in ('working', 'queued')
-        and parse_datetime(entry['start_at']) <= now
-    ]
-    cursor = max([now, *[parse_datetime(entry['end_at']) for entry in active]])
-    for entry in queue:
-        duration = parse_datetime(entry['end_at']) - parse_datetime(entry['start_at'])
-        finish = cursor + duration
-        if finish > tournament.ends_at or (finish - now).total_seconds() > QUEUE_SECONDS:
-            raise ValidationError('Reordered work must finish within 24 hours and before tournament end.')
-        entry.update(
-            start_at=cursor.isoformat(), end_at=finish.isoformat(), status='working' if cursor == now else 'queued'
-        )
-        cursor = finish
+    _close_ranks(tournament, user.pk, queue, now)
 
 
 def _settle(tournament, tribe, user, data, now):
@@ -1467,6 +1493,8 @@ def _manage_building(tournament, tribe, user, action, data, now):
         tournament.system_revenue += price
         job['end_at'] = now.isoformat()
         _complete_job(tournament, tribe, job)
+        # Any citizen may pay, but the time that is freed belongs to the builder's queue
+        _pull_forward(tournament, job['user_id'], now)
         safely_record(record_completed_work, tournament, [job])
         _log(tournament, tribe['id'], user.pk, f'Paid {price} TNB to complete {_name(job["item"])}.')
         return
@@ -1774,6 +1802,7 @@ def _active_action(tournament, tribe, user, action, data, now):
         if job['user_id'] != user.pk:
             raise PermissionDenied('Only the player doing the work can cancel it.')
         _cancel(tournament, tribe, job, leaving=False)
+        _pull_forward(tournament, user.pk, now)
     elif action in ('collect_building', 'demolish_building', 'speed_up'):
         _manage_building(tournament, tribe, user, action, data, now)
     elif action in ('create_listing', 'fill_listing', 'cancel_listing'):

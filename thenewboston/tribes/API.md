@@ -44,11 +44,11 @@ All IDs are integers. Accounts are `personal` (pack/wallet) or `tribe` (country 
 | `transfer_items` | `item`, `quantity`, `source`, `destination`, optional `recipient_tribe_id`, `recipient_user_id` |
 | `queue_job` | `kind` gather/craft/build/upgrade, `source`; plot/destination and additional fields depend on the work below |
 | `move_job` | `job_id`, `before_job_id` (null moves to end); only own unstarted work |
-| `cancel_job` | `job_id`, only the player doing that work |
+| `cancel_job` | `job_id`, only the player doing that work; their unstarted work behind it moves up |
 | `purchase_land` | `plot_id`, adjacent unclaimed land or sea; country costs and time come from catalog |
 | `collect_building` | `plot_id`, `building_id`; collects into country warehouse/silo |
 | `demolish_building` | `plot_id`, `building_id`, leader only; no refund; finished houses cannot be demolished |
-| `speed_up` | `job_id`, `account`; building construction/upgrades only, ceil(remaining seconds/60) TNB |
+| `speed_up` | `job_id`, `account`; building construction/upgrades only, ceil(remaining seconds/60) TNB; the builder's unstarted work behind it moves up |
 | `deploy` | `unit_id`, `plot_id`, `tile_x`, `tile_y`, optional `target_id`; leader only |
 | `create_listing` | `kind` sell/buy, `item`, `quantity`, `price`, `account`; weapons require `unit_id` and country account |
 | `cancel_listing` | `listing_id` |
