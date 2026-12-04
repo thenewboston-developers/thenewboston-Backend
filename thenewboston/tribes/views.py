@@ -11,6 +11,7 @@ from .models import Tournament
 from .rules import catalog
 from .services import (
     activity_page,
+    check_removal,
     check_transfer,
     get_plot,
     get_state,
@@ -87,6 +88,16 @@ class TransferCheckView(APIView):
 
     def post(self, request):
         return Response(check_transfer(request.user, request.data))
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class RemovalCheckView(APIView):
+    """What a remove_member action would stop, return and destroy now. Nothing changes."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        return Response(check_removal(request.user, request.data))
 
 
 class EmblemSerializer(serializers.Serializer):

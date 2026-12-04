@@ -656,6 +656,57 @@ def test_paid_finish_by_another_citizen_closes_the_gap_in_the_builders_queue(cou
         assert job_by_id(state, waiting)['start_at'] == waiting['start_at']
 
 
+def test_paid_finish_charges_for_the_wait_in_the_queue_and_never_more_than_the_price_agreed(country_game):
+    game = country_game
+    seed_goods(game, inventory={'timber': 20, 'stone': 20})
+    plot = land(game)
+    with freeze_time(game['start']):
+        gather = act(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=plot['id'])['jobs'][-1]
+        state = act(game, 'queue_job', kind='build', item='farm', plot_id=plot['id'], tile_x=0, tile_y=0)
+        build = state['jobs'][-1]
+        # The farm takes an hour and waits an hour for the gathering, and a paid finish skips both
+        assert (build['start_at'], length(build)) == (gather['end_at'], timedelta(hours=1))
+        assert build['speed_up_price'] == 120
+    with freeze_time(game['start'] + timedelta(seconds=30)):
+        # A started minute counts as a whole one
+        assert job_by_id(services.get_state(game['alice'], game['tournament'].pk), build)['speed_up_price'] == 120
+    with freeze_time(game['start'] + timedelta(minutes=10)):
+        # The gathering has begun and cannot be passed, so only the fifty minutes it has left are paid for
+        assert job_by_id(services.get_state(game['alice'], game['tournament'].pk), build)['speed_up_price'] == 110
+        # A payer who was shown a lower price is told the new one and pays nothing
+        with pytest.raises(ValidationError, match='costs 110 TNB, more than the 60 TNB you agreed to'):
+            act(game, 'speed_up', job_id=build['id'], max_price=60)
+        state = services.get_state(game['alice'], game['tournament'].pk)
+        assert state['viewer']['wallet_balance'] == 1000
+        assert job_by_id(state, build)['status'] == 'queued'
+        with pytest.raises(ValidationError, match='max_price must be a whole number'):
+            act(game, 'speed_up', job_id=build['id'], max_price='110')
+        # Agreeing to more than the price still costs only the price
+        state = act(game, 'speed_up', job_id=build['id'], max_price=500)
+        assert state['viewer']['wallet_balance'] == 890
+        assert job_by_id(state, build)['status'] == 'completed'
+    assert fresh(game).system_revenue == 110
+
+
+def test_moving_a_building_ahead_of_waiting_work_lowers_the_price_of_finishing_it(country_game):
+    game = country_game
+    seed_goods(game, inventory={'timber': 40, 'stone': 20})
+    plot = land(game)
+    with freeze_time(game['start']):
+        first = act(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=plot['id'])['jobs'][-1]
+        craft = act(game, 'queue_job', kind='craft', item='lumber', quantity=2, plot_id=plot['id'])['jobs'][-1]
+        build = act(game, 'queue_job', kind='build', item='farm', plot_id=plot['id'], tile_x=0, tile_y=0)['jobs'][-1]
+        waited = int((length(first) + length(craft)).total_seconds() // 60)
+        assert build['speed_up_price'] == waited + 60
+        # In front of the crafting, the farm waits for nothing but the gathering under way
+        state = act(game, 'move_job', job_id=build['id'], before_job_id=craft['id'])
+        assert job_by_id(state, build)['speed_up_price'] == 120
+        state = act(game, 'speed_up', job_id=build['id'], max_price=120)
+        assert state['viewer']['wallet_balance'] == 880
+        # Either way the crafting ends up right behind the gathering
+        assert job_by_id(state, craft)['start_at'] == first['end_at']
+
+
 @pytest.mark.parametrize('renewable', [True, False])
 def test_scarce_shared_vein_allocations_are_independent_of_polling(country_game, monkeypatch, renewable):
     from copy import deepcopy
