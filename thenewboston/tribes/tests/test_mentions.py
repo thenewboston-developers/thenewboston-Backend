@@ -15,9 +15,14 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 @pytest.fixture
 def streamed(monkeypatch):
-    """The notifications pushed to open browser tabs."""
+    """The mention notifications pushed to open browser tabs. What else the game tells its players has its own tests."""
     sent = []
-    monkeypatch.setattr(Notification, 'stream', lambda self: sent.append(self.pk))
+
+    def stream(notification):
+        if notification.payload['notification_type'] == 'TRIBES_MENTION':
+            sent.append(notification.pk)
+
+    monkeypatch.setattr(Notification, 'stream', stream)
     return sent
 
 
@@ -43,8 +48,12 @@ def game(tribes_game, streamed):
     }
 
 
+def mentions():
+    return Notification.objects.filter(payload__notification_type='TRIBES_MENTION')
+
+
 def notifications(user):
-    return list(Notification.objects.filter(owner=user).order_by('pk'))
+    return list(mentions().filter(owner=user).order_by('pk'))
 
 
 def test_a_tagged_teammate_is_named_on_the_message_and_notified(game, streamed):
@@ -65,14 +74,14 @@ def test_a_tagged_teammate_is_named_on_the_message_and_notified(game, streamed):
     }
     assert not notification.is_read
     assert streamed == [notification.pk]
-    assert Notification.objects.count() == 1
+    assert mentions().count() == 1
 
 
 def test_a_message_without_a_tag_notifies_nobody(game, streamed):
     message = send(game, 'alice', 'alice', 'Write to ada_99@example.com or ada_99@ada_99, never to @nobody.')
 
     assert message['mentions'] == []
-    assert Notification.objects.count() == 0
+    assert mentions().count() == 0
     assert streamed == []
 
 
@@ -92,7 +101,7 @@ def test_tribe_chat_can_only_tag_teammates(game):
     message = send(game, 'alice', 'alice', 'Keep this from @dmitry and @carol.')
 
     assert message['mentions'] == []
-    assert Notification.objects.count() == 0
+    assert mentions().count() == 0
 
 
 def test_a_letter_can_tag_members_of_both_tribes_but_nobody_else(game):
@@ -145,13 +154,13 @@ def test_editing_a_tag_out_takes_its_notification_back(game):
     )
 
     assert state['messages'][-1]['mentions'] == []
-    assert Notification.objects.count() == 0
+    assert mentions().count() == 0
 
 
 def test_deleting_a_message_removes_its_notifications_and_their_copy_of_its_words(game):
     kept = send(game, 'ada', 'ada', 'Thanks @bucky.')
     message = send(game, 'alice', 'bob', '@dmitry we promise @ada_99 will pay you 500 TNB.')
-    assert Notification.objects.count() == 3
+    assert mentions().count() == 3
 
     state = action(game['alice'], game['tournament'], 'delete_message', message_id=message['id'])
 
@@ -239,7 +248,7 @@ def test_a_letter_to_a_tribe_that_was_removed_can_still_be_taken_back(game):
     assert notification.payload['to_tribe'] == {'id': None, 'name': 'a tribe that has left'}
 
     action(game['alice'], game['tournament'], 'delete_message', message_id=message['id'])
-    assert Notification.objects.count() == 0
+    assert mentions().count() == 0
 
 
 @pytest.mark.parametrize(

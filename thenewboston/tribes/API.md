@@ -85,6 +85,27 @@ Votes can change while open. A member who leaves the country withdraws their bal
 
 Only the owner cancels a personal listing. Any current member can create/cancel country material listings. Weapons/defenses are country listings managed by the current leader. Goods stay committed until cancellation or sale; buy orders reserve TNB only. All fills and intercountry transfers validate destination capacity. No per-resource buying allowance throttles trade.
 
+## Notifications
+
+Players are told what happens while they are away through the site's notifications (`/api/notifications`, pushed over `ws/notifications/<user id>`). `notices.py` compares a tournament before and after every action and every sweep, so the same event is announced once however it came about. Every payload carries `notification_type`, `tournament_id`, `tournament_title` and `tribe` (`id`, `name`, `country_code`: the recipient's country, or the country the request is about).
+
+| `notification_type` | Sent to | Also carries |
+| --- | --- | --- |
+| `TRIBES_APPLICATION_RECEIVED` | the leader of the country applied to | `application_id`, `applicant`, `status` |
+| `TRIBES_APPLICATION_ANSWERED` | the applicant, when the leader approves or rejects | `application_id`, `leader`, `status` (`accepted`, `rejected`) |
+| `TRIBES_INVITATION_RECEIVED` | the invited player | `application_id`, `inviter`, `payer`, `status` |
+| `TRIBES_INVITATION_ANSWERED` | the inviter, when the player accepts or declines | `application_id`, `invitee`, `status` (`accepted`, `declined`) |
+| `TRIBES_MEMBER_REMOVED` | the removed citizen | `leader` |
+| `TRIBES_QUEUE_EMPTY` | a player whose last queued work finished | `last_job` (`kind`, `item`, `quantity`), `finished_by` (the citizen who paid to finish it, else null) |
+| `TRIBES_ELECTION_OPENED` | every citizen, and anyone an administrator places in the country while voting is open | `election_id`, `closes_at` |
+| `TRIBES_ELECTION_CLOSED` | every citizen | `election_id`, `outcome`, `winner` (`id`, `username`) |
+| `TRIBES_FOOD_LOW` | every citizen, when meals fall under one day | `meals`, `hours` |
+| `TRIBES_COUNTRY_HUNGRY` | every citizen, when the meals run out | |
+| `TRIBES_BATTLE_SOON` | every citizen, 24 hours before the end of a tournament longer than that | `ends_at` |
+| `TRIBES_TOURNAMENT_FINISHED` | every citizen | `rank`, `score`, `countries`, `level` (countries sharing the rank) |
+
+People (`applicant`, `leader`, `inviter`, `invitee`, `finished_by`) are `id`, `username`, `avatar`. Nobody is told about their own action. A received request keeps the `status` of its request: when it is answered or taken back it is marked read and pushed again. Voting marks the call to vote read, and queueing work marks the empty-queue reminder read: each then carries `done: true` and is pushed again. A player has one empty-queue reminder per tournament. The result of an election replaces its call to vote, a call to vote leaves with a citizen who leaves the country, and pending applications pass to a newly elected leader. Food notices are sent at most once every six hours per country, and a low stock is announced again only after it recovered to a full day. When a tournament finishes, its reminders that can no longer be acted on are deleted. A notification the game deletes is also taken off the pages its owner has open: the socket sends `delete.notification` with `notification_id` and the `total_unread_count` that is left. What was announced is kept in the tournament state under `notified`, which is never sent to clients. A failure to write a notification is logged and never fails the action or the sweep.
+
 ## Settlement, background jobs and accounting
 
 `tasks.sweep_tribes` remains the single 30-second Tribes scheduler entry. It isolates each tournament transaction and respects the persistent Tribes gate. Other games' jobs and shared queues are unchanged. The lock order is tournament, game fund (for settlement), then sorted wallet owners. Production stops at the deadline; remaining reservations and buy escrow are refunded, battle resolves simultaneously, and remaining country treasury splits among current members with deterministic integer remainders.

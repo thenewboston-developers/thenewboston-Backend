@@ -46,6 +46,7 @@ from .models import (
     Tournament,
     TournamentParticipant,
 )
+from .notices import Watch
 from .rules import (
     BUILDINGS,
     DEFENSES,
@@ -871,6 +872,7 @@ def assign_participant(tournament_id, user_id, tribe_id, *, actor):
     old = _tribe(tournament.state, user_id, required=False)
     if old is target:
         return tournament
+    watch = Watch(tournament)
     if old:
         old['members'] = [m for m in old['members'] if m['id'] != user_id]
         old['shelter'] = len(old['members'])
@@ -890,6 +892,7 @@ def assign_participant(tournament_id, user_id, tribe_id, *, actor):
             change_id=activity.pk,
             tribe_id=target['id'],
         )
+    watch.report(timezone.now(), actor=actor, action='assign')
     tournament.save(update_fields=['state'])
     return tournament
 
@@ -910,8 +913,10 @@ def remove_country(tournament_id, tribe_id, *, actor):
     assert_writes_enabled()
     tournament = _editable_tournament(tournament_id, actor)
     tribe = _find(tournament.state['tribes'], tribe_id, 'Country')
+    watch = Watch(tournament)
     tournament.state['tribes'].remove(tribe)
     tournament.state['plots'] = world_plots(tournament.state['tribes'])
+    watch.report(timezone.now(), actor=actor)
     tournament.save(update_fields=['state'])
     return tournament
 
@@ -1260,6 +1265,7 @@ def _advance(tournament, now):
         return
     if tournament.status == 'finished' or tournament.gameplay_retired_at:
         return
+    watch = Watch(tournament)
     starting = tournament.status == 'upcoming' and now >= tournament.starts_at
     if starting:
         # Joining a country needs its leader's approval, so a country without citizens at kickoff could never grow.
@@ -1271,6 +1277,7 @@ def _advance(tournament, now):
         _produce(tournament, min(now, tournament.ends_at))
         if now >= tournament.ends_at:
             _finish(tournament)
+    watch.report(now)
     _conserve(tournament)
     _save_world(tournament)
     tournament.save()
@@ -2196,8 +2203,10 @@ def _perform_action(user, data, request=None):
                 if tournament.status == 'finished':
                     raise ValidationError('This tournament has ended.')
                 tribe = _tribe(tournament.state, user.pk, required=False)
+                watch = Watch(tournament)
                 _execute_action(tournament, tribe, user, action, data, now, request)
                 _refresh_hunger(tournament)
+                watch.report(now, actor=user, action=action, request=request)
                 _conserve(tournament)
                 _save_world(tournament)
                 tournament.save()
