@@ -53,13 +53,13 @@ def plot_name(plot):
 
 
 def store(account, items, owner='their'):
-    """Where goods are kept: a player's own pack, or the country's warehouse or silo."""
+    """Where goods are kept: a player's own pack, or the country's warehouse or food store."""
     if account == 'personal':
         return f'{owner} pack'
     food = {item in FOOD for item in ([items] if isinstance(items, str) else items)}
     if food == {True}:
-        return 'the silo'
-    return 'the warehouse and the silo' if True in food else 'the warehouse'
+        return 'the food store'
+    return 'the warehouse and the food store' if True in food else 'the warehouse'
 
 
 def purse(account, owner='their'):
@@ -72,18 +72,24 @@ def placed(item):
     return item in BUILDINGS or item in DEFENSES or item in UNITS
 
 
+def goods(amounts):
+    """Several goods in one breath: "50 timber", "50 timber and 30 stone", "50 timber, 30 stone and a pickaxe"."""
+    parts = [amount(item, quantity) for item, quantity in amounts.items() if quantity]
+    return parts[0] if len(parts) == 1 else f'{", ".join(parts[:-1])} and {parts[-1]}'
+
+
 def job(work, plot=None, level=None):
     """What a job is, as the thing that was queued, cancelled or paid for."""
     item, kind = work['item'], work['kind']
-    where = f' on {plot_name(plot)}' if plot else ''
     if kind == 'gather':
         return f'gathering {amount(item, work.get("expected_amount", work["quantity"]))}'
     if kind == 'settle':
         return f'the claim on {plot_name(plot)}' if plot else 'a land claim'
+    # Only what stands on a tile is somewhere: goods made by hand have no place, and the country has one furnace
+    # and one workshop
+    where = f' on {plot_name(plot)}' if plot else ''
     if kind == 'upgrade':
         return f'an upgrade of the {name(item)}{where}{f" to level {level}" if level else ""}'
-    if item in UNITS:
-        return a(item)
     if placed(item):
         return f'{a(item)}{where}'
     return amount(item, work['quantity'])
@@ -97,13 +103,17 @@ def finished(work, plot=None, level=None):
         return f'settled {plot_name(plot)}. It now belongs to the country.' if plot else 'settled new land.'
     if kind == 'upgrade':
         return f'upgraded the {name(item)}{where}{f" to level {level}" if level else ""}.'
-    if item in UNITS:
-        return f'built {a(item)}. It waits in the armory for the leader to place it.'
     if placed(item):
         return f'built {a(item)}{where}.'
-    # What a job made counts everything it produced; what found no room was lost on the way
-    kept = work['completed'] - work.get('output_lost', 0)
-    doing = 'gathering' if kind == 'gather' else 'crafting'
-    if kept > 0:
-        return f'{"gathered" if kind == "gather" else "crafted"} {amount(item, kept)}.'
-    return f'finished {doing} {plural(item)}. None of {"it" if item in MASS else "them"} found room.'
+    if work['completed']:
+        return f'{"gathered" if kind == "gather" else "crafted"} {amount(item, work["completed"])}.'
+    # Only a gather can end with nothing: the ground it worked had run dry
+    return f'finished gathering {plural(item)}. There {"was" if item in MASS else "were"} none left to gather.'
+
+
+def stopped(work):
+    """What a gather that ran out of room in its gatherer's pack did, after the name of the gatherer."""
+    item = work['item']
+    if work['completed']:
+        return f'gathered {amount(item, work["completed"])} and stopped: their pack was full.'
+    return f'could not gather {plural(item)}: their pack was full.'

@@ -47,10 +47,21 @@ BUILDINGS = {
     'furnace': {'resource': None, 'size': 2},
     'workshop': {'resource': None, 'size': 3},
     'warehouse': {'resource': None, 'size': 3},
-    'silo': {'resource': None, 'size': 3},
+    'food_store': {'resource': None, 'size': 3},
+    'treasury': {'resource': None, 'size': 2},
     'house': {'resource': None, 'size': 2},
 }
+MAX_BUILDING_LEVEL = 5
+# Where iron ingots and tools are made. A country has at most one of each.
 FACILITIES = ('furnace', 'workshop')
+# What stands on every country's capital from kickoff, beside its houses. A country has exactly one of each: none of
+# them can be built or demolished.
+TOWN = ('warehouse', 'food_store', 'treasury')
+# All of a country's room for goods is in its warehouse (materials and tools) and its food store (food). Each level
+# of the building holds this much. The first level of a food store holds more in a country that began with many
+# citizens: see store_capacity.
+STORE_ROOM = {'warehouse': 1000, 'food_store': 500}
+FOOD_ROOM_PER_FOUNDER = 15
 RECIPES = {
     'lumber': {'inputs': {'timber': 2}, 'seconds': 120, 'facility': None},
     'iron_ingot': {'inputs': {'iron_ore': 2, 'coal': 1}, 'seconds': 180, 'facility': 'furnace'},
@@ -73,9 +84,10 @@ RECIPES = {
 }
 for _building in BUILDINGS:
     RECIPES[_building] = {'inputs': {'timber': 20, 'stone': 20}, 'seconds': 3600, 'facility': None}
-TRADE_ITEMS = list(RESOURCES) + [
-    item for item in RECIPES if item not in BUILDINGS and item not in UNITS and item not in DEFENSES
-]
+# What stands on a tile is built on that tile. Everything else a recipe makes is goods, crafted into a pack or store.
+PLACED = (*BUILDINGS, *UNITS, *DEFENSES)
+CRAFTED = [item for item in RECIPES if item not in PLACED]
+TRADE_ITEMS = [*RESOURCES, *CRAFTED]
 ITEMS = list(dict.fromkeys([*RESOURCES, *RECIPES]))
 REACTIONS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉', '🤝', '⚔️', '🛡️', '👀']
 # A message can show this many pictures, and a conversation can keep this many of its messages pinned
@@ -88,6 +100,17 @@ def distance(a, b):
     return max(abs(a['x'] - b['x']), abs(a['y'] - b['y']))
 
 
+def store_for(item):
+    """The country building that keeps an item: the food store for food, the warehouse for everything else."""
+    return 'food_store' if item in FOOD else 'warehouse'
+
+
+def store_capacity(store, level, founders=0):
+    """How much a warehouse or food store of this level holds, in a country that began with `founders` citizens."""
+    first = max(STORE_ROOM[store], founders * FOOD_ROOM_PER_FOUNDER) if store == 'food_store' else STORE_ROOM[store]
+    return first + STORE_ROOM[store] * (level - 1)
+
+
 def catalog(balance=None):
     from .countries import COUNTRIES
 
@@ -98,12 +121,17 @@ def catalog(balance=None):
         'defenses': DEFENSES,
         'defense_sizes': DEFENSE_SIZES,
         'buildings': BUILDINGS,
+        'facilities': list(FACILITIES),
+        'town': list(TOWN),
+        'store_room': STORE_ROOM,
+        'food_room_per_founder': FOOD_ROOM_PER_FOUNDER,
         'items': ITEMS,
         'trade_items': TRADE_ITEMS,
-        'market_items': [*TRADE_ITEMS, *UNITS, *DEFENSES],
+        # Weapons are sold where they stand. A defense never leaves the tile it was built on, so it is not sold.
+        'market_items': [*TRADE_ITEMS, *UNITS],
         'queue_seconds': QUEUE_SECONDS,
         'tile_size': TILE_SIZE,
-        'max_building_level': 5,
+        'max_building_level': MAX_BUILDING_LEVEL,
         'food_items': sorted(FOOD),
         'pack_capacity': PACK_CAPACITY,
         'currency': 'TNB',

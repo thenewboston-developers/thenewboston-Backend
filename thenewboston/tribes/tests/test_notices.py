@@ -16,7 +16,7 @@ from thenewboston.tribes import notices, services
 from thenewboston.tribes.accounting_models import TribesControl
 from thenewboston.wallets.models import Wallet
 
-from .test_country_economy import act as work, add_citizen, fresh, land, seed_goods
+from .test_country_economy import act as work, add_citizen, fresh, land, resource_plot, seed_goods
 from .test_election_lifecycle import act, build_indian_house
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -425,6 +425,81 @@ def test_a_builder_hears_when_another_citizen_pays_to_finish_their_last_work(cou
     assert reminder.payload['finished_by'] == person(game['alice'])
     assert reminder.payload['last_job'] == {'kind': 'build', 'item': 'farm', 'quantity': 1}
     assert told(game['alice'], 'QUEUE_EMPTY') == []
+
+
+def test_a_gatherer_is_told_when_a_full_pack_stops_their_gather(country_game):
+    game = country_game
+    tournament, alice = game['tournament'], game['alice']
+    plot, _ = resource_plot(game, 'timber')
+    seed_goods(game, inventory={'timber': 4}, personal={'stone': 94})
+    with freeze_time(game['start']):
+        work(game, 'queue_job', kind='gather', item='timber', hours=2, plot_id=plot['id'])
+        work(game, 'queue_job', kind='craft', item='lumber', quantity=2)
+    with freeze_time(game['start'] + timedelta(minutes=30)):
+        services.advance_tournament(tournament.pk)
+        assert told(alice, 'GATHER_STOPPED') == []
+    with freeze_time(game['start'] + timedelta(minutes=37)):
+        services.advance_tournament(tournament.pk)
+        services.advance_tournament(tournament.pk)
+        # The pack filled after 36 minutes. The lumber behind the gather is under way, so the queue is not empty.
+        [stopped] = told(alice, 'GATHER_STOPPED')
+        assert stopped.payload == payload(
+            game,
+            'GATHER_STOPPED',
+            UNITED_STATES,
+            gathers=[{'item': 'timber', 'gathered': 6, 'expected': 20}],
+            queue_empty=False,
+        )
+    with freeze_time(game['start'] + timedelta(hours=1)):
+        services.advance_tournament(tournament.pk)
+        # The lumber finishing is the queue running empty in the ordinary way
+        assert len(told(alice, 'GATHER_STOPPED')) == 1
+        [reminder] = told(alice, 'QUEUE_EMPTY')
+        assert reminder.payload['last_job']['item'] == 'lumber'
+
+
+def test_gathers_a_full_pack_ends_one_after_another_are_one_notification_that_says_the_queue_is_empty(country_game):
+    game = country_game
+    tournament, alice = game['tournament'], game['alice']
+    plot, _ = resource_plot(game, 'timber')
+    seed_goods(game, personal={'stone': 95})
+    with freeze_time(game['start']):
+        work(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'])
+        work(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=land(game)['id'])
+    with freeze_time(game['start'] + timedelta(hours=3)):
+        services.advance_tournament(tournament.pk)
+        [stopped] = told(alice, 'GATHER_STOPPED')
+        assert stopped.payload['gathers'] == [
+            {'item': 'timber', 'gathered': 5, 'expected': 10},
+            {'item': 'wheat', 'gathered': 0, 'expected': 10},
+        ]
+        assert stopped.payload['queue_empty'] is True
+        # One notification says both: there is no second one about the empty queue
+        assert told(alice, 'QUEUE_EMPTY') == []
+        services.advance_tournament(tournament.pk)
+        assert len(told(alice, 'GATHER_STOPPED')) == 1
+
+
+def test_a_gatherer_who_fills_their_own_pack_is_not_told_but_one_whose_pack_is_filled_for_them_is(country_game):
+    game = country_game
+    alice = game['alice']
+    gatherer = add_citizen(game, 'gatherer')
+    plot, _ = resource_plot(game, 'timber')
+    seed_goods(game, inventory={'stone': 300}, personal={'stone': 100})
+    with freeze_time(game['start']):
+        # Queued with no room for it, which the game says as it happens
+        work(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'])
+        assert told(alice, 'GATHER_STOPPED') == []
+        work(game, 'queue_job', user=gatherer, kind='gather', item='timber', hours=1, plot_id=plot['id'])
+        give = {'item': 'stone', 'quantity': 100, 'source': 'tribe', 'destination': 'personal'}
+        work(game, 'transfer_items', recipient_user_id=gatherer.pk, **give)
+        [stopped] = told(gatherer, 'GATHER_STOPPED')
+        assert stopped.payload['gathers'] == [{'item': 'timber', 'gathered': 0, 'expected': 10}]
+        assert stopped.payload['queue_empty'] is True
+    with freeze_time(game['tournament'].ends_at):
+        services.advance_tournament(game['tournament'].pk)
+        # Nothing can be done about a full pack once the tournament is over
+        assert told(gatherer, 'GATHER_STOPPED') == []
 
 
 # Food

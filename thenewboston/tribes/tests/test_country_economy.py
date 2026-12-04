@@ -13,7 +13,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from thenewboston.tribes import services, world
 from thenewboston.tribes.accounting import verify_accounting
 from thenewboston.tribes.accounting_models import TournamentRevenueTransfer, TribesControl
-from thenewboston.tribes.models import ActionReceipt, Activity, PlotState
+from thenewboston.tribes.models import ActionReceipt, PlotState
 from thenewboston.wallets.models import Wallet
 
 
@@ -148,10 +148,9 @@ def test_personal_sell_escrow_and_reservations_keep_pack_full(country_game):
             quantity=10,
             plot_id=land(game)['id'],
             source='personal',
-            destination='personal',
         )
         assert queued['viewer']['storage']['used'] == 100
-        assert not queued['jobs'][-1]['storage_warning']  # consumption frees room for finished lumber
+        assert queued['jobs'][-1]['destination'] == 'personal'  # the lumber goes back to the pack its timber left
         act(game, 'cancel_job', job_id=queued['jobs'][-1]['id'])
         result = act(game, 'cancel_listing', listing_id=listing['id'])
         assert result['viewer']['storage']['used'] == 100
@@ -176,27 +175,14 @@ def test_tool_bonus_uses_carried_tool_each_elapsed_stretch(country_game):
     plot, tile = resource_plot(game, 'timber')
     seed_goods(game, personal={'axe': 1})
     with freeze_time(game['start']):
-        result = act(game, 'queue_job', kind='gather', item='timber', hours=2, plot_id=plot['id'], destination='tribe')
+        result = act(game, 'queue_job', kind='gather', item='timber', hours=2, plot_id=plot['id'])
         assert result['jobs'][-1]['expected_amount'] == 40
     with freeze_time(game['start'] + timedelta(hours=1)):
         act(game, 'create_listing', kind='sell', item='axe', quantity=1, price=5, account='personal')
     with freeze_time(game['start'] + timedelta(hours=2)):
         result = services.get_state(game['alice'], game['tournament'].pk)
-        own = next(t for t in result['tribes'] if t['id'] == 1)
-        assert own['inventory']['timber'] == 30
+        assert result['viewer']['inventory']['timber'] == 30
         assert result['viewer']['inventory']['axe'] == 0
-
-
-def test_gather_overflow_records_loss(country_game):
-    game = country_game
-    seed_goods(game, personal={'stone': 100})
-    plot, _ = resource_plot(game, 'timber')
-    with freeze_time(game['start']):
-        act(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'], destination='personal')
-    with freeze_time(game['start'] + timedelta(hours=1)):
-        result = services.get_state(game['alice'], game['tournament'].pk)
-    assert result['viewer']['inventory'].get('timber', 0) == 0
-    assert Activity.objects.filter(tournament=game['tournament'], text='lost 10 timber: their pack was full.').exists()
 
 
 def test_building_storage_stops_and_partial_collection_leaves_remainder(country_game):
@@ -245,71 +231,6 @@ def crowded_game(code, citizens):
     return tournament
 
 
-def test_every_founding_citizen_starts_with_a_finished_house_on_the_capital(country_game):
-    game = country_game
-    tournament = fresh(game)
-    for country in tournament.state['tribes']:
-        capital = world.founding_plots(tournament.state['plots'], country)[0]
-        assert country['shelter'] == len(country['members']) == 1
-        [(plot, house)] = houses(tournament, country['id'])
-        assert plot['id'] == capital['id']
-        assert (house['x'], house['y'], house['size'], house['level'], house['status']) == (0, 0, 2, 1, 'ready')
-    # The house is an ordinary building: it shows on the map and can be neither upgraded nor demolished
-    capital = world.founding_plots(tournament.state['plots'], tournament.state['tribes'][0])[0]
-    state = services.get_state(game['alice'], tournament.pk)
-    assert next(p for p in state['plots'] if p['id'] == capital['id'])['buildings'] == ['house']
-    [house] = services.get_plot(game['alice'], tournament.pk, capital['id'])['buildings']
-    with freeze_time(game['start']):
-        with pytest.raises(ValidationError, match='occupied'):
-            act(game, 'queue_job', kind='build', item='farm', plot_id=capital['id'], tile_x=1, tile_y=1)
-        with pytest.raises(ValidationError, match='houses'):
-            act(game, 'demolish_building', plot_id=capital['id'], building_id=house['id'])
-        with pytest.raises(ValidationError, match='houses do not upgrade'):
-            act(game, 'queue_job', kind='upgrade', plot_id=capital['id'], building_id=house['id'])
-
-
-def test_a_larger_country_starts_with_its_houses_together_and_clear_of_minerals(db):
-    tournament = crowded_game('US', 7)
-    country = tournament.state['tribes'][0]
-    capital = world.founding_plots(tournament.state['plots'], country)[0]
-    standing = houses(tournament, 1)
-    assert country['shelter'] == len(country['members']) == len(standing) == 7
-    assert {plot['id'] for plot, _ in standing} == {capital['id']}
-    corners = [(house['x'], house['y']) for _, house in standing]
-    assert corners[:4] == [(0, 0), (2, 0), (0, 2), (2, 2)]
-    assert len(set(corners)) == 7 and len({house['id'] for _, house in standing}) == 7
-    tiles, veins = world.layout(tournament, capital)
-    mineral = {(t['x'], t['y']) for t in tiles if veins[t['vein_id']]['resource'] in world.FINITE}
-    assert not any((x + dx, y + dy) in mineral for x, y in corners for dx in range(2) for dy in range(2))
-
-
-def test_a_country_too_crowded_for_its_capital_houses_the_rest_on_its_other_land(db):
-    # Venezuela has two land plots. Thirty houses fill the capital and go on to the other one.
-    tournament = crowded_game('VE', 30)
-    country = tournament.state['tribes'][0]
-    capital, other = world.founding_plots(tournament.state['plots'], country)
-    standing = houses(tournament, 1)
-    # Every citizen has a house even where the land cannot show them all
-    assert country['shelter'] == 30
-    assert 4 < len(standing) <= 30
-    assert {plot['id'] for plot, _ in standing} <= {capital['id'], other['id']}
-    if len(standing) < 30 or any(plot['id'] == other['id'] for plot, _ in standing):
-        row = PlotState.objects.get(tournament=tournament, plot_id=capital['id'])
-        assert world.house_sites(tournament, capital, row) == []
-    if len(standing) < 30:
-        row = PlotState.objects.get(tournament=tournament, plot_id=other['id'])
-        assert world.house_sites(tournament, other, row) == []
-    for plot in (capital, other):
-        taken = [
-            (house['x'] + dx, house['y'] + dy)
-            for owner, house in standing
-            if owner['id'] == plot['id']
-            for dx in range(2)
-            for dy in range(2)
-        ]
-        assert len(taken) == len(set(taken))
-
-
 def test_finished_house_cannot_demolish_and_overlap_is_reserved(country_game):
     game = country_game
     seed_goods(game, inventory={'timber': 100, 'stone': 100})
@@ -325,7 +246,7 @@ def test_finished_house_cannot_demolish_and_overlap_is_reserved(country_game):
         result = services.get_state(game['alice'], game['tournament'].pk)
         # A finished house is a home for one more citizen
         assert next(t for t in result['tribes'] if t['id'] == 1)['shelter'] == 2
-        with pytest.raises(ValidationError, match='houses'):
+        with pytest.raises(ValidationError, match='Houses'):
             act(game, 'demolish_building', plot_id=plot['id'], building_id=queued['jobs'][0]['building_id'])
 
 
@@ -336,7 +257,7 @@ def test_barricades_and_stone_walls_reserve_one_tile_each_on_neighbouring_tiles(
     plot = land(game)
 
     def raise_one(x, y):
-        act(game, 'queue_job', kind='craft', item=item, plot_id=plot['id'], tile_x=x, tile_y=y, source='tribe')
+        act(game, 'queue_job', kind='build', item=item, plot_id=plot['id'], tile_x=x, tile_y=y, source='tribe')
 
     with freeze_time(game['start']):
         raise_one(0, 0)
@@ -385,11 +306,11 @@ def test_hunger_spares_food_gathering(country_game):
         assert next(t for t in result['tribes'] if t['id'] == 1)['hungry']
     with freeze_time(game['start'] + timedelta(hours=2)):
         result = services.get_state(game['alice'], game['tournament'].pk)
-        assert next(t for t in result['tribes'] if t['id'] == 1)['inventory']['timber'] == 5
+        assert result['viewer']['inventory']['timber'] == 5
         act(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=land(game)['id'])
     with freeze_time(game['start'] + timedelta(hours=3)):
         result = services.get_state(game['alice'], game['tournament'].pk)
-        assert next(t for t in result['tribes'] if t['id'] == 1)['inventory']['wheat'] == 10
+        assert result['viewer']['inventory']['wheat'] == 10
 
 
 def test_citizens_eat_three_meals_a_day_and_start_with_three_days_of_them(country_game):
@@ -463,8 +384,9 @@ def test_no_limit_on_gatherers_sharing_a_deposit(country_game):
         for user in citizens:
             act(game, 'queue_job', user=user, kind='gather', item='timber', hours=1, plot_id=plot['id'])
     with freeze_time(game['start'] + timedelta(hours=1)):
-        state = services.get_state(game['alice'], game['tournament'].pk)
-        assert next(t for t in state['tribes'] if t['id'] == 1)['inventory']['timber'] == 60
+        services.get_state(game['alice'], game['tournament'].pk)
+    packs = fresh(game).state['players']
+    assert [packs[str(user.pk)]['inventory']['timber'] for user in citizens] == [10] * 6
 
 
 def test_cancellation_releases_footprint_without_a_house_and_own_materials_return(country_game):
@@ -562,53 +484,6 @@ def test_claim_adjacency_and_cancel_refund(country_game):
         verify_accounting(game['tournament'])
 
 
-def test_only_leader_manages_and_lists_weapons(country_game):
-    game = country_game
-    citizen = add_citizen(game, 'weaponsmith')
-    seed_goods(game, inventory={'lumber': 10, 'leather': 10})
-    plot = land(game)
-    with freeze_time(game['start']):
-        act(game, 'queue_job', user=citizen, kind='craft', item='scorpion', plot_id=plot['id'], tile_x=0, tile_y=0)
-    with freeze_time(game['start'] + timedelta(minutes=20)):
-        result = services.get_state(citizen, game['tournament'].pk)
-        unit = result['units'][0]
-        assert unit['plot_id'] is None
-        assert unit['x'] is None and unit['y'] is None
-        assert services.get_plot(game['alice'], game['tournament'].pk, plot['id'])['buildings'] == []
-        with pytest.raises(PermissionDenied, match='leader'):
-            act(game, 'deploy', user=citizen, unit_id=unit['id'], plot_id=plot['id'], tile_x=2, tile_y=0)
-        with pytest.raises(PermissionDenied, match='leader'):
-            act(
-                game,
-                'create_listing',
-                user=citizen,
-                kind='sell',
-                item='scorpion',
-                quantity=1,
-                price=10,
-                account='tribe',
-                unit_id=unit['id'],
-            )
-        act(game, 'deploy', unit_id=unit['id'], plot_id=plot['id'], tile_x=2, tile_y=0)
-        state = act(
-            game,
-            'create_listing',
-            kind='sell',
-            item='scorpion',
-            quantity=1,
-            price=10,
-            account='tribe',
-            unit_id=unit['id'],
-        )
-        assert state['units'] == []
-        listing = next(entry for entry in state['listings'] if entry.get('unit_id') == unit['id'])
-        with pytest.raises(PermissionDenied):
-            act(game, 'cancel_listing', user=citizen, listing_id=listing['id'])
-        state = act(game, 'cancel_listing', listing_id=listing['id'])
-        assert state['units'][0]['x'] == 2
-        assert state['units'][0]['target_id'] is None
-
-
 def test_any_current_member_can_cancel_country_goods_listing(country_game):
     game = country_game
     citizen = add_citizen(game, 'merchant')
@@ -632,23 +507,10 @@ def test_frequent_polling_does_not_change_hourly_gathering_yield(country_game):
     services._produce(once, game['start'] + timedelta(hours=1))
     for minute in range(10, 61, 10):
         services._produce(frequent, game['start'] + timedelta(minutes=minute))
-    assert once.state['tribes'][0]['inventory']['timber'] == 10
-    assert frequent.state['tribes'][0]['inventory']['timber'] == 10
+    pack = str(game['alice'].pk)
+    assert once.state['players'][pack]['inventory']['timber'] == 10
+    assert frequent.state['players'][pack]['inventory']['timber'] == 10
     assert frequent.state['tribes'][0]['inventory']['bread'] == once.state['tribes'][0]['inventory']['bread']
-
-
-def test_storage_demolition_cannot_orphan_committed_goods(country_game):
-    game = country_game
-    seed_goods(game, inventory={'timber': 20, 'stone': 20})
-    plot = land(game)
-    with freeze_time(game['start']):
-        queued = act(game, 'queue_job', kind='build', item='warehouse', plot_id=plot['id'], tile_x=0, tile_y=0)
-        act(game, 'speed_up', job_id=queued['jobs'][-1]['id'])
-        seed_goods(game, inventory={'stone': 1400})
-        listing = act(game, 'create_listing', kind='sell', item='stone', quantity=1400, price=1, account='tribe')
-        assert next(t for t in listing['tribes'] if t['id'] == 1)['storage']['materials']['used'] == 1400
-        with pytest.raises(ValidationError, match='remaining country storage'):
-            act(game, 'demolish_building', plot_id=plot['id'], building_id=queued['jobs'][-1]['building_id'])
 
 
 def test_reordering_queued_work_preserves_reservations_and_rejects_started_work(country_game):
@@ -833,7 +695,6 @@ def test_scarce_shared_vein_allocations_are_independent_of_polling(country_game,
                 plot_id=plot['id'],
                 tile_x=tile['x'],
                 tile_y=tile['y'],
-                destination='personal',
             )
     row = PlotState.objects.get(tournament=game['tournament'], plot_id=plot['id'])
     row.deposits[tile['vein_id']] = 10
@@ -867,54 +728,6 @@ def test_proportional_deposit_reallocates_when_building_fills():
     )
 
 
-def test_finished_unplaced_weapon_stays_with_country_and_can_be_sold(country_game):
-    game = country_game
-    citizen = add_citizen(game, 'armory_builder')
-    seed_goods(game, inventory={'lumber': 4, 'leather': 2})
-    with freeze_time(game['start']):
-        act(game, 'queue_job', user=citizen, kind='craft', item='scorpion', quantity=1, source='tribe')
-    with freeze_time(game['start'] + timedelta(minutes=20)):
-        result = act(game, 'remove_member', user_id=citizen.pk)
-        unit = result['units'][0]
-        assert unit['tribe_id'] == 1 and unit['plot_id'] is None
-        assert next(t for t in result['tribes'] if t['id'] == 1)['leader_id'] == game['alice'].pk
-        with pytest.raises(PermissionDenied):
-            act(game, 'deploy', user=citizen, unit_id=unit['id'], plot_id=land(game)['id'], tile_x=0, tile_y=0)
-        result = act(
-            game,
-            'create_listing',
-            kind='sell',
-            item='scorpion',
-            quantity=1,
-            price=7,
-            account='tribe',
-            unit_id=unit['id'],
-        )
-        listing = next(offer for offer in result['listings'] if offer.get('unit_id') == unit['id'])
-        assert result['units'] == []
-        act(game, 'treasury_deposit', user=game['bob'], amount=20)
-        target = next(p for p in result['plots'] if p['tribe_id'] == 2 and p['terrain'] == 'land')
-        result = act(
-            game,
-            'fill_listing',
-            user=game['bob'],
-            listing_id=listing['id'],
-            quantity=1,
-            account='tribe',
-            plot_id=target['id'],
-            tile_x=0,
-            tile_y=0,
-        )
-        bought = result['units'][0]
-        assert bought['tribe_id'] == 2 and bought['plot_id'] == target['id']
-        assert bought['target_id'] is None
-        tournament = fresh(game)
-        assert tournament.state['armory'] == []
-        assert tournament.state['tribes'][0]['treasury'] == 7
-        assert tournament.state['tribes'][1]['treasury'] == 13
-        verify_accounting(tournament)
-
-
 def test_food_crafting_recovers_harvesting_at_each_completed_item(country_game):
     from copy import deepcopy
 
@@ -930,61 +743,8 @@ def test_food_crafting_recovers_harvesting_at_each_completed_item(country_game):
     services._produce(once, game['start'] + timedelta(hours=1))
     for minute in range(1, 61):
         services._produce(frequent, game['start'] + timedelta(minutes=minute))
-    assert once.state['tribes'][0]['inventory']['timber'] == 9  # 3 minutes at half rate, then normal
-    assert frequent.state['tribes'][0]['inventory']['timber'] == 9
+    pack = str(citizen.pk)
+    assert once.state['players'][pack]['inventory']['timber'] == 9  # 3 minutes at half rate, then normal
+    assert frequent.state['players'][pack]['inventory']['timber'] == 9
     assert not once.state['tribes'][0]['hungry']
     assert not frequent.state['tribes'][0]['hungry']
-
-
-def test_queue_warning_accounts_for_earlier_deliveries(country_game):
-    game = country_game
-    plot, _ = resource_plot(game, 'timber')
-    seed_goods(game, personal={'stone': 90})
-    with freeze_time(game['start']):
-        first = act(
-            game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'], destination='personal'
-        )
-        assert not first['jobs'][-1]['storage_warning']
-        second = act(
-            game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'], destination='personal'
-        )
-        assert second['jobs'][-1]['storage_warning']
-
-
-def test_battle_attributes_weapons_to_elected_leader_at_settlement(country_game):
-    game = country_game
-    successor = add_citizen(game, 'next_leader')
-    seed_goods(game, inventory={'lumber': 4, 'leather': 2})
-    plot = land(game)
-    with freeze_time(game['start']):
-        act(game, 'queue_job', kind='craft', item='scorpion', quantity=1)
-    with freeze_time(game['start'] + timedelta(minutes=20)):
-        result = services.get_state(game['alice'], game['tournament'].pk)
-        unit = result['units'][0]
-        assert unit['controller_id'] == game['alice'].pk
-        tournament = fresh(game)
-        neighbour = next(
-            p for p in tournament.state['plots'] if p['id'] != plot['id'] and services.distance(plot, p) == 1
-        )
-        neighbour['tribe_id'] = 2
-        tournament.state['tribes'][0]['elections'].append(
-            {
-                'id': 2,
-                'opens_at': (game['start'] + timedelta(minutes=20)).isoformat(),
-                'closes_at': (game['start'] + timedelta(minutes=30)).isoformat(),
-                'closed': False,
-                'winner_id': None,
-                'votes': {str(game['alice'].pk): successor.pk, str(successor.pk): successor.pk},
-            }
-        )
-        tournament.save(update_fields=['state'])
-        act(game, 'deploy', unit_id=unit['id'], plot_id=plot['id'], tile_x=0, tile_y=0, target_id=2)
-    with freeze_time(game['tournament'].ends_at):
-        result = services.get_state(game['alice'], game['tournament'].pk)
-        assert result['units'][0]['controller_id'] == successor.pk
-        attack = result['battle']['attacks'][0]
-        assert attack['controller_id'] == successor.pk
-        assert attack['raw_damage'] == 12
-        with pytest.raises(ValidationError, match='ended'):
-            act(game, 'vote', candidate_id=game['alice'].pk)
-        assert services.get_state(game['alice'], game['tournament'].pk)['battle'] == result['battle']

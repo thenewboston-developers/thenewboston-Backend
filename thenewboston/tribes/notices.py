@@ -1,8 +1,9 @@
 """What a player is told about a tournament while they are away from it.
 
 A country tournament lasts days and is played in short visits, so the game says when something needs a player or
-has changed for them: a request to join and its answer, a removal, a work queue that ran empty, an election opening
-and its result, food running low or out, the final battle a day away, and the results.
+has changed for them: a request to join and its answer, a removal, a work queue that ran empty, a gather that
+stopped because the pack was full, an election opening and its result, food running low or out, the final battle a
+day away, and the results.
 
 No part of the game announces its own events. A `Watch` notes how a tournament stands before it changes, and its
 `report` compares that with how the tournament stands afterwards. Every way the same thing can happen is covered
@@ -45,6 +46,7 @@ CALLS_TO_ACT = (
     NotificationType.TRIBES_COUNTRY_HUNGRY,
     NotificationType.TRIBES_ELECTION_OPENED,
     NotificationType.TRIBES_FOOD_LOW,
+    NotificationType.TRIBES_GATHER_STOPPED,
     NotificationType.TRIBES_QUEUE_EMPTY,
 )
 
@@ -122,6 +124,7 @@ class Watch:
             },
             'homes': {member['id']: tribe for tribe in state.get('tribes', []) for member in tribe['members']},
             'status': self.tournament.status,
+            'stopped': {job['id'] for job in state.get('jobs', []) if job.get('stopped')},
             'working': working,
         }
 
@@ -411,15 +414,51 @@ class Watch:
 
     # Work queues
 
+    def _stopped_gathers(self, jobs, busy):
+        """Tell every gatherer whose pack filled up what their gather brought in before it stopped. Answers who was
+        told.
+
+        A gather ends early when its gatherer's pack has no room left, and does not come back. Several can end in one
+        stretch of time: with the pack full, each gather waiting in the queue ends as its turn comes.
+        """
+        actor_id = self.actor.pk if self.actor else None
+        stopped = {}
+        for job in jobs.values():
+            if job.get('stopped') == 'pack_full' and job['id'] not in self.before['stopped']:
+                stopped.setdefault(job['user_id'], []).append(job)
+        for user_id, gathers in stopped.items():
+            tribe = self.homes.get(user_id)
+            # A player whose own action filled their pack, or queued a gather with no room for it, is shown so at once
+            if tribe is None or user_id == actor_id:
+                continue
+            gathers.sort(key=lambda job: (job['end_at'], job['id']))
+            payload = self._payload(
+                NotificationType.TRIBES_GATHER_STOPPED,
+                tribe,
+                gathers=[
+                    {
+                        'item': job['item'],
+                        'gathered': job['completed'],
+                        'expected': job.get('expected_amount', job['quantity']),
+                    }
+                    for job in gathers
+                ],
+                # The stop is the news. A queue it left empty is said here rather than in a second notification.
+                queue_empty=user_id not in busy,
+            )
+            self._send([user_id], payload)
+        return {user_id for user_id in stopped if user_id != actor_id and user_id in self.homes}
+
     def _queues(self):
         jobs = {job['id']: job for job in self.state.get('jobs', [])}
         busy = {job['user_id'] for job in jobs.values() if _active(job)}
         actor_id = self.actor.pk if self.actor else None
+        told = self._stopped_gathers(jobs, busy)
         for user_id, job_ids in self.before['working'].items():
             tribe = self.homes.get(user_id)
             # Work the player stopped themselves, or lost with their place in a country, is no surprise to them
             done = [jobs[job_id] for job_id in job_ids if job_id in jobs and jobs[job_id]['status'] == 'completed']
-            if user_id in busy or user_id == actor_id or tribe is None or not done:
+            if user_id in busy or user_id == actor_id or user_id in told or tribe is None or not done:
                 continue
             last = max(done, key=lambda job: (job['end_at'], job['id']))
             payload = self._payload(

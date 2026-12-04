@@ -56,19 +56,30 @@ def test_places_carry_the_names_the_game_shows():
     assert wording.plot_name({'terrain': 'sea', 'x': 0, 'y': 0}) == 'Sea (1, 1)'
     assert wording.store('personal', 'timber') == 'their pack'
     assert wording.store('tribe', 'timber') == 'the warehouse'
-    assert wording.store('tribe', 'bread') == 'the silo'
-    assert wording.store('tribe', ['wheat', 'timber']) == 'the warehouse and the silo'
+    assert wording.store('tribe', 'bread') == 'the food store'
+    assert wording.store('tribe', ['wheat', 'timber']) == 'the warehouse and the food store'
     assert (wording.purse('personal'), wording.purse('tribe')) == ('their wallet', 'the treasury')
 
 
-def test_a_job_that_kept_nothing_says_so_in_the_right_number():
-    made = {'kind': 'craft', 'completed': 3, 'output_lost': 3}
-    assert wording.finished({**made, 'item': 'lumber'}) == 'finished crafting lumber. None of it found room.'
-    assert wording.finished({**made, 'item': 'stone_block'}) == (
-        'finished crafting stone blocks. None of them found room.'
+def test_finished_and_stopped_work_says_what_it_brought_in():
+    made = {'kind': 'craft', 'completed': 3}
+    assert wording.finished({**made, 'item': 'lumber'}) == 'crafted 3 lumber.'
+    assert wording.finished({**made, 'item': 'stone_block', 'completed': 1}) == 'crafted a stone block.'
+    gathered = {'kind': 'gather', 'item': 'timber', 'completed': 2}
+    assert wording.finished(gathered) == 'gathered 2 timber.'
+    # Ground that has run dry, in the right number
+    assert wording.finished({**gathered, 'completed': 0}) == (
+        'finished gathering timber. There was none left to gather.'
     )
-    assert wording.finished({**made, 'item': 'stone_block', 'output_lost': 2}) == 'crafted a stone block.'
-    assert wording.finished({**made, 'kind': 'gather', 'item': 'timber', 'output_lost': 1}) == 'gathered 2 timber.'
+    assert wording.finished({**gathered, 'item': 'animal_hide', 'completed': 0}) == (
+        'finished gathering animal hides. There were none left to gather.'
+    )
+    # A gather that ran out of room in the pack
+    assert wording.stopped({**gathered, 'completed': 10}) == 'gathered 10 timber and stopped: their pack was full.'
+    assert wording.stopped({**gathered, 'completed': 0}) == 'could not gather timber: their pack was full.'
+    assert wording.goods({'timber': 50}) == '50 timber'
+    assert wording.goods({'timber': 50, 'stone': 30, 'coal': 0}) == '50 timber and 30 stone'
+    assert wording.goods({'timber': 50, 'stone': 30, 'iron_ore': 1}) == '50 timber, 30 stone and 1 iron ore'
 
 
 def test_entries_nobody_caused_stand_alone_and_name_no_organizer(country_game):
@@ -93,7 +104,7 @@ def test_work_is_recorded_as_what_was_queued_and_what_it_made(country_game):
     with freeze_time(game['start']):
         act(game, 'queue_job', kind='build', item='farm', plot_id=plot['id'], tile_x=0, tile_y=0)
         act(game, 'queue_job', kind='craft', item='lumber', quantity=10, plot_id=plot['id'])
-        act(game, 'queue_job', kind='craft', item='barricade', plot_id=plot['id'], tile_x=15, tile_y=15)
+        act(game, 'queue_job', kind='build', item='barricade', plot_id=plot['id'], tile_x=15, tile_y=15)
     with freeze_time(game['start'] + timedelta(hours=3)):
         farm = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])['buildings'][0]
         state = act(game, 'queue_job', kind='upgrade', plot_id=plot['id'], building_id=farm['id'])
@@ -115,71 +126,50 @@ def test_work_is_recorded_as_what_was_queued_and_what_it_made(country_game):
     ]
 
 
-def test_goods_lost_to_a_full_pack_are_one_entry_when_the_job_ends(country_game):
-    game = country_game
-    seed_goods(game, inventory={'timber': 10}, personal={'stone': 100})
-    before = record(game['tournament'])
-    with freeze_time(game['start']):
-        act(
-            game, 'queue_job', kind='craft', item='lumber', quantity=5, plot_id=land(game)['id'], destination='personal'
-        )
-    # Each lumber is finished, finds the pack full and is lost on its own, and the record stays quiet meanwhile
-    for minutes in (2, 4, 6, 8):
-        with freeze_time(game['start'] + timedelta(minutes=minutes)):
-            state = services.get_state(game['alice'], game['tournament'].pk)
-        assert len(since(game, before)) == 1 and state['jobs'][-1]['output_lost'] == minutes // 2
-    with freeze_time(game['start'] + timedelta(minutes=10)):
-        services.get_state(game['alice'], game['tournament'].pk)
-    assert since(game, before) == [
-        (game['alice'].username, 'queued 5 lumber. Some may find no room and be lost.', 'work'),
-        (game['alice'].username, 'finished crafting lumber. None of it found room.', 'work'),
-        (game['alice'].username, 'lost 5 lumber: their pack was full.', 'work'),
-    ]
-
-
-def test_a_job_that_loses_part_of_its_goods_says_what_it_kept(country_game):
+def test_a_gather_that_fills_the_pack_is_recorded_once_with_what_it_brought_in(country_game):
     game = country_game
     seed_goods(game, personal={'stone': 96})
     plot, _ = resource_plot(game, 'timber')
     before = record(game['tournament'])
     with freeze_time(game['start']):
-        act(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'], destination='personal')
+        act(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'])
+    # The record stays quiet while the timber comes in, and says once what the gather kept when the pack fills
+    for minutes in (6, 12, 18):
+        with freeze_time(game['start'] + timedelta(minutes=minutes)):
+            services.get_state(game['alice'], game['tournament'].pk)
+        assert len(since(game, before)) == 1
     with freeze_time(game['start'] + timedelta(hours=1)):
         services.get_state(game['alice'], game['tournament'].pk)
     assert [text for _, text, _ in since(game, before)] == [
-        'queued gathering 10 timber. Some may find no room and be lost.',
-        'gathered 4 timber.',
-        'lost 6 timber: their pack was full.',
+        'queued gathering 10 timber.',
+        'gathered 4 timber and stopped: their pack was full.',
+    ]
+    # With no room at all the gather ends as it starts
+    with freeze_time(game['start'] + timedelta(hours=1)):
+        before = record(fresh(game))
+        act(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'])
+    assert [text for _, text, _ in since(game, before)] == [
+        'queued gathering 10 timber.',
+        'could not gather timber: their pack was full.',
     ]
 
 
-def test_goods_a_full_warehouse_sends_to_the_pack_are_recorded_as_kept(country_game):
+def test_crafted_goods_are_recorded_once_whichever_store_they_went_back_to(country_game):
     game = country_game
+    seed_goods(game, inventory={'timber': 10}, personal={'timber': 10, 'stone': 90})
+    before = record(game['tournament'])
     with freeze_time(game['start']):
-        state = services.get_state(game['alice'], game['tournament'].pk)
-        storage = next(tribe for tribe in state['tribes'] if tribe['id'] == 1)['storage']['materials']
-        seed_goods(game, inventory={'coal': storage['capacity'] - storage['used']}, personal={'stone': 96})
-        plot, _ = resource_plot(game, 'timber')
-        before = record(fresh(game))
-        act(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'], destination='tribe')
-    with freeze_time(game['start'] + timedelta(hours=1)):
+        act(game, 'queue_job', kind='craft', item='lumber', quantity=5, source='personal')
+        act(game, 'queue_job', kind='craft', item='lumber', quantity=5, source='tribe')
+    for minutes in (2, 4, 6, 8):
+        with freeze_time(game['start'] + timedelta(minutes=minutes)):
+            services.get_state(game['alice'], game['tournament'].pk)
+        assert len(since(game, before)) == 2
+    with freeze_time(game['start'] + timedelta(minutes=20)):
         services.get_state(game['alice'], game['tournament'].pk)
-    assert [text for _, text, _ in since(game, before)] == [
-        'queued gathering 10 timber. Some may find no room and be lost.',
-        'gathered 4 timber.',
-        'put 4 timber in their pack and lost 6: the warehouse and then their pack were full.',
-    ]
-    with freeze_time(game['start'] + timedelta(hours=1)):
-        seed_goods(game, personal={'stone': 0})
-        before = record(fresh(game))
-        act(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'], destination='tribe')
-    with freeze_time(game['start'] + timedelta(hours=2)):
-        services.get_state(game['alice'], game['tournament'].pk)
-    assert [text for _, text, _ in since(game, before)] == [
-        'queued gathering 10 timber. The warehouse may be full by then, so some may go to their pack.',
-        'gathered 10 timber.',
-        'put 10 timber in their pack: the warehouse was full.',
-    ]
+    assert [text for _, text, _ in since(game, before)] == ['queued 5 lumber.', 'queued 5 lumber.'] + [
+        'crafted 5 lumber.'
+    ] * 2
 
 
 def test_goods_and_tnb_are_recorded_by_where_they_went(country_game):
@@ -208,10 +198,10 @@ def test_goods_and_tnb_are_recorded_by_where_they_went(country_game):
         (alice, 'took 40 TNB out of the treasury.', 'stores'),
         (alice, 'moved 20 timber from their pack to the warehouse.', 'stores'),
         (alice, 'moved 37 stone blocks from the warehouse to their pack.', 'stores'),
-        (alice, 'gave 5 bread from the silo to mason.', 'stores'),
-        (alice, 'sent 1 bread from the silo to India.', 'stores'),
+        (alice, 'gave 5 bread from the food store to mason.', 'stores'),
+        (alice, 'sent 1 bread from the food store to India.', 'stores'),
     ]
-    assert since(game, abroad, 2) == [(alice, 'sent 1 bread from United States to the silo.', 'stores')]
+    assert since(game, abroad, 2) == [(alice, 'sent 1 bread from United States to the food store.', 'stores')]
 
 
 def test_trades_are_recorded_on_both_sides_without_order_numbers(country_game):
@@ -269,7 +259,7 @@ def test_land_and_weapons_are_recorded_by_plot_name_and_country(country_game):
     with freeze_time(game['start']):
         act(game, 'treasury_deposit', amount=100)
         act(game, 'purchase_land', plot_id=near['id'])
-        act(game, 'queue_job', kind='craft', item='scorpion', quantity=1)
+        act(game, 'queue_job', kind='build', item='scorpion', plot_id=plot['id'], tile_x=0, tile_y=0)
     with freeze_time(game['start'] + timedelta(hours=12)):
         unit = services.get_state(game['alice'], game['tournament'].pk)['units'][0]
         place = {'unit_id': unit['id'], 'plot_id': plot['id'], 'tile_x': 0, 'tile_y': 0}
@@ -277,15 +267,27 @@ def test_land_and_weapons_are_recorded_by_plot_name_and_country(country_game):
         act(game, 'deploy', **place, target_id=2)
         act(game, 'deploy', **place, target_id=2)
         act(game, 'deploy', **{**place, 'tile_x': 4})
+        act(game, 'deploy', **{**place, 'tile_x': 4}, target_id=None)
+        act(game, 'deploy', **place, target_id=2)
+        # India's nearest land is out of a scorpion's reach from the capital, so the aim does not survive the move
+        fields = [home for home in homes if home['terrain'] == 'land']
+        far = max(fields, key=lambda home: (services.distance(home, neighbour), -home['id']))
+        act(game, 'deploy', unit_id=unit['id'], plot_id=far['id'], tile_x=12, tile_y=12)
     alice, where = game['alice'].username, wording.plot_name(plot)
     assert since(game, before)[1:] == [
         (alice, f'started a claim on {wording.plot_name(near)}. Its cost is set aside until it is settled.', 'land'),
-        (alice, 'queued a scorpion.', 'work'),
+        (alice, f'queued a scorpion on {where}.', 'work'),
         (alice, f'settled {wording.plot_name(near)}. It now belongs to the country.', 'land'),
-        (alice, 'built a scorpion. It waits in the armory for the leader to place it.', 'work'),
-        (alice, f'placed a scorpion on {where}. No target yet.', 'land'),
+        (alice, f'built a scorpion on {where}.', 'work'),
         (alice, f'aimed the scorpion on {where} at India.', 'land'),
-        (alice, f'moved a scorpion to {where}. It has no target.', 'land'),
+        (alice, f'moved a scorpion to {where}, aimed at India.', 'land'),
+        (alice, f'took the scorpion on {where} off its target.', 'land'),
+        (alice, f'moved a scorpion to {where}, aimed at India.', 'land'),
+        (
+            alice,
+            f'moved a scorpion to {wording.plot_name(far)}. India is out of range from there, so it has no target.',
+            'land',
+        ),
     ]
 
 
@@ -433,7 +435,7 @@ def test_entries_written_before_the_change_are_reworded(country_game):
         (name, 'placed a scorpion on Land (17, 11), aimed at India.', 'land'),
         (name, 'placed a stone wall on Land (17, 11).', 'land'),
         (name, 'moved 37 stone blocks from the warehouse to their pack.', 'stores'),
-        (name, 'sent 2 bread from the silo to India.', 'stores'),
+        (name, 'sent 2 bread from the food store to India.', 'stores'),
         (None, f'The organizer placed local_mei in {country}.', 'tribe'),
         (name, 'listed 30 iron ingots from the warehouse for sale at 4 TNB each.', 'market'),
         (name, 'posted an order to buy an axe at 9 TNB, paid from their wallet.', 'market'),
@@ -450,6 +452,7 @@ def test_entries_written_before_the_change_are_reworded(country_game):
         (name, 'agreed to a fee of up to 40 TNB for newcomer’s invitation.', 'tribe'),
         (name, 'put 10 lumber in their pack: the warehouse was full.', 'work'),
         (name, 'put 4 timber in their pack and lost 3: the warehouse and then their pack were full.', 'work'),
+        # The tail of an old overflow entry is kept word for word. The next migration renames the silo in it.
         (name, 'lost 10 wheat: the silo and their pack were full.', 'work'),
         (name, 'lost 10 timber: their pack was full.', 'work'),
         (None, 'The tournament began. Every founding citizen has a house and three days of food.', 'tribe'),
@@ -482,7 +485,7 @@ def test_the_same_old_loss_written_many_times_becomes_one_entry(country_game):
     assert record(tournament) == [
         (leader.username, 'lost 3 lumber: the warehouse was full.', 'work'),
         ('second', 'lost 4 timber: their pack was full.', 'work'),
-        (leader.username, 'lost 3 bread: the silo was full.', 'work'),
+        (leader.username, 'lost 3 bread: the food store was full.', 'work'),
         (leader.username, 'finished crafting lumber.', 'work'),
         (leader.username, 'lost 1 lumber: the warehouse was full.', 'work'),
     ]

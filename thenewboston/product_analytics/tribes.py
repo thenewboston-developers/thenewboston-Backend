@@ -16,6 +16,7 @@ from .game_context import remember_identity, saved_identity
 PRODUCTIVE_ACTIONS = {
     'queue_job',
     'collect_building',
+    'collect_all',
     'speed_up',
     'purchase_land',
     'create_listing',

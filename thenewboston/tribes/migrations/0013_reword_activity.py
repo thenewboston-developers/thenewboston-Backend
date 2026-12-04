@@ -75,7 +75,7 @@ def tnb(text):
 def store(place, word):
     if place == PACK:
         return PACK
-    return 'the silo' if word in FOOD else 'the warehouse'
+    return 'the food store' if word in FOOD else 'the warehouse'
 
 
 def work(word):

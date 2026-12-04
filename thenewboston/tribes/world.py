@@ -3,13 +3,13 @@
 import hashlib
 import math
 import random
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
 from rest_framework.exceptions import ValidationError
 
 from .countries import COUNTRIES
 from .models import PlotState
-from .rules import BUILDINGS, DEFENSE_SIZES, FINITE, LAND, RESOURCES, TILE_SIZE, UNITS
+from .rules import BUILDINGS, DEFENSE_SIZES, FINITE, LAND, RESOURCES, TILE_SIZE, TOWN, UNITS
 
 
 def layout(tournament, plot):
@@ -108,7 +108,7 @@ def validate_placement(tournament, plot, item, x, y, row, excluding=None):
         raise ValidationError('Choose tiles inside this plot.')
     sea = item == 'war_galley' or item == 'dock'
     if sea != (plot['terrain'] == 'sea'):
-        raise ValidationError('Docks and war galleys need sea; all other buildings and weapons need land.')
+        raise ValidationError('Docks and war galleys need sea. Every other building, weapon and defense needs land.')
     for entity in row.buildings:
         if entity['id'] == excluding:
             continue
@@ -129,10 +129,10 @@ def validate_placement(tournament, plot, item, x, y, row, excluding=None):
 
 
 def founding_plots(plots, tribe):
-    """The land a country's first houses stand on: its capital, then the rest of its home land outwards from there.
+    """The land a country's town stands on: its capital, then the rest of its home land outwards from there.
 
-    The capital is the home land plot nearest the middle of the home land. The website finds it by the same rule and
-    opens the map there, so the two must keep agreeing.
+    The capital is chosen once, at kickoff, and kept with the country as `capital_id`. Until it is chosen, the home
+    land plot nearest the middle of the home land comes first.
     """
     land = [
         p
@@ -141,16 +141,21 @@ def founding_plots(plots, tribe):
     ]
     if not land:
         return []
-    x = sum(p['x'] for p in land) / len(land)
-    y = sum(p['y'] for p in land) / len(land)
-    capital = min(land, key=lambda p: math.hypot(p['x'] - x, p['y'] - y))
+    capital = next((p for p in land if p['id'] == tribe.get('capital_id')), None)
+    if capital is None:
+        x = sum(p['x'] for p in land) / len(land)
+        y = sum(p['y'] for p in land) / len(land)
+        capital = min(land, key=lambda p: math.hypot(p['x'] - x, p['y'] - y))
     return sorted(land, key=lambda p: (math.hypot(p['x'] - capital['x'], p['y'] - capital['y']), p['id']))
 
 
-def house_sites(tournament, plot, row):
-    """Free ground for houses on this plot, clear of mineral veins, as (x, y) corners in the order a settlement grows:
-    outwards from the north-west corner, where every land plot has ground for homes."""
-    size = footprint('house')
+def town_sites(tournament, plot, row, size):
+    """Free ground on this plot for a founding building `size` tiles wide, clear of mineral veins, as (x, y) corners
+    in the order a settlement grows: outwards from the north-west corner, where every land plot has ground for homes.
+
+    A site never straddles two of the plot's 4x4 cells, so houses stand four to a cell and a larger building has a
+    cell of its own.
+    """
     tiles, veins = layout(tournament, plot)
     taken = {(t['x'], t['y']) for t in tiles if veins[t['vein_id']]['resource'] in FINITE}
     for entity in row.buildings:
@@ -159,16 +164,29 @@ def house_sites(tournament, plot, row):
             for x in range(entity['x'], entity['x'] + entity['size'])
             for y in range(entity['y'], entity['y'] + entity['size'])
         )
+    corners = [cell + offset for cell in range(0, TILE_SIZE, 4) for offset in range(0, 4 - size + 1, size)]
     sites = [
         (x, y)
-        for y in range(0, TILE_SIZE - size + 1, size)
-        for x in range(0, TILE_SIZE - size + 1, size)
+        for y in corners
+        for x in corners
         if not any((x + dx, y + dy) in taken for dx in range(size) for dy in range(size))
     ]
     # Whole 4x4 cells fill one after another, the nearest to the corner first
     return sorted(
         sites, key=lambda site: (max(site[0] // 4, site[1] // 4), site[1] // 4, site[0] // 4, site[1], site[0])
     )
+
+
+def holds_town(tournament, plot, row):
+    """Whether this plot has clear ground for a warehouse, a food store and a treasury together."""
+    standing = SimpleNamespace(buildings=list(row.buildings))
+    for item in TOWN:
+        size = footprint(item)
+        sites = town_sites(tournament, plot, standing, size)
+        if not sites:
+            return False
+        standing.buildings.append({'x': sites[0][0], 'y': sites[0][1], 'size': size})
+    return True
 
 
 def deposit_for(tournament, plot, entity):
