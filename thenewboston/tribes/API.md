@@ -52,7 +52,7 @@ All IDs are integers. Accounts are `personal` (pack/wallet) or `tribe` (country 
 | `purchase_land` | `plot_id`, adjacent unclaimed land or sea; country costs and time come from catalog |
 | `collect_building` | `plot_id`, `building_id`; collects into country warehouse/silo |
 | `demolish_building` | `plot_id`, `building_id`, leader only; no refund; finished houses cannot be demolished |
-| `speed_up` | `job_id`, `account`; building construction/upgrades only, ceil(remaining seconds/60) TNB; the builder's unstarted work behind it moves up |
+| `speed_up` | `job_id`, `account`, optional `max_price`; building construction/upgrades only. Costs ceil(seconds until the job's `end_at`/60) TNB, at least 1, so work still waiting in the queue also pays for its wait. Rejected without payment when the price is above `max_price`, the price the payer was shown. The builder's unstarted work behind it moves up |
 | `deploy` | `unit_id`, `plot_id`, `tile_x`, `tile_y`, optional `target_id`; leader only |
 | `create_listing` | `kind` sell/buy, `item`, `quantity`, `price`, `account`; weapons require `unit_id` and country account |
 | `cancel_listing` | `listing_id` |

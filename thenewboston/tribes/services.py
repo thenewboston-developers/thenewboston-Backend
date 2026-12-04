@@ -1664,6 +1664,15 @@ def _settle(tournament, tribe, user, data, now):
     )
 
 
+def _finish_price(job, now):
+    """What finishing building work at once costs: 1 TNB for each minute until the work is due to end.
+
+    Work that still waits in its builder's queue is charged for that wait as well, because paying skips it. A started
+    minute counts as a whole one and the least is 1 TNB.
+    """
+    return max(1, math.ceil((parse_datetime(job['end_at']) - now).total_seconds() / 60))
+
+
 def _manage_building(tournament, tribe, user, action, data, now):
     if action == 'speed_up':
         job = _find(tournament.state['jobs'], _integer(data, 'job_id'), 'Job')
@@ -1671,8 +1680,14 @@ def _manage_building(tournament, tribe, user, action, data, now):
             raise ValidationError('Only building construction and upgrades can be sped up.')
         if job['status'] not in ('queued', 'working'):
             raise ValidationError('This building work is already finished.')
-        remaining = max(0, (parse_datetime(job['end_at']) - now).total_seconds())
-        price = max(1, math.ceil(remaining / 60))
+        price = _finish_price(job, now)
+        # The price follows the queue, so it can rise after it was shown: the builder may have moved the work later.
+        # A payer who names the price they agreed to is never charged more than that.
+        if data.get('max_price') is not None and price > _integer(data, 'max_price'):
+            raise ValidationError(
+                f'Finishing the {_name(job["item"])} now costs {price} TNB, more than the {data["max_price"]} TNB '
+                'you agreed to. Nothing was paid. Check the new price and confirm again.'
+            )
         account = _choice(data, 'account', ('personal', 'tribe'), 'personal')
         wallets = _wallets(tournament, [user.pk]) if account == 'personal' else {}
         _pay(tournament, tribe, user.pk, account, price, wallets, 'construction_speed_up')
@@ -2055,9 +2070,7 @@ def _serialize(tournament, user, request=None):
         for key in PRIVATE_JOB_KEYS:
             job.pop(key, None)
         if job['kind'] in ('build', 'upgrade') and job['status'] in ('queued', 'working'):
-            job['speed_up_price'] = max(
-                1, math.ceil((parse_datetime(job['end_at']) - timezone.now()).total_seconds() / 60)
-            )
+            job['speed_up_price'] = _finish_price(job, timezone.now())
         jobs.append(job)
     units = _units(tournament)
     for unit in units:
