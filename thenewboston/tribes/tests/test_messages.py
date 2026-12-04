@@ -63,7 +63,7 @@ def test_the_author_can_reword_a_letter_and_both_tribes_see_that_it_was_edited(t
     assert edited['created_at'] == message['created_at']
     received = message_for(game, 'bob', message['id'])
     assert (received['text'], received['edited_at']) == ('We may.', edited['edited_at'])
-    assert activity(game, 'alice')[-1] == 'Edited a message to India.'
+    assert activity(game, 'alice')[-1] == 'edited a letter to India.'
     assert activity(game, 'bob') == []
 
 
@@ -74,7 +74,7 @@ def test_an_edit_that_changes_nothing_is_not_stamped(tribes_game):
     state = action(game['alice'], game['tournament'], 'edit_message', message_id=message['id'], text=message['text'])
 
     assert state['messages'][-1]['edited_at'] is None
-    assert activity(game, 'alice')[-1] == 'Sent a message to United States.'
+    assert activity(game, 'alice')[-1] == 'wrote in the country chat.'
 
 
 @pytest.mark.parametrize('text', ['', '   ', 'x' * 2001, None, 5])
@@ -103,7 +103,7 @@ def test_a_deleted_message_leaves_an_empty_entry_and_its_words_are_gone_for_good
     page = game['bob'].get('/api/tribes/messages', {'tournament_id': game['tournament'].pk}).data['results']
     assert (page[0]['text'], page[0]['deleted_at']) == ('', deleted['deleted_at'])
     assert '500 TNB' not in str(Tournament.objects.get(pk=game['tournament'].pk).state['messages'])
-    assert activity(game, 'alice')[-1] == 'Deleted a message to India.'
+    assert activity(game, 'alice')[-1] == 'deleted a letter to India.'
     # Nothing more can be done with it
     for name, fields in (
         ('edit_message', {'text': 'Again'}),
@@ -154,7 +154,7 @@ def test_reactions_are_counted_per_player_and_the_same_emoji_again_takes_one_bac
     state = action(game['alice'], game['tournament'], 'react_message', message_id=message['id'], emoji='🔥')
     assert state['messages'][-1]['reactions'] == [{'emoji': '🤝', 'user_ids': [alice_id]}]
     # Reactions are not part of the tribe's activity record
-    assert activity(game, 'alice') == ['Sent a message to India.']
+    assert activity(game, 'alice') == ['sent a letter to India.']
     assert activity(game, 'bob') == []
 
 

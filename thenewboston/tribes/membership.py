@@ -328,7 +328,7 @@ def _new_application(tournament, tribe, user, action, data, now):
         tournament,
         target['id'],
         user.pk,
-        f'{applicant.username} was invited to join.' if inviter_id else f'{applicant.username} applied to join.',
+        f'invited {applicant.username} to join.' if inviter_id else 'applied to join.',
     )
 
 
@@ -378,19 +378,21 @@ def _join(tournament, application, target, now, user, data):
         _cancel_membership_work(tournament, old, applicant.pk, now)
         old['members'] = [member for member in old['members'] if member['id'] != applicant.pk]
         withdraw_ballots(old, applicant.pk)
-        _log(tournament, old['id'], applicant.pk, f'{applicant.username} moved to {target["name"]}.')
+        _log(tournament, old['id'], applicant.pk, f'moved to {target["name"]}.')
     _player(state, applicant)
     target['members'].append({'id': applicant.pk, 'username': applicant.username})
     TournamentParticipant.objects.get_or_create(tournament=tournament, user=applicant)
     application['status'] = 'accepted'
     application['payer'] = payer
     application['fee'] = fee
-    _log(
-        tournament,
-        target['id'],
-        applicant.pk,
-        f'{applicant.username} joined {target["name"]}; immigration fee {fee} TNB, paid by {payer}.',
-    )
+    if not fee:
+        paid = '.'
+    elif payer == 'personal':
+        paid = f' and paid the {fee:,} TNB immigration fee.'
+    else:
+        inviter = next((member['username'] for member in target['members'] if member['id'] == payer_id), 'The inviter')
+        paid = f'. {"The treasury" if payer == "tribe" else inviter} paid the {fee:,} TNB immigration fee.'
+    _log(tournament, target['id'], applicant.pk, f'joined {target["name"]}{paid}')
 
 
 def membership_action(tournament, tribe, user, action, data, now):
@@ -419,7 +421,7 @@ def membership_action(tournament, tribe, user, action, data, now):
         member = removable_member(tribe, user, data, now)
         _cancel_membership_work(tournament, tribe, member['id'], now)
         tribe['members'].remove(member)
-        _log(tournament, tribe['id'], user.pk, f'{member["username"]} was removed without an immigration fee.')
+        _log(tournament, tribe['id'], user.pk, f'removed {member["username"]} from the country.')
         return True
     application = _find(state['applications'], _integer(data, 'application_id'), 'Application')
     if application['status'] != 'pending':
@@ -431,13 +433,9 @@ def membership_action(tournament, tribe, user, action, data, now):
         if data.get('max_fee') is None:
             raise ValidationError('max_fee is required.')
         application['max_fee'] = _fee_limit(data, immigration_fee(target))
-        _log(
-            tournament,
-            target['id'],
-            user.pk,
-            f'{user.username} agreed to a fee of up to {application["max_fee"]} TNB for {application["username"]}'
-            f"'s {application['kind']}.",
-        )
+        whose = 'their own' if application['user_id'] == user.pk else f'{application["username"]}’s'
+        fee = f'{application["max_fee"]:,} TNB'
+        _log(tournament, target['id'], user.pk, f'agreed to a fee of up to {fee} for {whose} {application["kind"]}.')
         return True
     if action == 'withdraw_invite':
         if application['kind'] != 'invitation':
@@ -445,7 +443,7 @@ def membership_action(tournament, tribe, user, action, data, now):
         if user.pk not in (application['inviter_id'], target['leader_id']):
             raise PermissionDenied('Only the inviter or the elected leader can withdraw this invitation.')
         application['status'] = 'withdrawn'
-        _log(tournament, target['id'], user.pk, f"{application['username']}'s invitation was withdrawn.")
+        _log(tournament, target['id'], user.pk, f'withdrew the invitation sent to {application["username"]}.')
         return True
     if action in ('approve_join', 'reject_join'):
         _leader(target, user.pk)
@@ -463,5 +461,11 @@ def membership_action(tournament, tribe, user, action, data, now):
     else:
         status = {'reject_join': 'rejected', 'decline_invite': 'declined', 'cancel_application': 'cancelled'}[action]
         application['status'] = status
-        _log(tournament, target['id'], user.pk, f"{application['username']}'s {application['kind']} was {status}.")
+        # The leader turns an application down; the player themself declines an invitation or takes an application back
+        outcome = {
+            'reject_join': f'turned down {application["username"]}’s application to join.',
+            'decline_invite': 'declined the invitation to join.',
+            'cancel_application': 'withdrew their application to join.',
+        }[action]
+        _log(tournament, target['id'], user.pk, outcome)
     return True

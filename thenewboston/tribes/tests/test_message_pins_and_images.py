@@ -108,8 +108,8 @@ def test_a_pinned_letter_is_pinned_for_both_tribes_and_says_who_pinned_it(tribes
         assert [(entry['id'], entry['text'], entry['pinned']) for entry in pinned] == [
             (message['id'], 'We will never attack you.', pin)
         ]
-    assert activity(game, 'bob') == ['Pinned a message in the letters with United States.']
-    assert activity(game, 'alice') == ['Sent a message to India.']
+    assert activity(game, 'bob') == ['pinned a message in the letters with United States.']
+    assert activity(game, 'alice') == ['sent a letter to India.']
 
 
 def test_a_pin_in_tribe_chat_stays_with_the_tribe(tribes_game):
@@ -120,7 +120,7 @@ def test_a_pin_in_tribe_chat_stays_with_the_tribe(tribes_game):
 
     assert pinned_ids(game, 'alice') == [message['id']]
     assert pinned_ids(game, 'bob') == []
-    assert activity(game, 'alice')[-1] == 'Pinned a message in the country chat.'
+    assert activity(game, 'alice')[-1] == 'pinned a message in the country chat.'
 
 
 def test_anyone_in_the_conversation_can_take_a_pin_off(tribes_game):
@@ -132,7 +132,7 @@ def test_anyone_in_the_conversation_can_take_a_pin_off(tribes_game):
 
     assert state['messages'][-1]['pinned'] is None
     assert pinned_ids(game, 'alice') == pinned_ids(game, 'bob') == []
-    assert activity(game, 'bob') == ['Unpinned a message in the letters with United States.']
+    assert activity(game, 'bob') == ['unpinned a message in the letters with United States.']
 
 
 def test_pinning_or_unpinning_twice_changes_nothing(tribes_game):
@@ -144,7 +144,7 @@ def test_pinning_or_unpinning_twice_changes_nothing(tribes_game):
     second = action(game['alice'], game['tournament'], 'pin_message', message_id=message['id'])
 
     assert second['messages'][-1]['pinned'] == first['messages'][-1]['pinned']
-    assert activity(game, 'alice') == ['Sent a message to United States.', 'Pinned a message in the country chat.']
+    assert activity(game, 'alice') == ['wrote in the country chat.', 'pinned a message in the country chat.']
 
 
 def test_a_tribe_outside_a_conversation_cannot_pin_in_it(tribes_game, outsider):  # noqa: F811

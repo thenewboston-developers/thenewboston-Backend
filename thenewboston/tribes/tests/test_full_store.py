@@ -59,7 +59,7 @@ def test_a_full_warehouse_sends_gathered_goods_to_the_workers_pack(country_game)
     job = services.get_state(game['alice'], game['tournament'].pk)['jobs'][-1]
     assert (job['status'], job['completed'], job['output_to_pack']) == ('completed', 10, 10)
     assert 'output_lost' not in job
-    assert reports(game) == ['Put 10 gathered timber in their pack: the warehouse was full.']
+    assert reports(game) == ['put 10 timber in their pack: the warehouse was full.']
 
 
 def test_goods_are_lost_only_when_the_pack_is_full_as_well(country_game):
@@ -73,9 +73,7 @@ def test_goods_are_lost_only_when_the_pack_is_full_as_well(country_game):
     assert (country['timber'], pack['timber']) == (3, 4)
     job = services.get_state(game['alice'], game['tournament'].pk)['jobs'][-1]
     assert (job['completed'], job['output_to_pack'], job['output_lost']) == (10, 4, 3)
-    assert reports(game) == [
-        'Put 4 gathered timber in their pack and lost 3: the warehouse and then their pack were full.'
-    ]
+    assert reports(game) == ['put 4 timber in their pack and lost 3: the warehouse and then their pack were full.']
 
 
 def test_goods_that_fit_nowhere_are_reported_once_as_lost(country_game):
@@ -87,7 +85,7 @@ def test_goods_that_fit_nowhere_are_reported_once_as_lost(country_game):
         with freeze_time(game['start'] + timedelta(minutes=minutes)):
             country, pack = stores(game)
     assert country.get('timber', 0) == pack.get('timber', 0) == 0
-    assert reports(game) == ['Lost 10 gathered timber: the warehouse and their pack were full.']
+    assert reports(game) == ['lost 10 timber: the warehouse and their pack were full.']
 
 
 def test_food_overflows_from_the_silo_and_ignores_room_in_the_warehouse(country_game):
@@ -99,7 +97,7 @@ def test_food_overflows_from_the_silo_and_ignores_room_in_the_warehouse(country_
         country, pack = stores(game)
     assert country.get('wheat', 0) == 0
     assert pack['wheat'] == 10
-    assert reports(game) == ['Put 10 gathered wheat in their pack: the silo was full.']
+    assert reports(game) == ['put 10 wheat in their pack: the silo was full.']
 
 
 def test_a_full_pack_does_not_send_goods_to_the_country(country_game):
@@ -113,7 +111,7 @@ def test_a_full_pack_does_not_send_goods_to_the_country(country_game):
     assert country.get('timber', 0) == pack.get('timber', 0) == 0
     job = services.get_state(game['alice'], game['tournament'].pk)['jobs'][-1]
     assert (job.get('output_to_pack', 0), job['output_lost']) == (0, 10)
-    assert reports(game) == ['Lost 10 gathered timber: their pack was full.']
+    assert reports(game) == ['lost 10 timber: their pack was full.']
 
 
 def test_crafted_goods_overflow_into_the_pack_with_one_report_for_the_whole_job(country_game):
@@ -139,7 +137,7 @@ def test_crafted_goods_overflow_into_the_pack_with_one_report_for_the_whole_job(
             country, pack = stores(game)
     assert country.get('lumber', 0) == 0
     assert (pack['lumber'], pack['timber']) == (10, 0)
-    assert reports(game) == ['Put 10 crafted lumber in their pack: the warehouse was full.']
+    assert reports(game) == ['put 10 lumber in their pack: the warehouse was full.']
 
 
 def test_cancelled_work_reports_what_it_had_already_put_elsewhere(country_game):
@@ -151,7 +149,7 @@ def test_cancelled_work_reports_what_it_had_already_put_elsewhere(country_game):
         act(game, 'cancel_job', job_id=job['id'])
         _, pack = stores(game)
     assert pack['timber'] == 10
-    assert reports(game) == ['Put 10 gathered timber in their pack: the warehouse was full.']
+    assert reports(game) == ['put 10 timber in their pack: the warehouse was full.']
 
 
 def test_work_with_room_reports_nothing(country_game):

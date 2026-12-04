@@ -32,7 +32,7 @@ from thenewboston.product_analytics.tribes import (
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
-from . import world
+from . import wording, world
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
 from .images import prepare_cover_image, prepare_message_image
@@ -135,8 +135,13 @@ def _player(state, user):
     )
 
 
-def _log(tournament, tribe_id, user_id, text):
-    return Activity.objects.create(tournament=tournament, tribe_id=tribe_id, user_id=user_id, text=text)
+def _log(tournament, tribe_id, user_id, text, topic='tribe'):
+    """Write one entry of a country's record. `wording` says how its text is put."""
+    return Activity.objects.create(tournament=tournament, tribe_id=tribe_id, user_id=user_id, text=text, topic=topic)
+
+
+def _plot(tournament, plot_id):
+    return next((plot for plot in tournament.state['plots'] if plot['id'] == plot_id), None)
 
 
 def _name(item):
@@ -443,20 +448,23 @@ def _change_message(tournament, tribe, user, action, data, now, request=None):
     if message['user_id'] != user.pk:
         raise PermissionDenied('Only the author can change a message.')
     target = next((t for t in tournament.state['tribes'] if t['id'] == message['to_tribe_id']), None)
-    target_name = target['name'] if target else 'a tribe that has left'
+    if message['to_tribe_id'] == message['from_tribe_id']:
+        written = 'a message in the country chat'
+    else:
+        written = f'a letter to {target["name"] if target else "a country that has left"}'
     if action == 'edit_message':
         # The pictures of a message stay as they were sent, and a message of pictures needs no words
         text = _text(data, 'text', 2000, required=not message.get('images'))
         if text == message['text']:
             return
         message.update(text=text, edited_at=now.isoformat())
-        _log(tournament, tribe['id'], user.pk, f'Edited a message to {target_name}.')
+        _log(tournament, tribe['id'], user.pk, f'edited {written}.')
     else:
         MessageImage.objects.filter(tournament=tournament, message_id=message['id']).delete()
         _delete_files([image['image'] for image in message.get('images', [])])
         message.update(text='', edited_at=None, deleted_at=now.isoformat(), reactions=[], images=[])
         message.pop('pinned', None)
-        _log(tournament, tribe['id'], user.pk, f'Deleted a message to {target_name}.')
+        _log(tournament, tribe['id'], user.pk, f'deleted {written}.')
     _tag(tournament, message, user, request)
 
 
@@ -482,8 +490,8 @@ def _pin_message(tournament, tribe, user, message, pin, now):
     if other_id is None:
         place = 'the country chat'
     else:
-        place = f'the letters with {other["name"] if other else "a tribe that has left"}'
-    _log(tournament, tribe['id'], user.pk, f'{"Pinned" if pin else "Unpinned"} a message in {place}.')
+        place = f'the letters with {other["name"] if other else "a country that has left"}'
+    _log(tournament, tribe['id'], user.pk, f'{"pinned" if pin else "unpinned"} a message in {place}.')
 
 
 def activity_page(user, tournament_id, before=None, request=None):
@@ -493,7 +501,7 @@ def activity_page(user, tournament_id, before=None, request=None):
         raise NotFound('Tournament not found.')
     tribe = _tribe(tournament.state, user.pk, required=False)
     if tribe is None:
-        raise PermissionDenied('Activity is private to this tournament’s tribe members.')
+        raise PermissionDenied('A country’s record is private to its citizens.')
     query = (
         tournament.activity.filter(tribe_id=tribe['id'], pk__gte=tournament.state.get('activity_start_id', 0))
         .select_related('user')
@@ -510,6 +518,7 @@ def activity_page(user, tournament_id, before=None, request=None):
             'username': row.user.username if row.user else 'Tribes',
             'avatar': _media_url(row.user.avatar.name, request) if row.user else None,
             'text': row.text,
+            'topic': row.topic,
             'created_at': row.created_at.isoformat(),
         }
         for row in rows[:100]
@@ -524,7 +533,7 @@ def messages_page(user, tournament_id, before=None, request=None, tribe_id=None)
         raise NotFound('Tournament not found.')
     tribe = _tribe(tournament.state, user.pk, required=False)
     if tribe is None:
-        raise PermissionDenied('Correspondence is private to this tournament’s tribe members.')
+        raise PermissionDenied('Correspondence is private to the citizens of this tournament’s countries.')
     rows = sorted(
         (
             message
@@ -552,7 +561,7 @@ def upload_message_image(user, tournament_id, image, request=None):
     if tournament.status == 'finished' or timezone.now() >= tournament.ends_at:
         raise ValidationError('This tournament has ended.')
     if _tribe(tournament.state, user.pk, required=False) is None:
-        raise PermissionDenied('Correspondence is private to this tournament’s tribe members.')
+        raise PermissionDenied('Correspondence is private to the citizens of this tournament’s countries.')
     unsent = MessageImage.objects.filter(tournament=tournament, owner=user, message_id__isnull=True).count()
     if unsent >= MAX_UNSENT_MESSAGE_IMAGES:
         raise ValidationError('You have too many pictures that were not sent with a message. Try again later.')
@@ -592,7 +601,7 @@ def mark_messages_read(user, tournament_id, tribe_id, message_id):
     tournament = _locked_tournament(tournament_id)
     own = _tribe(tournament.state, user.pk, required=False)
     if own is None:
-        raise PermissionDenied('Correspondence is private to this tournament’s tribe members.')
+        raise PermissionDenied('Correspondence is private to the citizens of this tournament’s countries.')
     message = next(
         (
             row
@@ -751,23 +760,21 @@ def _deliver_output(tournament, tribe, job, amount):
 
 
 def _report_overflow(tournament, tribe, job):
-    """One activity line for everything a job could not put where it was sent."""
+    """One record entry for everything a job could not put where it was sent."""
     to_pack, lost = job.get('output_to_pack', 0), job.get('output_lost', 0)
     if not to_pack and not lost:
         return
-    goods = f'{"gathered" if job["kind"] == "gather" else "crafted"} {_name(job["item"])}'
-    store = (
-        'their pack' if job['destination'] == 'personal' else f'the {"silo" if job["item"] in FOOD else "warehouse"}'
-    )
+    item, store = job['item'], wording.store(job['destination'], job['item'])
     if job['destination'] == 'personal':
-        text = f'Lost {lost} {goods}: {store} was full.'
+        text = f'lost {wording.amount(item, lost)}: {store} was full.'
     elif not lost:
-        text = f'Put {to_pack} {goods} in their pack: {store} was full.'
+        text = f'put {wording.amount(item, to_pack)} in their pack: {store} was full.'
     elif not to_pack:
-        text = f'Lost {lost} {goods}: {store} and their pack were full.'
+        text = f'lost {wording.amount(item, lost)}: {store} and their pack were full.'
     else:
-        text = f'Put {to_pack} {goods} in their pack and lost {lost}: {store} and then their pack were full.'
-    _log(tournament, tribe['id'], job['user_id'], text)
+        put = f'put {wording.amount(item, to_pack)} in their pack and lost {lost:,}'
+        text = f'{put}: {store} and then their pack were full.'
+    _log(tournament, tribe['id'], job['user_id'], text, 'work')
 
 
 def _storage(tournament, tribe, user_id, account):
@@ -921,9 +928,8 @@ def assign_participant(tournament_id, user_id, tribe_id, *, actor):
     if target:
         target['members'].append({'id': user.pk, 'username': user.username})
         target['shelter'] = len(target['members'])
-        activity = _log(
-            tournament, target['id'], actor.pk, f'Admin assigned {user.username} to their real country, free of charge.'
-        )
+        # Nobody in the country did this, so the entry stands on its own instead of under the organizer's name
+        activity = _log(tournament, target['id'], None, f'The organizer placed {user.username} in {target["name"]}.')
         safely_record(
             record_roster_change,
             tournament,
@@ -978,7 +984,7 @@ def _start(tournament):
             tournament,
             tribe['id'],
             None,
-            'The tournament began with shelter and three days of food for every starting member.',
+            'The tournament began. Every founding citizen has a bed and three days of food.',
         )
     population = sum(len(t['members']) for t in state['tribes'])
     for item, (per_player, price) in OPENING_STOCK.items():
@@ -1103,6 +1109,7 @@ def _produce_harvest(tournament, start, end):
 
 
 def _complete_job(tournament, tribe, job):
+    level = None
     if job['kind'] == 'settle':
         plot = _find(tournament.state['plots'], job['plot_id'], 'Plot')
         plot['tribe_id'] = tribe['id']
@@ -1129,6 +1136,7 @@ def _complete_job(tournament, tribe, job):
         entity = _find(row.buildings, job['building_id'], 'Building')
         if job['kind'] == 'upgrade':
             entity['level'] += 1
+            level = entity['level']
         entity['status'] = 'ready'
         if job['item'] == 'house' and job['kind'] == 'build':
             tribe['shelter'] += 4
@@ -1138,7 +1146,13 @@ def _complete_job(tournament, tribe, job):
             _items(tournament.state['players'][str(job['user_id'])]['production'], job['item'], 1)
     job['status'] = 'completed'
     job['reserved'] = {}
-    _log(tournament, tribe['id'], job['user_id'], f'Completed {_name(job["item"])} ({job["kind"]}).')
+    _log(
+        tournament,
+        tribe['id'],
+        job['user_id'],
+        wording.finished(job, _plot(tournament, job.get('plot_id')), level),
+        'land' if job['kind'] == 'settle' else 'work',
+    )
     _report_overflow(tournament, tribe, job)
 
 
@@ -1176,7 +1190,7 @@ def _refresh_hunger(tournament):
                 tournament,
                 tribe['id'],
                 None,
-                'Country is hungry; non-food harvesting is halved.' if hungry else 'Country has food again.',
+                wording.HUNGRY if hungry else wording.FED,
             )
 
 
@@ -1197,7 +1211,7 @@ def _upkeep(tournament):
                 tournament,
                 tribe['id'],
                 None,
-                'Country is hungry; non-food harvesting is halved.' if hungry else 'Country has food again.',
+                wording.HUNGRY if hungry else wording.FED,
             )
         tribe['hungry'] = hungry
 
@@ -1279,13 +1293,10 @@ def _finish(tournament):
             share, remainder = divmod(tribe['treasury'], len(members))
             for index, user_id in enumerate(members):
                 refunds[user_id] = refunds.get(user_id, 0) + share + int(index < remainder)
+        left = tribe['treasury']
         tribe['treasury'] = 0
-        _log(
-            tournament,
-            tribe['id'],
-            None,
-            'Tournament settled; remaining treasury was split equally among current members.',
-        )
+        split = f' The {wording.tnb(left)} left in the treasury was split equally among its citizens.' if left else ''
+        _log(tournament, tribe['id'], None, f'The tournament ended.{split}')
     if any(refunds.values()):
         wallets = _wallets(tournament, refunds)
         for user_id, amount in sorted(refunds.items()):
@@ -1498,12 +1509,12 @@ def _queue(tournament, tribe, user, data, now):
     job['storage_warning'] = overflow > 0
     job['storage_loss'] = loss > 0
     tournament.state['jobs'].append(job)
-    _log(
-        tournament,
-        tribe['id'],
-        user.pk,
-        f'Queued {kind}: {_name(item)}.' + (' Expected storage overflow.' if job['storage_warning'] else ''),
-    )
+    text = f'queued {wording.job(job, plot, entity["level"] + 1 if kind == "upgrade" else None)}.'
+    if job['storage_loss']:
+        text += ' Some may find no room and be lost.'
+    elif job['storage_warning']:
+        text += f' {wording.store(destination, item).capitalize()} may be full by then, so some may go to their pack.'
+    _log(tournament, tribe['id'], user.pk, text, 'work')
 
 
 def _unstarted(state, user_id, now):
@@ -1588,14 +1599,13 @@ def _cancel(tournament, tribe, job, *, leaving):
         else:
             row.buildings.remove(entity)
     job.update(status='cancelled', reserved={}, reserved_tnb=0)
-    _log(
-        tournament,
-        tribe['id'],
-        job['user_id'],
-        f'Cancelled {_name(job["item"])}; unused country goods returned.'
-        if leaving
-        else f'Cancelled {_name(job["item"])}; unused materials returned to their source.',
-    )
+    work = wording.job(job, _plot(tournament, job.get('plot_id')))
+    text = f'left the country with {work} unfinished. It was cancelled.' if leaving else f'cancelled {work}.'
+    if job['kind'] == 'settle':
+        text += ' What was set aside for it went back to the country.'
+    elif release['returned']:
+        text += f' The unused materials went back to {wording.store(job["source"], list(release["returned"]))}.'
+    _log(tournament, tribe['id'], job['user_id'], text, 'land' if job['kind'] == 'settle' else 'work')
     _report_overflow(tournament, tribe, job)
 
 
@@ -1712,7 +1722,8 @@ def _settle(tournament, tribe, user, data, now):
         tournament,
         tribe['id'],
         user.pk,
-        f'Claimed plot ({plot["x"]}, {plot["y"]}); payment and materials reserved until completion.',
+        f'started a claim on {wording.plot_name(plot)}. Its cost is set aside until it is settled.',
+        'land',
     )
 
 
@@ -1749,7 +1760,9 @@ def _manage_building(tournament, tribe, user, action, data, now):
         # Any citizen may pay, but the time that is freed belongs to the builder's queue
         _pull_forward(tournament, job['user_id'], now)
         safely_record(record_completed_work, tournament, [job])
-        _log(tournament, tribe['id'], user.pk, f'Paid {price} TNB to complete {_name(job["item"])}.')
+        work = wording.job(job, _plot(tournament, job.get('plot_id')))
+        paid = f'{wording.tnb(price)} from {wording.purse(account)}'
+        _log(tournament, tribe['id'], user.pk, f'paid {paid} to finish {work} at once.', 'work')
         return
     plot, row, entity = _building(tournament, tribe, data)
     if action == 'demolish_building':
@@ -1764,7 +1777,13 @@ def _manage_building(tournament, tribe, user, action, data, now):
                     'Free enough room in the remaining country storage before demolishing this building.'
                 )
         row.buildings.remove(entity)
-        _log(tournament, tribe['id'], user.pk, f'Demolished {_name(entity["item"])} without refund.')
+        _log(
+            tournament,
+            tribe['id'],
+            user.pk,
+            f'demolished the {_name(entity["item"])} on {wording.plot_name(plot)}. Nothing was refunded.',
+            'land',
+        )
     else:
         resource = BUILDINGS.get(entity['item'], {}).get('resource')
         if not resource or entity['status'] == 'constructing':
@@ -1772,9 +1791,16 @@ def _manage_building(tournament, tribe, user, action, data, now):
         amount = min(entity['stored'], _room(tournament, tribe, user.pk, 'tribe', resource))
         _items(tribe['inventory'], resource, amount)
         entity['stored'] -= amount
-        _log(
-            tournament, tribe['id'], user.pk, f'Collected {amount} {_name(resource)}; the rest remains in the building.'
-        )
+        building = f'the {_name(entity["item"])} on {wording.plot_name(plot)}'
+        store = wording.store('tribe', resource)
+        if amount:
+            text = f'collected {wording.amount(resource, amount)} from {building}.'
+            if entity['stored']:
+                text += f' The rest did not fit in {store}.'
+            _log(tournament, tribe['id'], user.pk, text, 'work')
+        elif entity['stored']:
+            text = f'found no room in {store} for the {_name(resource)} in {building}.'
+            _log(tournament, tribe['id'], user.pk, text, 'work')
 
 
 def _unit(tournament, unit_id):
@@ -1821,13 +1847,26 @@ def _deploy(tournament, tribe, user, data):
         else:
             old_row.buildings.remove(entity)
         row.buildings.append(entity)
+    moved = row is not old_row or (entity['x'], entity['y']) != (x, y)
+    retargeted = entity.get('target_id') != target
     entity.update(x=x, y=y, target_id=target, tribe_id=tribe['id'])
-    _log(
-        tournament,
-        tribe['id'],
-        user.pk,
-        f'Deployed {_name(entity["item"])} at plot {plot["id"]}; target {target or "none"}.',
-    )
+    if not moved and not retargeted:
+        return
+    item, where = entity['item'], wording.plot_name(plot)
+    enemy = next((t['name'] for t in tournament.state['tribes'] if t['id'] == target), 'another country')
+    if moved:
+        text = f'placed {wording.a(item)} on {where}' if old_row is None else f'moved {wording.a(item)} to {where}'
+        if item not in UNITS:
+            text += '.'
+        elif target:
+            text += f', aimed at {enemy}.'
+        else:
+            text += '. No target yet.' if old_row is None else '. It has no target.'
+    elif target:
+        text = f'aimed the {_name(item)} on {where} at {enemy}.'
+    else:
+        text = f'took the {_name(item)} on {where} off its target.'
+    _log(tournament, tribe['id'], user.pk, text, 'land')
 
 
 def _listing_permission(tribe, user, listing):
@@ -1835,7 +1874,7 @@ def _listing_permission(tribe, user, listing):
         if listing['user_id'] != user.pk:
             raise PermissionDenied('Only the owner may cancel a personal listing.')
     elif not tribe or listing['tribe_id'] != tribe['id']:
-        raise PermissionDenied('Only a current country member may cancel this listing.')
+        raise PermissionDenied('Only a current citizen of the country may cancel this listing.')
     elif listing['item'] in (*UNITS, *DEFENSES):
         _leader(tribe, user.pk)
 
@@ -1881,12 +1920,15 @@ def _trade(tournament, tribe, user, action, data):
             wallets = _wallets(tournament, [user.pk]) if account == 'personal' else {}
             _pay(tournament, tribe, user.pk, account, quantity * price, wallets, 'buy_order_escrow')
         state['listings'].append(listing)
-        _log(
-            tournament,
-            tribe['id'],
-            user.pk,
-            f'Listed {quantity} {_name(item)} to {kind} for {price} TNB each ({account}).',
-        )
+        goods = wording.amount(item, quantity)
+        each = f'{wording.tnb(price)}{" each" if quantity != 1 else ""}'
+        if kind == 'buy':
+            text = f'posted an order to buy {goods} at {each}, paid from {wording.purse(account)}.'
+        elif listing.get('unit_id'):
+            text = f'listed {goods} for sale at {each}.'
+        else:
+            text = f'listed {goods} from {wording.store(account, item)} for sale at {each}.'
+        _log(tournament, tribe['id'], user.pk, text, 'market')
         return
     listing = _find(state['listings'], _integer(data, 'listing_id'), 'Listing')
     if not listing['quantity']:
@@ -1896,12 +1938,18 @@ def _trade(tournament, tribe, user, action, data):
         owner = _find(state['tribes'], listing['tribe_id'], 'Country')
         quantity = listing['quantity']
         listing['quantity'] = 0
+        goods = wording.amount(listing['item'], quantity)
         if listing.get('unit_id'):
             _, _, entity = _unit(tournament, listing['unit_id'])
             entity.pop('listing_id', None)
+            text = f'took {goods} off the market.'
         elif listing['kind'] == 'sell':
             _items(_inventory(state, owner, listing['user_id'], listing['account']), listing['item'], quantity)
+            store = wording.store(listing['account'], listing['item'])
+            text = f'took down the listing for {goods}. The goods went back to {store}.'
         else:
+            escrow = f'{wording.tnb(quantity * listing["price"])} set aside for it'
+            text = f'cancelled the order to buy {goods}. The {escrow} went back to {wording.purse(listing["account"])}.'
             wallets = _wallets(tournament, [listing['user_id']]) if listing['account'] == 'personal' else {}
             _credit(
                 tournament,
@@ -1912,7 +1960,7 @@ def _trade(tournament, tribe, user, action, data):
                 wallets,
                 'buy_order_refund',
             )
-        _log(tournament, owner['id'], user.pk, f'Cancelled order #{listing["id"]}; committed goods or TNB unlocked.')
+        _log(tournament, owner['id'], user.pk, text, 'market')
         return
     account = _choice(data, 'account', ('personal', 'tribe'), 'personal')
     _fill(
@@ -1968,19 +2016,21 @@ def _fill(tournament, tribe, user, listing, quantity, account, data, wallets):
         _deliver(tournament, owner, listing['user_id'], listing['account'], listing['item'], quantity)
         _credit(tournament, tribe, user.pk, account, amount, wallets, 'buy_order_filled')
     listing['quantity'] -= quantity
-    _log(
-        tournament,
-        tribe['id'],
-        user.pk,
-        f'Filled order #{listing["id"]}: {quantity} {_name(listing["item"])} for {amount} TNB.',
-    )
-    if owner:
-        _log(
-            tournament,
-            owner['id'],
-            user.pk,
-            f'{user.username} filled order #{listing["id"]}: {quantity} {_name(listing["item"])} for {amount} TNB.',
-        )
+    goods, price = wording.amount(listing['item'], quantity), wording.tnb(amount)
+    lister = state['players'].get(str(listing['user_id']), {}).get('username', 'another player')
+    shared = listing['account'] == 'tribe'
+    # Who the trade was with, as the player who made it sees it. Opening stock belongs to nobody.
+    party = 'the market' if owner is None else owner['name'] if shared else lister
+    if listing['kind'] == 'sell':
+        text = f'bought {goods}{" for the country" if account == "tribe" else ""} from {party} for {price}.'
+        mirror = f'bought {goods} from {"the country" if shared else lister} for {price}.'
+    else:
+        text = f'sold {goods} from {wording.store(account, listing["item"])} to {party} for {price}.'
+        mirror = f'sold {goods} to {"the country" if shared else lister} for {price}.'
+    _log(tournament, tribe['id'], user.pk, text, 'market')
+    # The country on the other side of the trade reads about it too
+    if owner and owner['id'] != tribe['id']:
+        _log(tournament, owner['id'], user.pk, mirror, 'market')
 
 
 def _fill_listings(tournament, tribe, user, data):
@@ -2010,7 +2060,7 @@ def _transfer(tournament, tribe, user, data, *, check=False):
     if destination == 'personal' and (
         target['id'] != tribe['id'] or not any(m['id'] == recipient for m in tribe['members'])
     ):
-        raise ValidationError('Packs may belong only to you or a current country member.')
+        raise ValidationError('Packs may belong only to you or a fellow citizen.')
     if source == destination and target['id'] == tribe['id'] and (source == 'tribe' or recipient == user.pk):
         raise ValidationError('Choose a different recipient or storage.')
     if check:
@@ -2020,14 +2070,17 @@ def _transfer(tournament, tribe, user, data, *, check=False):
         return _room(tournament, target, recipient, destination, item) >= quantity
     _items(_inventory(tournament.state, tribe, user.pk, source), item, -quantity)
     _deliver(tournament, target, recipient, destination, item, quantity)
-    _log(
-        tournament,
-        tribe['id'],
-        user.pk,
-        f'Transferred {quantity} {_name(item)} from {_place(source)} to {target["name"]} {_place(destination)}.',
-    )
+    goods, origin = wording.amount(item, quantity), wording.store(source, item)
     if target['id'] != tribe['id']:
-        _log(tournament, target['id'], user.pk, f'Received {quantity} {_name(item)} from {tribe["name"]}.')
+        text = f'sent {goods} from {origin} to {target["name"]}.'
+        arrival = f'sent {goods} from {tribe["name"]} to {wording.store("tribe", item)}.'
+        _log(tournament, target['id'], user.pk, arrival, 'stores')
+    elif destination == 'personal' and recipient != user.pk:
+        citizen = next(member['username'] for member in tribe['members'] if member['id'] == recipient)
+        text = f'gave {goods} from {origin} to {citizen}.'
+    else:
+        text = f'moved {goods} from {origin} to {wording.store(destination, item)}.'
+    _log(tournament, tribe['id'], user.pk, text, 'stores')
     return True
 
 
@@ -2043,7 +2096,8 @@ def _active_action(tournament, tribe, user, action, data, now):
                 raise ValidationError('Not enough TNB in the treasury.')
             tribe['treasury'] -= amount
             _money(tournament, wallet, -amount, action)
-        _log(tournament, tribe['id'], user.pk, f'{action.replace("_", " ")}: {amount} TNB.')
+        moved = 'put {} into the treasury.' if action == 'treasury_deposit' else 'took {} out of the treasury.'
+        _log(tournament, tribe['id'], user.pk, moved.format(wording.tnb(amount)), 'stores')
     elif action == 'queue_job':
         _queue(tournament, tribe, user, data, now)
     elif action == 'move_job':
@@ -2286,7 +2340,8 @@ def _execute_action(tournament, tribe, user, action, data, now, request=None):
             MessageImage.objects.filter(pk__in=[row.pk for row in images]).update(message_id=message['id'])
         tournament.state['messages'].append(message)
         _tag(tournament, message, user, request)
-        _log(tournament, tribe['id'], user.pk, f'Sent a message to {target["name"]}.')
+        sent = 'wrote in the country chat.' if target['id'] == tribe['id'] else f'sent a letter to {target["name"]}.'
+        _log(tournament, tribe['id'], user.pk, sent)
     elif action in ('edit_message', 'delete_message', 'react_message', 'pin_message', 'unpin_message'):
         _change_message(tournament, tribe, user, action, data, now, request)
     else:
@@ -2435,7 +2490,7 @@ def set_emblem(user, tournament_id, image, request=None):
         processed = process_image(image)
         name = default_storage.save(f'images/tribes/emblems/{processed.name}', processed)
         tribe['emblem_image'] = name
-        _log(tournament, tribe['id'], user.pk, 'Changed the country emblem.')
+        _log(tournament, tribe['id'], user.pk, 'changed the country’s emblem.')
         tournament.save(update_fields=['state'])
         if old_name and old_name != name:
             transaction.on_commit(lambda: default_storage.delete(old_name))

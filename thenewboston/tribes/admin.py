@@ -253,7 +253,7 @@ class ActionReceiptAdmin(ReadOnlyAdmin):
 
 @admin.register(Activity)
 class ActivityAdmin(ReadOnlyAdmin):
-    list_display = ('id', 'tournament', 'tribe_id', 'user', 'text', 'created_at')
+    list_display = ('id', 'tournament', 'tribe_id', 'user', 'text', 'topic', 'created_at')
     list_select_related = ('tournament', 'user')
 
 

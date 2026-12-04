@@ -4,6 +4,7 @@ from django.db import models
 
 from .accounting_models import TournamentRevenueTransfer, TribesControl, TribesTransition  # noqa: F401
 from .balance import validate_balance_settings
+from .wording import TOPICS
 
 
 class Tournament(models.Model):
@@ -72,7 +73,12 @@ class Activity(models.Model):
     tournament = models.ForeignKey(Tournament, on_delete=models.PROTECT, related_name='activity')
     tribe_id = models.PositiveIntegerField()
     user = models.ForeignKey('users.User', on_delete=models.PROTECT, null=True)
+    # After a player's name the text starts with a verb; with no player it is a sentence of its own
     text = models.TextField()
+    # What the entry is about, so the record can be narrowed without reading its words
+    topic = models.CharField(
+        max_length=8, choices=[(topic, topic) for topic in TOPICS], default='tribe', db_default='tribe'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
 

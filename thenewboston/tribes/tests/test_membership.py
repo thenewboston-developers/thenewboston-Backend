@@ -437,7 +437,7 @@ def test_leader_withdraws_an_invitation(membership_game):
             execute(membership_game, user, 'withdraw_invite', application_id=invitation['id'])
     execute(membership_game, bob, 'withdraw_invite', application_id=invitation['id'])
     assert invitation['status'] == 'withdrawn'
-    assert Activity.objects.filter(tournament=tournament, text="newcomer's invitation was withdrawn.").exists()
+    assert Activity.objects.filter(tournament=tournament, text='withdrew the invitation sent to newcomer.').exists()
     with pytest.raises(ValidationError, match='resolved'):
         execute(membership_game, newcomer, 'accept_invite', application_id=invitation['id'])
     execute(membership_game, bob, 'invite', user_id=newcomer.pk)  # free to be invited again
@@ -493,7 +493,7 @@ def test_leader_learns_an_applicant_can_no_longer_pay_and_may_pay_from_the_treas
     wallet.refresh_from_db()
     assert wallet.balance == 5
     assert not MoneyEntry.objects.filter(tournament=tournament).exists()
-    assert Activity.objects.filter(tournament=tournament, text__contains='paid by tribe').exists()
+    assert Activity.objects.filter(tournament=tournament, text__contains='The treasury paid the').exists()
 
 
 def test_invited_player_cannot_move_their_fee_onto_the_treasury(membership_game):

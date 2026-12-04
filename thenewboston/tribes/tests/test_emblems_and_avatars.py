@@ -63,7 +63,7 @@ def test_leader_uploads_a_square_emblem_that_everyone_sees(tribes_game, media_ro
     assert tribe_of(state, game['bob_tribe'])['emblem_image'] is None
     for viewer in (game['bob'], client_for()):
         assert tribe_of(snapshot(viewer, game['tournament']), game['alice_tribe'])['emblem_image'] == address
-    assert Activity.objects.filter(tribe_id=game['alice_tribe'], text='Changed the country emblem.').count() == 1
+    assert Activity.objects.filter(tribe_id=game['alice_tribe'], text='changed the country’s emblem.').count() == 1
     # The emoji of older tribes stays as the fallback for anything that cannot show a picture
     assert tribe_of(state, game['alice_tribe'])['emblem'] == 'US'
 

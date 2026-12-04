@@ -99,7 +99,7 @@ def test_transfer_check_answers_without_moving_goods(country_game):
         stranger = check(
             game, quantity=1, item='timber', source='personal', destination='personal', recipient_user_id=game['bob'].pk
         )
-        assert stranger['detail'] == 'Packs may belong only to you or a current country member.'
+        assert stranger['detail'] == 'Packs may belong only to you or a fellow citizen.'
         tournament = fresh(game)
         assert tournament.state['players'][str(game['alice'].pk)]['inventory']['timber'] == 10
         assert 'timber' not in tournament.state['tribes'][1]['inventory']
