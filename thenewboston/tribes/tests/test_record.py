@@ -77,7 +77,7 @@ def test_entries_nobody_caused_stand_alone_and_name_no_organizer(country_game):
     assert entries[0] == (None, f'The organizer placed {game["alice"].username} in United States.', 'tribe')
     assert entries[-1] == (
         None,
-        'The tournament began. Every founding citizen has a bed and three days of food.',
+        'The tournament began. Every founding citizen has a house and three days of food.',
         'tribe',
     )
     assert all(who is None and text[0].isupper() for who, text, _ in entries)
@@ -452,7 +452,7 @@ def test_entries_written_before_the_change_are_reworded(country_game):
         (name, 'put 4 timber in their pack and lost 3: the warehouse and then their pack were full.', 'work'),
         (name, 'lost 10 wheat: the silo and their pack were full.', 'work'),
         (name, 'lost 10 timber: their pack was full.', 'work'),
-        (None, 'The tournament began. Every founding citizen has a bed and three days of food.', 'tribe'),
+        (None, 'The tournament began. Every founding citizen has a house and three days of food.', 'tribe'),
         (None, 'Election 1 closed with no citizens to elect.', 'tribe'),
     ]
     # Entries already in the new wording are left as they are

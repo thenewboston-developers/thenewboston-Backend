@@ -114,7 +114,6 @@ def catalog(balance=None):
         'countries': [{'code': code, 'name': row['name']} for code, row in COUNTRIES.items()],
         'immigration_per_member': IMMIGRATION_PER_MEMBER,
         'food_per_member_day': FOOD_PER_MEMBER_DAY,
-        'house_beds': 4,
         'range_unit': 'plots',
         'balance': balance or {},
     }

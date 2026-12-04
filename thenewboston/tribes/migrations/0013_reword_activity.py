@@ -31,7 +31,7 @@ BUILDINGS = {
     'house',
 }
 PLACED = UNITS | DEFENSES | BUILDINGS
-BEGAN = 'The tournament began. Every founding citizen has a bed and three days of food.'
+BEGAN = 'The tournament began. Every founding citizen has a house and three days of food.'
 SYSTEM = {
     'The tournament began with shelter and three days of food for every starting member.': BEGAN,
     'Country is hungry; non-food harvesting is halved.': (

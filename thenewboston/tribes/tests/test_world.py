@@ -4,8 +4,15 @@ import pytest
 from rest_framework.exceptions import ValidationError
 
 from thenewboston.tribes.countries import COUNTRIES, HEIGHT, WIDTH, world_plots
-from thenewboston.tribes.rules import DEFENSE_SIZES, DEFENSES, catalog
-from thenewboston.tribes.world import deposit_for, layout, public_building, validate_placement
+from thenewboston.tribes.rules import DEFENSE_SIZES, DEFENSES, FINITE, catalog
+from thenewboston.tribes.world import (
+    deposit_for,
+    founding_plots,
+    house_sites,
+    layout,
+    public_building,
+    validate_placement,
+)
 
 
 def tournament(seed='fixed-private-seed'):
@@ -37,6 +44,43 @@ def test_every_country_has_food_and_habitable_land(code):
         tiles, veins = layout(tournament(), sea)
         assert {tile['terrain'] for tile in tiles} == {'water'}
     assert any(veins[tile['vein_id']]['resource'] == food for tile in tiles)
+
+
+def test_founding_land_starts_at_the_capital_and_leaves_out_sea_and_claimed_land():
+    def plot(plot_id, x, y, terrain='land', code='US', tribe_id=1):
+        return {'id': plot_id, 'x': x, 'y': y, 'terrain': terrain, 'country_code': code, 'tribe_id': tribe_id}
+
+    country = {'id': 1, 'country_code': 'US'}
+    # Three home plots in a row: the middle one is the capital, and of two equally near the lower id comes first
+    row = [plot(1, 0, 0), plot(2, 1, 0), plot(3, 2, 0)]
+    assert [p['id'] for p in founding_plots(row, country)] == [2, 1, 3]
+    assert [p['id'] for p in founding_plots(row[:2], country)] == [1, 2]
+    others = [
+        plot(4, 1, 1, terrain='sea'),
+        plot(5, 1, 2, code=None),
+        plot(6, 1, 3, code='IN', tribe_id=2),
+        plot(7, 1, 4, tribe_id=None),
+    ]
+    assert [p['id'] for p in founding_plots([*row, *others], country)] == [2, 1, 3]
+    assert founding_plots(others, country) == []
+
+
+@pytest.mark.parametrize('code', list(COUNTRIES))
+def test_house_sites_fill_the_home_corner_first_and_avoid_minerals_and_buildings(code):
+    plots = world_plots([{'id': 1, 'country_code': code}])
+    capital = founding_plots(plots, {'id': 1, 'country_code': code})[0]
+    tiles, veins = layout(tournament(), capital)
+    mineral = {(tile['x'], tile['y']) for tile in tiles if veins[tile['vein_id']]['resource'] in FINITE}
+    sites = house_sites(tournament(), capital, SimpleNamespace(buildings=[]))
+    assert sites[:4] == [(0, 0), (2, 0), (0, 2), (2, 2)]
+    assert len(set(sites)) == len(sites)
+    for x, y in sites:
+        assert x % 2 == y % 2 == 0
+        assert not {(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)} & mineral
+        validate_placement(tournament(), capital, 'house', x, y, SimpleNamespace(buildings=[]))
+    # A farm on the corner reaches into all four sites of the home cell
+    farm = SimpleNamespace(buildings=[{'id': 1, 'x': 0, 'y': 0, 'size': 3}])
+    assert house_sites(tournament(), capital, farm) == sites[4:]
 
 
 def test_tiles_are_deterministic_without_storing_arrays_and_seed_changes_richness():

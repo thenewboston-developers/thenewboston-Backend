@@ -968,6 +968,35 @@ def remove_country(tournament_id, tribe_id, *, actor):
     return tournament
 
 
+def _found_houses(tournament, tribe, count):
+    """Stand `count` finished houses on the country's home land, together on the capital while it has room.
+
+    A country can hold more citizens than its land has room to house. Its count of houses is not cut short by that:
+    the houses that fit stand on the map.
+    """
+    size = world.footprint('house')
+    for plot in world.founding_plots(tournament.state['plots'], tribe):
+        if count <= 0:
+            return
+        row = _plot_row(tournament, plot['id'])
+        for x, y in world.house_sites(tournament, plot, row)[:count]:
+            row.buildings.append(
+                {
+                    'id': _id(tournament.state),
+                    'item': 'house',
+                    'x': x,
+                    'y': y,
+                    'size': size,
+                    'level': 1,
+                    'status': 'ready',
+                    'stored': 0,
+                    'target_id': None,
+                    'builder_id': None,
+                }
+            )
+            count -= 1
+
+
 def _start(tournament):
     state = tournament.state
     state['plots'] = world_plots(state['tribes'])
@@ -975,7 +1004,9 @@ def _start(tournament):
     state['next_upkeep_at'] = (tournament.starts_at + timedelta(hours=1)).isoformat()
     for tribe in state['tribes']:
         tribe['starting_population'] = len(tribe['members'])
+        # One house holds one citizen, and `shelter` counts the country's houses
         tribe['shelter'] = len(tribe['members'])
+        _found_houses(tournament, tribe, tribe['shelter'])
         tribe['inventory']['bread' if COUNTRIES[tribe['country_code']]['food'] == 'wheat' else 'smoked_fish'] = (
             FOOD_PER_MEMBER_DAY * STARTING_FOOD_DAYS * len(tribe['members'])
         )
@@ -984,7 +1015,7 @@ def _start(tournament):
             tournament,
             tribe['id'],
             None,
-            'The tournament began. Every founding citizen has a bed and three days of food.',
+            'The tournament began. Every founding citizen has a house and three days of food.',
         )
     population = sum(len(t['members']) for t in state['tribes'])
     for item, (per_player, price) in OPENING_STOCK.items():
@@ -1139,7 +1170,7 @@ def _complete_job(tournament, tribe, job):
             level = entity['level']
         entity['status'] = 'ready'
         if job['item'] == 'house' and job['kind'] == 'build':
-            tribe['shelter'] += 4
+            tribe['shelter'] += 1
     if job['kind'] != 'gather' and not (job['kind'] == 'craft' and job['item'] in TRADE_ITEMS):
         job['completed'] = job['quantity']
         if job['kind'] != 'settle':

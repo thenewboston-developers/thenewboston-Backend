@@ -32,7 +32,7 @@ def verify_tournament(tournament):
         if country.get('leader_id') is not None and country['leader_id'] not in members:
             raise CommandError(f'Tournament {tournament.pk}: leader is not a country member.')
         if 'shelter' in country and len(members) > country['shelter']:
-            raise CommandError(f'Tournament {tournament.pk}: population exceeds shelter.')
+            raise CommandError(f'Tournament {tournament.pk}: more citizens than houses.')
         seen.update(members)
     for listing in state.get('listings', []):
         if listing['quantity'] < 0 or listing['price'] <= 0:

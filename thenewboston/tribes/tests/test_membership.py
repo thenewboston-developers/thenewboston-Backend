@@ -185,7 +185,7 @@ def test_failed_move_leaves_work_membership_and_wallet_untouched(membership_game
     countries[1]['shelter'] = 1
     before = deepcopy(tournament.state)
     wallet_before = wallet.balance
-    with pytest.raises(ValidationError, match='shelter'):
+    with pytest.raises(ValidationError, match='needs a free house'):
         execute(membership_game, bob, 'approve_join', application_id=application['id'])
     assert tournament.state == before
     wallet.refresh_from_db()

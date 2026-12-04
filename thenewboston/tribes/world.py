@@ -1,6 +1,7 @@
 """Deterministic tiles and persisted mutable plot contents, never tile arrays in Tournament.state."""
 
 import hashlib
+import math
 import random
 from types import MappingProxyType
 
@@ -125,6 +126,49 @@ def validate_placement(tournament, plot, item, x, y, row, excluding=None):
     ):
         raise ValidationError('A permanent house cannot cover a mineral vein.')
     return size
+
+
+def founding_plots(plots, tribe):
+    """The land a country's first houses stand on: its capital, then the rest of its home land outwards from there.
+
+    The capital is the home land plot nearest the middle of the home land. The website finds it by the same rule and
+    opens the map there, so the two must keep agreeing.
+    """
+    land = [
+        p
+        for p in plots
+        if p['tribe_id'] == tribe['id'] and p['country_code'] == tribe['country_code'] and p['terrain'] == 'land'
+    ]
+    if not land:
+        return []
+    x = sum(p['x'] for p in land) / len(land)
+    y = sum(p['y'] for p in land) / len(land)
+    capital = min(land, key=lambda p: math.hypot(p['x'] - x, p['y'] - y))
+    return sorted(land, key=lambda p: (math.hypot(p['x'] - capital['x'], p['y'] - capital['y']), p['id']))
+
+
+def house_sites(tournament, plot, row):
+    """Free ground for houses on this plot, clear of mineral veins, as (x, y) corners in the order a settlement grows:
+    outwards from the north-west corner, where every land plot has ground for homes."""
+    size = footprint('house')
+    tiles, veins = layout(tournament, plot)
+    taken = {(t['x'], t['y']) for t in tiles if veins[t['vein_id']]['resource'] in FINITE}
+    for entity in row.buildings:
+        taken.update(
+            (x, y)
+            for x in range(entity['x'], entity['x'] + entity['size'])
+            for y in range(entity['y'], entity['y'] + entity['size'])
+        )
+    sites = [
+        (x, y)
+        for y in range(0, TILE_SIZE - size + 1, size)
+        for x in range(0, TILE_SIZE - size + 1, size)
+        if not any((x + dx, y + dy) in taken for dx in range(size) for dy in range(size))
+    ]
+    # Whole 4x4 cells fill one after another, the nearest to the corner first
+    return sorted(
+        sites, key=lambda site: (max(site[0] // 4, site[1] // 4), site[1] // 4, site[0] // 4, site[1], site[0])
+    )
 
 
 def deposit_for(tournament, plot, entity):

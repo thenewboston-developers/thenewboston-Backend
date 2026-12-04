@@ -90,13 +90,15 @@ def test_world_tiles_are_repeatable_and_secret_while_state_stays_small(country_g
     game = country_game
     tournament = fresh(game)
     plot = land(game)
+    stored = PlotState.objects.filter(tournament=tournament).count()
     first = services.get_plot(game['alice'], tournament.pk, plot['id'])
     second = services.get_plot(game['alice'], tournament.pk, plot['id'])
     assert first['tiles'] == second['tiles']
     assert len(first['tiles']) == 256
     assert all(set(tile) == {'x', 'y', 'terrain'} for tile in first['tiles'])
     assert all('tiles' not in p for p in tournament.state['plots'])
-    assert not PlotState.objects.filter(tournament=tournament).exists()
+    # Only the two capitals are stored, for their founding houses. Reading a plot stores nothing.
+    assert PlotState.objects.filter(tournament=tournament).count() == stored == 2
     response = services.get_state(game['alice'], tournament.pk)
     assert 'world_seed' not in response
     assert len(response['plots']) == 72 * 36
@@ -214,6 +216,100 @@ def test_building_storage_stops_and_partial_collection_leaves_remainder(country_
         assert next(t for t in result['tribes'] if t['id'] == 1)['storage']['food']['used'] == 500
 
 
+def houses(tournament, country_id):
+    """Every house standing on a country's land, as (plot, building)."""
+    owned = {p['id']: p for p in tournament.state['plots'] if p['tribe_id'] == country_id}
+    return [
+        (owned[row.plot_id], building)
+        for row in PlotState.objects.filter(tournament=tournament, plot_id__in=owned).order_by('plot_id')
+        for building in row.buildings
+        if building['item'] == 'house'
+    ]
+
+
+def crowded_game(code, citizens):
+    """A tournament that kicks off with this many citizens in one country."""
+    TribesControl.objects.update_or_create(
+        pk=1, defaults={'writes_enabled': True, 'processing_enabled': True, 'transition_completed': True}
+    )
+    admin = baker.make('users.User', is_staff=True, is_superuser=True)
+    start = timezone.now() + timedelta(hours=1)
+    tournament = services.create_tournament(title='Crowded', starts_at=start, max_players=100, actor=admin)
+    services.create_country(tournament.pk, country_code=code, actor=admin)
+    for user in baker.make('users.User', is_active=True, _quantity=citizens):
+        services.add_participant(tournament.pk, user.pk, actor=admin)
+        services.assign_participant(tournament.pk, user.pk, 1, actor=admin)
+    with freeze_time(start):
+        services.advance_tournament(tournament.pk)
+    tournament.refresh_from_db()
+    return tournament
+
+
+def test_every_founding_citizen_starts_with_a_finished_house_on_the_capital(country_game):
+    game = country_game
+    tournament = fresh(game)
+    for country in tournament.state['tribes']:
+        capital = world.founding_plots(tournament.state['plots'], country)[0]
+        assert country['shelter'] == len(country['members']) == 1
+        [(plot, house)] = houses(tournament, country['id'])
+        assert plot['id'] == capital['id']
+        assert (house['x'], house['y'], house['size'], house['level'], house['status']) == (0, 0, 2, 1, 'ready')
+    # The house is an ordinary building: it shows on the map and can be neither upgraded nor demolished
+    capital = world.founding_plots(tournament.state['plots'], tournament.state['tribes'][0])[0]
+    state = services.get_state(game['alice'], tournament.pk)
+    assert next(p for p in state['plots'] if p['id'] == capital['id'])['buildings'] == ['house']
+    [house] = services.get_plot(game['alice'], tournament.pk, capital['id'])['buildings']
+    with freeze_time(game['start']):
+        with pytest.raises(ValidationError, match='occupied'):
+            act(game, 'queue_job', kind='build', item='farm', plot_id=capital['id'], tile_x=1, tile_y=1)
+        with pytest.raises(ValidationError, match='houses'):
+            act(game, 'demolish_building', plot_id=capital['id'], building_id=house['id'])
+        with pytest.raises(ValidationError, match='houses do not upgrade'):
+            act(game, 'queue_job', kind='upgrade', plot_id=capital['id'], building_id=house['id'])
+
+
+def test_a_larger_country_starts_with_its_houses_together_and_clear_of_minerals(db):
+    tournament = crowded_game('US', 7)
+    country = tournament.state['tribes'][0]
+    capital = world.founding_plots(tournament.state['plots'], country)[0]
+    standing = houses(tournament, 1)
+    assert country['shelter'] == len(country['members']) == len(standing) == 7
+    assert {plot['id'] for plot, _ in standing} == {capital['id']}
+    corners = [(house['x'], house['y']) for _, house in standing]
+    assert corners[:4] == [(0, 0), (2, 0), (0, 2), (2, 2)]
+    assert len(set(corners)) == 7 and len({house['id'] for _, house in standing}) == 7
+    tiles, veins = world.layout(tournament, capital)
+    mineral = {(t['x'], t['y']) for t in tiles if veins[t['vein_id']]['resource'] in world.FINITE}
+    assert not any((x + dx, y + dy) in mineral for x, y in corners for dx in range(2) for dy in range(2))
+
+
+def test_a_country_too_crowded_for_its_capital_houses_the_rest_on_its_other_land(db):
+    # Venezuela has two land plots. Thirty houses fill the capital and go on to the other one.
+    tournament = crowded_game('VE', 30)
+    country = tournament.state['tribes'][0]
+    capital, other = world.founding_plots(tournament.state['plots'], country)
+    standing = houses(tournament, 1)
+    # Every citizen has a house even where the land cannot show them all
+    assert country['shelter'] == 30
+    assert 4 < len(standing) <= 30
+    assert {plot['id'] for plot, _ in standing} <= {capital['id'], other['id']}
+    if len(standing) < 30 or any(plot['id'] == other['id'] for plot, _ in standing):
+        row = PlotState.objects.get(tournament=tournament, plot_id=capital['id'])
+        assert world.house_sites(tournament, capital, row) == []
+    if len(standing) < 30:
+        row = PlotState.objects.get(tournament=tournament, plot_id=other['id'])
+        assert world.house_sites(tournament, other, row) == []
+    for plot in (capital, other):
+        taken = [
+            (house['x'] + dx, house['y'] + dy)
+            for owner, house in standing
+            if owner['id'] == plot['id']
+            for dx in range(2)
+            for dy in range(2)
+        ]
+        assert len(taken) == len(set(taken))
+
+
 def test_finished_house_cannot_demolish_and_overlap_is_reserved(country_game):
     game = country_game
     seed_goods(game, inventory={'timber': 100, 'stone': 100})
@@ -227,7 +323,8 @@ def test_finished_house_cannot_demolish_and_overlap_is_reserved(country_game):
         assert next(t for t in queued['tribes'] if t['id'] == 1)['shelter'] == 1
     with freeze_time(game['start'] + timedelta(hours=1)):
         result = services.get_state(game['alice'], game['tournament'].pk)
-        assert next(t for t in result['tribes'] if t['id'] == 1)['shelter'] == 5
+        # A finished house is a home for one more citizen
+        assert next(t for t in result['tribes'] if t['id'] == 1)['shelter'] == 2
         with pytest.raises(ValidationError, match='houses'):
             act(game, 'demolish_building', plot_id=plot['id'], building_id=queued['jobs'][0]['building_id'])
 
@@ -370,7 +467,7 @@ def test_no_limit_on_gatherers_sharing_a_deposit(country_game):
         assert next(t for t in state['tribes'] if t['id'] == 1)['inventory']['timber'] == 60
 
 
-def test_cancellation_releases_footprint_without_beds_and_own_materials_return(country_game):
+def test_cancellation_releases_footprint_without_a_house_and_own_materials_return(country_game):
     game = country_game
     seed_goods(game, inventory={'timber': 100, 'stone': 100})
     plot = land(game)

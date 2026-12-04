@@ -1,7 +1,7 @@
 """Elections and atomic, paid country membership changes.
 
 Called with the tournament locked and production caught up. Applications never
-change the applicant's current country until shelter and payment both succeed.
+change the applicant's current country until a free house and payment are both in place.
 """
 
 import copy
@@ -348,7 +348,7 @@ def _join(tournament, application, target, now, user, data):
     if old and old['leader_id'] == applicant.pk:
         raise ValidationError('An elected leader must wait for a successor before moving.')
     if len(target['members']) >= target['shelter']:
-        raise ValidationError('This country needs free shelter before accepting another member.')
+        raise ValidationError('This country needs a free house before accepting another citizen.')
     enrolled = TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists()
     if not enrolled and tournament.participants.count() >= tournament.max_players:
         raise ValidationError('This tournament has reached its player limit.')

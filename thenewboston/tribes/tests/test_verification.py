@@ -65,7 +65,7 @@ def test_verification_detects_missing_wallet_movement(accounted_tournament):
 def test_verification_detects_housing_shortage(accounted_tournament):
     tournament = accounted_tournament
     tournament.state['tribes'][0]['shelter'] = 0
-    with pytest.raises(CommandError, match='shelter'):
+    with pytest.raises(CommandError, match='more citizens than houses'):
         verify_tournament(tournament)
 
 

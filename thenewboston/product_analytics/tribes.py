@@ -61,7 +61,7 @@ BLOCK_REASONS = {
     'Work must finish before the tournament ends and within a 24-hour queue.': 'queue_full',
     'Reordered work must finish within 24 hours and before tournament end.': 'queue_full',
     'Claim must finish within your queue and before the tournament ends.': 'queue_full',
-    'This country needs free shelter before accepting another member.': 'shelter_full',
+    'This country needs a free house before accepting another citizen.': 'shelter_full',
     'An elected leader must wait for a successor before moving.': 'leader_must_wait',
     'The leader must wait for a successor before leaving.': 'leader_must_wait',
     'Members cannot be removed while voting is open.': 'election_open',
