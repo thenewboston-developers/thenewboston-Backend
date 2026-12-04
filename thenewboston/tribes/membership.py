@@ -8,13 +8,15 @@ import copy
 import random
 from datetime import timedelta
 
+from django.db.models.functions import Lower
 from django.utils.dateparse import parse_datetime
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from thenewboston.users.models import User
 
 from .balance import balance_for
-from .models import TournamentParticipant
+from .models import Tournament, TournamentParticipant
+from .rules import IMMIGRATION_PER_MEMBER
 
 MEMBERSHIP_ACTIONS = {
     'vote',
@@ -26,7 +28,11 @@ MEMBERSHIP_ACTIONS = {
     'decline_invite',
     'remove_member',
     'cancel_application',
+    'withdraw_invite',
+    'confirm_fee',
 }
+# How many players a search for someone to invite lists
+INVITE_CANDIDATES = 8
 
 
 def configure_elections(tournament, tribe, now):
@@ -165,8 +171,94 @@ def _active_user(user_id):
 
 def _open_application(state, user_id):
     return next(
-        (row for row in state['applications'] if row['user_id'] == user_id and row['status'] == 'pending'), None
+        (row for row in state.get('applications', []) if row['user_id'] == user_id and row['status'] == 'pending'),
+        None,
     )
+
+
+def immigration_fee(tribe):
+    """What joining a country costs now. It grows with every citizen, so it can change while a request waits."""
+    return IMMIGRATION_PER_MEMBER * len(tribe['members'])
+
+
+def fee_payer_id(application, target):
+    """The player who answers for the account that pays the fee: only they can agree to a price."""
+    if application['payer'] == 'inviter':
+        return application['inviter_id']
+    if application['payer'] == 'tribe':
+        return target['leader_id']
+    return application['user_id']
+
+
+def _fee_limit(data, fee):
+    """The most a player agrees to pay: the fee on their screen. It is refused when the fee is already higher."""
+    from .services import _integer
+
+    if data.get('max_fee') is None:
+        return None
+    limit = _integer(data, 'max_fee', minimum=0)
+    if fee > limit:
+        raise ValidationError(f'The fee is now {fee} TNB, not {limit} TNB. Check the new fee and try again.')
+    return limit
+
+
+def _invite_blocker(tournament, tribe, applicant, enrolled=None):
+    """Why a leader cannot invite this player to their country now, or None when they can."""
+    state = tournament.state
+    current = next((t for t in state['tribes'] if any(m['id'] == applicant.pk for m in t['members'])), None)
+    if current and current['id'] == tribe['id']:
+        return f'Already a citizen of {tribe["name"]}.'
+    pending = _open_application(state, applicant.pk)
+    if pending and pending['tribe_id'] == tribe['id']:
+        if pending['kind'] == 'invitation':
+            return 'Already invited. Waiting for their answer.'
+        return 'Has already applied to join. Answer their application instead.'
+    if current:
+        return f'Citizen of {current["name"]}. Players already in this tournament apply to move instead.'
+    if enrolled is None:
+        enrolled = TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists()
+    if enrolled:
+        return 'Already in this tournament. They can apply to join instead.'
+    if pending:
+        return 'Has an open invitation or application to another country.'
+    return None
+
+
+def invite_candidates(user, tournament_id, query, request=None):
+    """Players whose username matches what a leader typed, each marked with whether they can be invited now."""
+    from .services import _avatars, _tribe
+
+    tournament = Tournament.objects.filter(pk=tournament_id, gameplay_retired_at__isnull=True).first()
+    if tournament is None:
+        raise NotFound('Tournament not found.')
+    tribe = _tribe(tournament.state, user.pk, required=False)
+    _leader(tribe, user.pk)
+    query = query.strip().lstrip('@')
+    if not query:
+        return []
+    people = User.objects.filter(is_active=True).exclude(pk=user.pk).order_by(Lower('username'), 'pk')
+    # Names that start with what was typed come first, then names that only contain it
+    found = list(people.filter(username__istartswith=query)[:INVITE_CANDIDATES])
+    if len(found) < INVITE_CANDIDATES:
+        rest = people.filter(username__icontains=query).exclude(pk__in=[row.pk for row in found])
+        found += list(rest[: INVITE_CANDIDATES - len(found)])
+    enrolled = set(
+        TournamentParticipant.objects.filter(tournament=tournament, user__in=found).values_list('user_id', flat=True)
+    )
+    avatars = _avatars([row.pk for row in found], request)
+    results = []
+    for row in found:
+        blocker = _invite_blocker(tournament, tribe, row, row.pk in enrolled)
+        results.append(
+            {
+                'id': row.pk,
+                'username': row.username,
+                'avatar': avatars.get(row.pk),
+                'eligible': blocker is None,
+                'reason': blocker,
+            }
+        )
+    return results
 
 
 def _new_application(tournament, tribe, user, action, data):
@@ -177,6 +269,8 @@ def _new_application(tournament, tribe, user, action, data):
         _leader(tribe, user.pk)
         target = tribe
         applicant = _active_user(_integer(data, 'user_id'))
+        if applicant.pk == user.pk:
+            raise ValidationError('You cannot invite yourself.')
         if TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists():
             raise ValidationError('Invite a player who is not already in this tournament.')
         payer = _choice(data, 'payer', ('personal', 'inviter', 'tribe'), default='personal')
@@ -194,7 +288,11 @@ def _new_application(tournament, tribe, user, action, data):
     if current and current['leader_id'] == applicant.pk:
         raise ValidationError('An elected leader must wait for a successor before moving.')
     if _open_application(state, applicant.pk):
+        if action == 'invite':
+            raise ValidationError(f'{applicant.username} already has an open invitation or application.')
         raise ValidationError('Cancel or finish the existing application first.')
+    fee = immigration_fee(target)
+    limit = _fee_limit(data, fee)
     row = {
         'id': _id(state),
         'user_id': applicant.pk,
@@ -204,6 +302,8 @@ def _new_application(tournament, tribe, user, action, data):
         'payer': payer,
         'status': 'pending',
         'kind': 'invitation' if action == 'invite' else 'application',
+        # The fee when this was sent. It is the most that is charged until the payer agrees to more.
+        'max_fee': fee if limit is None else limit,
     }
     state['applications'].append(row)
     _log(
@@ -214,7 +314,7 @@ def _new_application(tournament, tribe, user, action, data):
     )
 
 
-def _join(tournament, application, target, now):
+def _join(tournament, application, target, now, user, data):
     from .services import _cancel_membership_work, _log, _pay, _player, _tribe, _wallets
 
     state = tournament.state
@@ -229,7 +329,15 @@ def _join(tournament, application, target, now):
     enrolled = TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists()
     if not enrolled and tournament.participants.count() >= tournament.max_players:
         raise ValidationError('This tournament has reached its player limit.')
-    fee = 20 * len(target['members'])
+    fee = immigration_fee(target)
+    if user.pk == fee_payer_id(application, target) and data.get('max_fee') is not None:
+        # Whoever answers for the paying account is the one acting, so the fee on their screen is what they agree to
+        _fee_limit(data, fee)
+    elif fee > application.get('max_fee', fee):
+        raise ValidationError(
+            f'The fee has risen to {fee} TNB, above the {application["max_fee"]} TNB that was agreed. '
+            'Whoever pays it has to agree to the new fee first.'
+        )
     payer = application['payer']
     payer_id = application['inviter_id'] if payer == 'inviter' else applicant.pk
     if payer == 'inviter' and (application['kind'] != 'invitation' or payer_id is None):
@@ -294,6 +402,28 @@ def membership_action(tournament, tribe, user, action, data, now):
     if application['status'] != 'pending':
         raise ValidationError('This application has already been resolved.')
     target = _find(state['tribes'], application['tribe_id'], 'Country')
+    if action == 'confirm_fee':
+        if user.pk != fee_payer_id(application, target):
+            raise PermissionDenied('Only whoever pays the fee can agree to a new one.')
+        if data.get('max_fee') is None:
+            raise ValidationError('max_fee is required.')
+        application['max_fee'] = _fee_limit(data, immigration_fee(target))
+        _log(
+            tournament,
+            target['id'],
+            user.pk,
+            f'{user.username} agreed to a fee of up to {application["max_fee"]} TNB for {application["username"]}'
+            f"'s {application['kind']}.",
+        )
+        return True
+    if action == 'withdraw_invite':
+        if application['kind'] != 'invitation':
+            raise ValidationError('Only an invitation can be withdrawn.')
+        if user.pk not in (application['inviter_id'], target['leader_id']):
+            raise PermissionDenied('Only the inviter or the elected leader can withdraw this invitation.')
+        application['status'] = 'withdrawn'
+        _log(tournament, target['id'], user.pk, f"{application['username']}'s invitation was withdrawn.")
+        return True
     if action in ('approve_join', 'reject_join'):
         _leader(target, user.pk)
         if application['kind'] != 'application':
@@ -306,7 +436,7 @@ def membership_action(tournament, tribe, user, action, data, now):
         if action == 'cancel_application' and application['kind'] != 'application':
             raise ValidationError('Decline the invitation instead.')
     if action in ('approve_join', 'accept_invite'):
-        _join(tournament, application, target, now)
+        _join(tournament, application, target, now, user, data)
     else:
         status = {'reject_join': 'rejected', 'decline_invite': 'declined', 'cancel_application': 'cancelled'}[action]
         application['status'] = status

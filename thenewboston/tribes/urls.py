@@ -5,6 +5,7 @@ from .views import (
     ActivityView,
     CatalogView,
     EmblemView,
+    InviteCandidatesView,
     MessageImageView,
     MessagesReadView,
     MessagesView,
@@ -28,4 +29,5 @@ urlpatterns = [
     path('tribes/transfers/check', TransferCheckView.as_view(), name='tribes-transfers-check'),
     path('tribes/removals/check', RemovalCheckView.as_view(), name='tribes-removals-check'),
     path('tribes/emblem', EmblemView.as_view(), name='tribes-emblem'),
+    path('tribes/invite-candidates', InviteCandidatesView.as_view(), name='tribes-invite-candidates'),
 ]

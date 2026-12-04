@@ -247,6 +247,12 @@ def _avatars(user_ids, request=None):
     return {user_id: _media_url(name, request) for user_id, name in rows}
 
 
+def _avatars_of(user_ids, request=None):
+    """The current avatar of each listed user, in the order given."""
+    avatars = _avatars(user_ids, request)
+    return [avatars.get(user_id) for user_id in user_ids]
+
+
 def _message_view(message, avatars, request=None):
     """A message as its readers get it. Messages sent before a later addition to the chat lack its key."""
     return {
@@ -2112,6 +2118,10 @@ def _serialize(tournament, user, request=None):
         or (own_id == a['tribe_id'] and own and own['leader_id'] == user_id)
         or a.get('inviter_id') == user_id
     ]
+    # Someone who is invited or applying may not be a citizen anywhere yet, so their picture travels with the request
+    waiting = [a for a in applications if a['status'] == 'pending']
+    for application, avatar in zip(waiting, _avatars_of([a['user_id'] for a in waiting], request)):
+        application['avatar'] = avatar
     conversations = [
         m for m in state['messages'] if own_id is not None and own_id in (m['from_tribe_id'], m['to_tribe_id'])
     ]
