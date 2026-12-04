@@ -142,6 +142,20 @@ def _leader(tribe, user_id):
         raise PermissionDenied('Only the elected leader can do that.')
 
 
+def removable_member(tribe, user, data, now):
+    """The member this leader may remove now. Raises with the reason when the removal would be refused."""
+    from .services import _find, _integer
+
+    _leader(tribe, user.pk)
+    if open_election(tribe, now):
+        raise ValidationError('Members cannot be removed while voting is open.')
+    member_id = _integer(data, 'user_id')
+    member = _find(tribe['members'], member_id, 'Member')
+    if member_id == tribe['leader_id']:
+        raise ValidationError('The leader must wait for a successor before leaving.')
+    return member
+
+
 def _active_user(user_id):
     user = User.objects.filter(pk=user_id, is_active=True).first()
     if user is None:
@@ -271,14 +285,8 @@ def membership_action(tournament, tribe, user, action, data, now):
         _new_application(tournament, tribe, user, action, data)
         return True
     if action == 'remove_member':
-        _leader(tribe, user.pk)
-        if open_election(tribe, now):
-            raise ValidationError('Members cannot be removed while voting is open.')
-        member_id = _integer(data, 'user_id')
-        member = _find(tribe['members'], member_id, 'Member')
-        if member_id == tribe['leader_id']:
-            raise ValidationError('The leader must wait for a successor before leaving.')
-        _cancel_membership_work(tournament, tribe, member_id, now)
+        member = removable_member(tribe, user, data, now)
+        _cancel_membership_work(tournament, tribe, member['id'], now)
         tribe['members'].remove(member)
         _log(tournament, tribe['id'], user.pk, f'{member["username"]} was removed without an immigration fee.')
         return True

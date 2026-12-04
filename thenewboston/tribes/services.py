@@ -78,6 +78,8 @@ MAX_UNSENT_MESSAGE_IMAGES = MAX_MESSAGE_IMAGES * 3
 UNSENT_MESSAGE_IMAGE_LIFETIME = timedelta(hours=24)
 NO_ROOM = 'The receiving pack, warehouse or silo has no room for these goods.'
 PLACES = {'goods': {'personal': 'pack', 'tribe': 'country storage'}, 'tnb': {'personal': 'wallet', 'tribe': 'treasury'}}
+# What a job keeps to itself. Players are shown the rest of it.
+PRIVATE_JOB_KEYS = ('reserved', 'reserved_tnb', 'vein_id', 'fraction')
 
 
 class RequestConflict(APIException):
@@ -1503,16 +1505,30 @@ def _pull_forward(tournament, user_id, now):
         pass
 
 
+def _release(job, *, leaving):
+    """What stopping a job gives back, and what is lost with it.
+
+    Unused materials go back to the store they were taken from and claim TNB goes back to the treasury. A member who
+    leaves the country gets nothing back into their pack: the pack materials of their unfinished work are lost.
+    """
+    refunded = not leaving or job['source'] == 'tribe'
+    return {
+        'returned': dict(job['reserved']) if refunded else {},
+        'returned_tnb': job.get('reserved_tnb') or 0,
+        'lost': {} if refunded else dict(job['reserved']),
+    }
+
+
 def _cancel(tournament, tribe, job, *, leaving):
     if job['status'] not in ('queued', 'working'):
         raise ValidationError('This work is already complete or cancelled.')
-    if not leaving or job['source'] == 'tribe':
+    release = _release(job, leaving=leaving)
+    if release['returned']:
         inventory = _inventory(tournament.state, tribe, job['user_id'], job['source'])
         # Reserved materials already occupied this exact storage space.
-        for item, amount in job['reserved'].items():
+        for item, amount in release['returned'].items():
             _items(inventory, item, amount)
-    if job.get('reserved_tnb'):
-        tribe['treasury'] += job['reserved_tnb']
+    tribe['treasury'] += release['returned_tnb']
     if job.get('building_id'):
         row = _plot_row(tournament, job['plot_id'])
         entity = _find(row.buildings, job['building_id'], 'Building')
@@ -1531,11 +1547,52 @@ def _cancel(tournament, tribe, job, *, leaving):
     )
 
 
+def _membership_work(tournament, tribe, user_id):
+    """A member's unfinished work in this country. All of it stops when they leave."""
+    return [
+        job
+        for job in tournament.state['jobs']
+        if job['user_id'] == user_id and job['tribe_id'] == tribe['id'] and job['status'] in ('queued', 'working')
+    ]
+
+
 def _cancel_membership_work(tournament, tribe, user_id, now):
     # perform_action has already caught all work up to now under the same lock.
-    for job in tournament.state['jobs']:
-        if job['user_id'] == user_id and job['tribe_id'] == tribe['id'] and job['status'] in ('queued', 'working'):
-            _cancel(tournament, tribe, job, leaving=True)
+    for job in _membership_work(tournament, tribe, user_id):
+        _cancel(tournament, tribe, job, leaving=True)
+
+
+def _removal_preview(tournament, tribe, member):
+    """What removing a member would stop, give back and destroy, read from the rules the removal itself follows."""
+    work, returned, lost, returned_tnb = [], {}, {}, 0
+    for job in sorted(_membership_work(tournament, tribe, member['id']), key=lambda j: (j['start_at'], j['id'])):
+        release = _release(job, leaving=True)
+        row = {key: value for key, value in job.items() if key not in PRIVATE_JOB_KEYS}
+        # The same branches as _cancel: an upgrade leaves its building standing, any other site is cleared
+        if job['kind'] == 'settle':
+            row['outcome'] = 'claim_dropped'
+        elif job['kind'] == 'upgrade':
+            row['outcome'] = 'upgrade_stopped'
+            buildings = _plot_row(tournament, job['plot_id']).buildings
+            row['level'] = _find(buildings, job['building_id'], 'Building')['level']
+        elif job.get('building_id'):
+            row['outcome'] = 'site_cleared'
+        else:
+            row['outcome'] = 'stopped'
+        for key, total in (('returned', returned), ('lost', lost)):
+            row[key] = {item: amount for item, amount in release[key].items() if amount}
+            for item, amount in row[key].items():
+                total[item] = total.get(item, 0) + amount
+        row['returned_tnb'] = release['returned_tnb']
+        returned_tnb += release['returned_tnb']
+        work.append(row)
+    return {
+        'member': {'id': member['id'], 'username': member['username']},
+        'work': work,
+        'returned': returned,
+        'returned_tnb': returned_tnb,
+        'lost': lost,
+    }
 
 
 def _move_job(tournament, user, data, now):
@@ -1995,7 +2052,7 @@ def _serialize(tournament, user, request=None):
     for job in state['jobs']:
         if job['tribe_id'] != own_id:
             continue
-        for key in ('reserved', 'reserved_tnb', 'vein_id', 'fraction'):
+        for key in PRIVATE_JOB_KEYS:
             job.pop(key, None)
         if job['kind'] in ('build', 'upgrade') and job['status'] in ('queued', 'working'):
             job['speed_up_price'] = max(
@@ -2248,6 +2305,32 @@ def check_transfer(user, data):
     except APIException as error:
         return {'ok': False, 'full': False, 'detail': _reason(error)}
     return {'ok': fits, 'full': not fits, 'detail': None if fits else NO_ROOM}
+
+
+@transaction.atomic
+def check_removal(user, data):
+    """Say what a remove_member action would change now, without changing anything.
+
+    Only the leader who could remove that member gets an answer, so it shows nothing they could not act on.
+    """
+    from .accounting import TribesMaintenance, processing_enabled
+    from .membership import removable_member
+
+    if not processing_enabled():
+        raise TribesMaintenance()
+    if not isinstance(data, dict):
+        raise ValidationError('Expected a removal object.')
+    tournament = advance_tournament(_integer(data, 'tournament_id'))
+    if tournament.gameplay_retired_at:
+        raise NotFound('This tournament’s gameplay has been retired.')
+    try:
+        if tournament.status == 'finished':
+            raise ValidationError('This tournament has ended.')
+        tribe = _tribe(tournament.state, user.pk, required=False)
+        member = removable_member(tribe, user, data, timezone.now())
+    except APIException as error:
+        return {'ok': False, 'detail': _reason(error)}
+    return {'ok': True, 'detail': None, **_removal_preview(tournament, tribe, member)}
 
 
 def set_emblem(user, tournament_id, image, request=None):
