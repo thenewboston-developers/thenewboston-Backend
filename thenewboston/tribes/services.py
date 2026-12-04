@@ -726,14 +726,47 @@ def _room(tournament, tribe, user_id, account, item):
     return max(0, _capacity(tournament, tribe, account, item) - _used(tournament, tribe, user_id, account, item))
 
 
-def _deliver(tournament, tribe, user_id, account, item, amount, *, overflow=False):
-    fits = min(amount, _room(tournament, tribe, user_id, account, item))
-    if not overflow and fits != amount:
+def _deliver(tournament, tribe, user_id, account, item, amount):
+    if amount > _room(tournament, tribe, user_id, account, item):
         raise ValidationError(NO_ROOM)
-    _items(_inventory(tournament.state, tribe, user_id, account), item, fits)
-    if fits < amount:
-        _log(tournament, tribe['id'], user_id, f'Lost {amount - fits} {_name(item)}: {_place(account)} was full.')
-    return fits
+    _items(_inventory(tournament.state, tribe, user_id, account), item, amount)
+
+
+def _deliver_output(tournament, tribe, job, amount):
+    """Finished work is never refused for lack of room. What a full warehouse or silo cannot take goes into the
+    worker's own pack, and only goods that fit in neither are lost. The job keeps count of both and reports them once,
+    when it ends."""
+    user_id, item, destination = job['user_id'], job['item'], job['destination']
+    for account in (destination, 'personal') if destination == 'tribe' else (destination,):
+        fits = min(amount, _room(tournament, tribe, user_id, account, item))
+        if not fits:
+            continue
+        _items(_inventory(tournament.state, tribe, user_id, account), item, fits)
+        if account != destination:
+            job['output_to_pack'] = job.get('output_to_pack', 0) + fits
+        amount -= fits
+    if amount:
+        job['output_lost'] = job.get('output_lost', 0) + amount
+
+
+def _report_overflow(tournament, tribe, job):
+    """One activity line for everything a job could not put where it was sent."""
+    to_pack, lost = job.get('output_to_pack', 0), job.get('output_lost', 0)
+    if not to_pack and not lost:
+        return
+    goods = f'{"gathered" if job["kind"] == "gather" else "crafted"} {_name(job["item"])}'
+    store = (
+        'their pack' if job['destination'] == 'personal' else f'the {"silo" if job["item"] in FOOD else "warehouse"}'
+    )
+    if job['destination'] == 'personal':
+        text = f'Lost {lost} {goods}: {store} was full.'
+    elif not lost:
+        text = f'Put {to_pack} {goods} in their pack: {store} was full.'
+    elif not to_pack:
+        text = f'Lost {lost} {goods}: {store} and their pack were full.'
+    else:
+        text = f'Put {to_pack} {goods} in their pack and lost {lost}: {store} and then their pack were full.'
+    _log(tournament, tribe['id'], job['user_id'], text)
 
 
 def _storage(tournament, tribe, user_id, account):
@@ -1059,10 +1092,7 @@ def _produce_harvest(tournament, start, end):
             if 'entity' in consumer:
                 entry['stored'] += amount
             else:
-                tribe = countries[entry['tribe_id']]
-                _deliver(
-                    tournament, tribe, entry['user_id'], entry['destination'], entry['item'], amount, overflow=True
-                )
+                _deliver_output(tournament, countries[entry['tribe_id']], entry, amount)
                 entry['completed'] += amount
                 _items(tournament.state['players'][str(entry['user_id'])]['production'], entry['item'], amount)
 
@@ -1104,6 +1134,7 @@ def _complete_job(tournament, tribe, job):
     job['status'] = 'completed'
     job['reserved'] = {}
     _log(tournament, tribe['id'], job['user_id'], f'Completed {_name(job["item"])} ({job["kind"]}).')
+    _report_overflow(tournament, tribe, job)
 
 
 def _produce_jobs(tournament, start, end):
@@ -1122,7 +1153,7 @@ def _produce_jobs(tournament, start, end):
             if delta:
                 for item, amount in RECIPES[job['item']]['inputs'].items():
                     job['reserved'][item] -= amount * delta
-                _deliver(tournament, tribe, job['user_id'], job['destination'], job['item'], delta, overflow=True)
+                _deliver_output(tournament, tribe, job, delta)
                 job['completed'] = produced
                 _items(tournament.state['players'][str(job['user_id'])]['production'], job['item'], delta)
         if end >= finishes:
@@ -1308,8 +1339,9 @@ def sweep_tournaments():
     return {'processed': processed, 'failed': failed}
 
 
-def _storage_warning(tournament, tribe, user_id, account, item, amount, until):
-    """Estimate existing queued deliveries and consumed reservations by finish time."""
+def _expected_overflow(tournament, tribe, user_id, account, item, amount, until):
+    """How much of a delivery is likely to find no room in a store. Estimates existing queued deliveries and consumed
+    reservations by finish time."""
     used = _used(tournament, tribe, user_id, account, item)
 
     def same_bucket(candidate):
@@ -1338,7 +1370,7 @@ def _storage_warning(tournament, tribe, user_id, account, item, amount, until):
             used += output
         if owns and job['source'] == account:
             used -= sum(value * consumption for ingredient, value in job['reserved'].items() if same_bucket(ingredient))
-    return used + amount > _capacity(tournament, tribe, account, item)
+    return max(0, min(amount, used + amount - _capacity(tournament, tribe, account, item)))
 
 
 def _queue(tournament, tribe, user, data, now):
@@ -1447,11 +1479,17 @@ def _queue(tournament, tribe, user, data, now):
     inventory = _inventory(tournament.state, tribe, user.pk, source)
     for key, value in inputs.items():
         _items(inventory, key, -value, _place(source, owner='your'))
+    # storage_warning: the store this work delivers to is likely to be full for some of its output. storage_loss: some
+    # of that output is likely to be lost, because the worker's pack, which takes what a full warehouse or silo cannot,
+    # is likely to be full as well.
+    overflow = loss = 0
     if destination and item in TRADE_ITEMS:
         expected = job.get('expected_amount', quantity)
-        job['storage_warning'] = _storage_warning(tournament, tribe, user.pk, destination, item, expected, end)
-    else:
-        job['storage_warning'] = False
+        overflow = loss = _expected_overflow(tournament, tribe, user.pk, destination, item, expected, end)
+        if overflow and destination == 'tribe':
+            loss = _expected_overflow(tournament, tribe, user.pk, 'personal', item, overflow, end)
+    job['storage_warning'] = overflow > 0
+    job['storage_loss'] = loss > 0
     tournament.state['jobs'].append(job)
     _log(
         tournament,
@@ -1551,6 +1589,7 @@ def _cancel(tournament, tribe, job, *, leaving):
         if leaving
         else f'Cancelled {_name(job["item"])}; unused materials returned to their source.',
     )
+    _report_overflow(tournament, tribe, job)
 
 
 def _membership_work(tournament, tribe, user_id):
