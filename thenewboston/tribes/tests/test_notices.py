@@ -248,12 +248,12 @@ def test_an_application_reaches_the_leader_and_its_answer_reaches_the_applicant(
 def test_a_rejected_application_is_answered_and_one_taken_back_only_stops_waiting(election_game):
     game = election_game
     with freeze_time(APPLYING(game)):
-        first = act(game, game['carol'], 'apply_join', tribe_id=game['india'])['applications'][-1]
+        first = act(game, game['carol'], 'apply_join', tribe_id=game['india'], payer='tribe')['applications'][-1]
         act(game, game['bob'], 'reject_join', application_id=first['id'])
         [answer] = told(game['carol'], 'APPLICATION_ANSWERED')
         assert answer.payload['status'] == 'rejected'
 
-        second = act(game, game['carol'], 'apply_join', tribe_id=game['india'])['applications'][-1]
+        second = act(game, game['carol'], 'apply_join', tribe_id=game['india'], payer='tribe')['applications'][-1]
         act(game, game['carol'], 'cancel_application', application_id=second['id'])
         rejected, cancelled = told(game['bob'], 'APPLICATION_RECEIVED')
         assert (rejected.payload['status'], rejected.is_read) == ('rejected', True)
@@ -301,7 +301,7 @@ def test_a_new_leader_inherits_the_applications_that_wait(election_game):
     game = election_game
     newcomer = baker.make('users.User', username='waiting_newcomer', is_active=True)
     with freeze_time(game['start'] + timedelta(hours=1)):
-        application = act(game, newcomer, 'apply_join', tribe_id=game['us'])['applications'][-1]
+        application = act(game, newcomer, 'apply_join', tribe_id=game['us'], payer='tribe')['applications'][-1]
         [received] = told(game['alice'], 'APPLICATION_RECEIVED')
         act(game, game['alice'], 'vote', candidate_id=game['carol'].pk)
         act(game, game['carol'], 'vote', candidate_id=game['carol'].pk)
@@ -337,7 +337,7 @@ def test_an_action_that_is_rolled_back_tells_nobody(election_game, monkeypatch, 
         before = (Notification.objects.count(), list(streamed))
         monkeypatch.setattr(services, '_conserve', refuse)
         with pytest.raises(ValidationError, match='Refused'):
-            act(game, game['carol'], 'apply_join', tribe_id=game['india'])
+            act(game, game['carol'], 'apply_join', tribe_id=game['india'], payer='tribe')
     assert (Notification.objects.count(), streamed) == before
 
 
@@ -349,7 +349,7 @@ def test_a_failure_to_notify_never_stops_the_game(election_game, monkeypatch):
 
     monkeypatch.setattr(notices.Watch, '_report', fail)
     with freeze_time(APPLYING(game)):
-        state = act(game, game['carol'], 'apply_join', tribe_id=game['india'])
+        state = act(game, game['carol'], 'apply_join', tribe_id=game['india'], payer='tribe')
     assert state['applications'][-1]['status'] == 'pending'
     assert told(game['bob'], 'APPLICATION_RECEIVED') == []
 

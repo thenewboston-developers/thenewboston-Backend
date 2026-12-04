@@ -2071,7 +2071,7 @@ def _active_action(tournament, tribe, user, action, data, now):
 
 
 def _serialize(tournament, user, request=None):
-    from .membership import public_elections
+    from .membership import immigration_fee, public_elections, wallet_balances
 
     state = copy.deepcopy(tournament.state)
     user_id = user.pk if user is not None and user.is_authenticated else None
@@ -2168,6 +2168,18 @@ def _serialize(tournament, user, request=None):
     waiting = [a for a in applications if a['status'] == 'pending']
     for application, avatar in zip(waiting, _avatars_of([a['user_id'] for a in waiting], request)):
         application['avatar'] = avatar
+    # A leader is told whether an applicant who pays their own fee can cover it now, so a failed approval is never
+    # the first they hear of it. Only the answer travels: the balance itself stays private.
+    leading = bool(own) and own['leader_id'] == user_id
+    paying = [
+        a
+        for a in waiting
+        if leading and a['tribe_id'] == own_id and a['kind'] == 'application' and a['payer'] == 'personal'
+    ]
+    if paying:
+        held = wallet_balances([a['user_id'] for a in paying])
+        for application in paying:
+            application['can_pay'] = held[application['user_id']] >= immigration_fee(own)
     conversations = [
         m for m in state['messages'] if own_id is not None and own_id in (m['from_tribe_id'], m['to_tribe_id'])
     ]

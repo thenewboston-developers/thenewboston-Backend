@@ -13,6 +13,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from thenewboston.users.models import User
+from thenewboston.wallets.models import Wallet
 
 from .balance import balance_for
 from .models import Tournament, TournamentParticipant
@@ -181,6 +182,14 @@ def immigration_fee(tribe):
     return IMMIGRATION_PER_MEMBER * len(tribe['members'])
 
 
+def wallet_balances(user_ids):
+    """TNB each of these players holds now, read without locking. Used to warn early: the charge itself checks again."""
+    held = dict(
+        Wallet.objects.filter(owner_id__in=list(user_ids), currency__ticker='TNB').values_list('owner_id', 'balance')
+    )
+    return {user_id: held.get(user_id, 0) for user_id in user_ids}
+
+
 def fee_payer_id(application, target):
     """The player who answers for the account that pays the fee: only they can agree to a price."""
     if application['payer'] == 'inviter':
@@ -261,7 +270,7 @@ def invite_candidates(user, tournament_id, query, request=None):
     return results
 
 
-def _new_application(tournament, tribe, user, action, data):
+def _new_application(tournament, tribe, user, action, data, now):
     from .services import _choice, _find, _id, _integer, _log, _tribe
 
     state = tournament.state
@@ -293,6 +302,14 @@ def _new_application(tournament, tribe, user, action, data):
         raise ValidationError('Cancel or finish the existing application first.')
     fee = immigration_fee(target)
     limit = _fee_limit(data, fee)
+    if action == 'apply_join' and payer == 'personal':
+        # Said now, to the one player who can do something about it, instead of to the leader when they approve
+        held = wallet_balances([applicant.pk])[applicant.pk]
+        if held < fee:
+            raise ValidationError(
+                f'Joining {target["name"]} costs {fee} TNB and your wallet holds {held} TNB. '
+                'Add TNB first, or ask the country to pay.'
+            )
     row = {
         'id': _id(state),
         'user_id': applicant.pk,
@@ -304,6 +321,7 @@ def _new_application(tournament, tribe, user, action, data):
         'kind': 'invitation' if action == 'invite' else 'application',
         # The fee when this was sent. It is the most that is charged until the payer agrees to more.
         'max_fee': fee if limit is None else limit,
+        'created_at': now.isoformat(),
     }
     state['applications'].append(row)
     _log(
@@ -315,10 +333,15 @@ def _new_application(tournament, tribe, user, action, data):
 
 
 def _join(tournament, application, target, now, user, data):
-    from .services import _cancel_membership_work, _log, _pay, _player, _tribe, _wallets
+    from .services import _cancel_membership_work, _choice, _log, _pay, _player, _tribe, _wallets
 
     state = tournament.state
     applicant = _active_user(application['user_id'])
+    payer = application['payer']
+    if application['kind'] == 'application' and data.get('payer') is not None:
+        # The leader approving may take the fee on for the country. It only moves this way: an applicant who asked
+        # the country to pay is never charged instead.
+        payer = _choice(data, 'payer', ('tribe',))
     old = _tribe(state, applicant.pk, required=False)
     if old and old['id'] == target['id']:
         raise ValidationError('This player already belongs to that country.')
@@ -330,7 +353,7 @@ def _join(tournament, application, target, now, user, data):
     if not enrolled and tournament.participants.count() >= tournament.max_players:
         raise ValidationError('This tournament has reached its player limit.')
     fee = immigration_fee(target)
-    if user.pk == fee_payer_id(application, target) and data.get('max_fee') is not None:
+    if user.pk == fee_payer_id({**application, 'payer': payer}, target) and data.get('max_fee') is not None:
         # Whoever answers for the paying account is the one acting, so the fee on their screen is what they agree to
         _fee_limit(data, fee)
     elif fee > application.get('max_fee', fee):
@@ -338,7 +361,6 @@ def _join(tournament, application, target, now, user, data):
             f'The fee has risen to {fee} TNB, above the {application["max_fee"]} TNB that was agreed. '
             'Whoever pays it has to agree to the new fee first.'
         )
-    payer = application['payer']
     payer_id = application['inviter_id'] if payer == 'inviter' else applicant.pk
     if payer == 'inviter' and (application['kind'] != 'invitation' or payer_id is None):
         raise ValidationError('An inviter must explicitly agree to pay when inviting the player.')
@@ -361,6 +383,7 @@ def _join(tournament, application, target, now, user, data):
     target['members'].append({'id': applicant.pk, 'username': applicant.username})
     TournamentParticipant.objects.get_or_create(tournament=tournament, user=applicant)
     application['status'] = 'accepted'
+    application['payer'] = payer
     application['fee'] = fee
     _log(
         tournament,
@@ -390,7 +413,7 @@ def membership_action(tournament, tribe, user, action, data, now):
         # Never write candidate identities to the public activity log while voting.
         return True
     if action in ('invite', 'apply_join'):
-        _new_application(tournament, tribe, user, action, data)
+        _new_application(tournament, tribe, user, action, data, now)
         return True
     if action == 'remove_member':
         member = removable_member(tribe, user, data, now)
