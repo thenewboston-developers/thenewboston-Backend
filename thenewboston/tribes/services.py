@@ -1846,14 +1846,20 @@ def _manage_building(tournament, tribe, user, action, data, now):
         amount = _collect(tournament, tribe, user.pk, entity)
         building = f'the {_name(entity["item"])} on {wording.plot_name(plot)}'
         store = wording.store('tribe', resource)
+        left = wording.amount(resource, entity['stored'])
         if amount:
             text = f'collected {wording.amount(resource, amount)} from {building}.'
+            notice = f'Collected {wording.amount(resource, amount)} into {store}.'
             if entity['stored']:
                 text += f' The rest did not fit in {store}.'
+                notice += f' {left.capitalize()} stayed in the {_name(entity["item"])}: {store} is full.'
             _log(tournament, tribe['id'], user.pk, text, 'work')
-        elif entity['stored']:
+            return notice
+        if entity['stored']:
             text = f'found no room in {store} for the {_name(resource)} in {building}.'
             _log(tournament, tribe['id'], user.pk, text, 'work')
+            return f'Nothing was collected: {store} is full. {left.capitalize()} stayed in the {_name(entity["item"])}.'
+        return f'The {_name(entity["item"])} has nothing to collect yet.'
 
 
 def _feeds(entity):
@@ -1877,6 +1883,7 @@ def _collect_all(tournament, tribe, user, data):
     """Collect what fits from every building that feeds the warehouse, or the food store.
 
     The fullest building goes first, so buildings that have stopped for lack of room start producing again first.
+    Answers what to tell the citizen who collected: what moved, and what stayed behind and why.
     """
     store = _choice(data, 'store', tuple(STORE_ROOM))
     waiting = [
@@ -1900,11 +1907,15 @@ def _collect_all(tournament, tribe, user, data):
     buildings = 'a building' if emptied == 1 else f'{emptied:,} buildings'
     if collected:
         text = f'collected {wording.goods(collected)} from {buildings} into {name}.'
+        notice = f'Collected {wording.goods(collected)} into {name}.'
         if left:
-            text += f' {wording.goods(left).capitalize()} stayed where it was: {name} is full.'
+            stayed = f' {wording.goods(left).capitalize()} stayed where it was: {name} is full.'
+            text, notice = text + stayed, notice + stayed
     else:
         text = f'found no room in {name} for the {wording.goods(left)} waiting in its buildings.'
+        notice = f'Nothing was collected: {name} is full. {wording.goods(left).capitalize()} stayed where it was.'
     _log(tournament, tribe['id'], user.pk, text, 'work')
+    return notice
 
 
 def _unit(tournament, unit_id):
@@ -2217,9 +2228,9 @@ def _active_action(tournament, tribe, user, action, data, now):
         _cancel(tournament, tribe, job, leaving=False)
         _pull_forward(tournament, user.pk, now)
     elif action in ('collect_building', 'demolish_building', 'speed_up'):
-        _manage_building(tournament, tribe, user, action, data, now)
+        return _manage_building(tournament, tribe, user, action, data, now)
     elif action == 'collect_all':
-        _collect_all(tournament, tribe, user, data)
+        return _collect_all(tournament, tribe, user, data)
     elif action in ('create_listing', 'fill_listing', 'cancel_listing'):
         _trade(tournament, tribe, user, action, data)
     elif action == 'fill_listings':
@@ -2497,9 +2508,10 @@ def _execute_action(tournament, tribe, user, action, data, now, request=None):
     else:
         if tournament.status != 'active':
             raise ValidationError('Production, trading and treasury access open at kickoff.')
-        _active_action(tournament, tribe, user, action, data, now)
+        notice = _active_action(tournament, tribe, user, action, data, now)
         # Goods that were just bought, given or taken out of a store may have filled a gatherer's pack
         _stop_full_gathers(tournament, now)
+        return notice
 
 
 def perform_action(user, data, request=None):
@@ -2542,7 +2554,7 @@ def _perform_action(user, data, request=None):
                     raise ValidationError('This tournament has ended.')
                 tribe = _tribe(tournament.state, user.pk, required=False)
                 watch = Watch(tournament)
-                _execute_action(tournament, tribe, user, action, data, now, request)
+                notice = _execute_action(tournament, tribe, user, action, data, now, request)
                 _refresh_hunger(tournament)
                 watch.report(now, actor=user, action=action, request=request)
                 _conserve(tournament)
@@ -2556,6 +2568,9 @@ def _perform_action(user, data, request=None):
             rejection = exc
         if rejection is None:
             result = _serialize(tournament, user, request)
+            # What the action did, where the snapshot alone would not say: how much was collected and what stayed
+            if notice:
+                result['notice'] = notice
     if rejection is not None:
         raise rejection
     return result

@@ -540,12 +540,17 @@ def test_collect_from_all_buildings_takes_the_fullest_first_and_leaves_what_does
         room = own(state)['storage']['materials']
         seed_goods(game, inventory={'coal': room['capacity'] - room['used'] - 50})
         state = act(game, 'collect_all', store='warehouse')
+        # The answer says what moved, what stayed behind and why
+        assert state['notice'] == (
+            'Collected 50 timber into the warehouse. 50 timber and 40 stone stayed where it was: the warehouse is full.'
+        )
         assert own(state)['inventory']['timber'] == 50 and own(state)['inventory'].get('stone', 0) == 0
         assert own(state)['storage']['materials']['used'] == room['capacity']
         waiting = {row['item']: row['stored'] for row in own(state)['output']}
         assert waiting == {'lumber_camp': 50, 'quarry': 40, 'farm': 30, 'dock': 20, 'hunting_lodge': 0}
         # The food store takes what farms and docks hold, and nothing else
         state = act(game, 'collect_all', store='food_store')
+        assert state['notice'] == 'Collected 30 wheat and 20 fish into the food store.'
         assert (own(state)['inventory']['wheat'], own(state)['inventory']['fish']) == (30, 20)
         waiting = {row['item']: row['stored'] for row in own(state)['output']}
         assert waiting == {'lumber_camp': 50, 'quarry': 40, 'farm': 0, 'dock': 0, 'hunting_lodge': 0}
@@ -553,7 +558,12 @@ def test_collect_from_all_buildings_takes_the_fullest_first_and_leaves_what_does
         assert state['viewer']['storage']['used'] == 0
         # A full store takes nothing, and says so
         state = act(game, 'collect_all', store='warehouse')
+        assert state['notice'] == (
+            'Nothing was collected: the warehouse is full. 50 timber and 40 stone stayed where it was.'
+        )
         assert own(state)['inventory']['timber'] == 50
+        # A plain reading of the game carries no answer to an action
+        assert 'notice' not in services.get_state(game['alice'], game['tournament'].pk)
         with pytest.raises(ValidationError, match='No building has anything waiting for the food store'):
             act(game, 'collect_all', store='food_store')
         with pytest.raises(ValidationError):
@@ -584,6 +594,9 @@ def test_a_full_building_stops_and_a_single_collection_says_what_stayed(country_
         room = own(state)['storage']['materials']
         seed_goods(game, inventory={'coal': room['capacity'] - room['used'] - 30})
         state = act(game, 'collect_building', plot_id=plot_id, building_id=building_id)
+        assert state['notice'] == (
+            'Collected 30 timber into the warehouse. 70 timber stayed in the lumber camp: the warehouse is full.'
+        )
         assert own(state)['inventory']['timber'] == 30
         assert own(state)['output'][0]['stored'] == 70
         assert state['viewer']['storage']['used'] == 0
