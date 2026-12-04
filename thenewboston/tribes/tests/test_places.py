@@ -542,7 +542,7 @@ def test_collect_from_all_buildings_takes_the_fullest_first_and_leaves_what_does
         state = act(game, 'collect_all', store='warehouse')
         # The answer says what moved, what stayed behind and why
         assert state['notice'] == (
-            'Collected 50 timber into the warehouse. 50 timber and 40 stone stayed where it was: the warehouse is full.'
+            'Collected 50 timber into the warehouse. 50 timber and 40 stone stayed in the buildings: the warehouse is full.'
         )
         assert own(state)['inventory']['timber'] == 50 and own(state)['inventory'].get('stone', 0) == 0
         assert own(state)['storage']['materials']['used'] == room['capacity']
@@ -559,7 +559,7 @@ def test_collect_from_all_buildings_takes_the_fullest_first_and_leaves_what_does
         # A full store takes nothing, and says so
         state = act(game, 'collect_all', store='warehouse')
         assert state['notice'] == (
-            'Nothing was collected: the warehouse is full. 50 timber and 40 stone stayed where it was.'
+            'Nothing was collected: the warehouse is full. 50 timber and 40 stone stayed in the buildings.'
         )
         assert own(state)['inventory']['timber'] == 50
         # A plain reading of the game carries no answer to an action
@@ -575,7 +575,7 @@ def test_collect_from_all_buildings_takes_the_fullest_first_and_leaves_what_does
     )[-3:]
     assert texts == [
         'collected 50 timber from a building into the warehouse. '
-        '50 timber and 40 stone stayed where it was: the warehouse is full.',
+        '50 timber and 40 stone stayed in the buildings: the warehouse is full.',
         'collected 30 wheat and 20 fish from 2 buildings into the food store.',
         'found no room in the warehouse for the 50 timber and 40 stone waiting in its buildings.',
     ]

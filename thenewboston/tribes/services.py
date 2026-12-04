@@ -1909,11 +1909,11 @@ def _collect_all(tournament, tribe, user, data):
         text = f'collected {wording.goods(collected)} from {buildings} into {name}.'
         notice = f'Collected {wording.goods(collected)} into {name}.'
         if left:
-            stayed = f' {wording.goods(left).capitalize()} stayed where it was: {name} is full.'
+            stayed = f' {wording.goods(left).capitalize()} stayed in the buildings: {name} is full.'
             text, notice = text + stayed, notice + stayed
     else:
         text = f'found no room in {name} for the {wording.goods(left)} waiting in its buildings.'
-        notice = f'Nothing was collected: {name} is full. {wording.goods(left).capitalize()} stayed where it was.'
+        notice = f'Nothing was collected: {name} is full. {wording.goods(left).capitalize()} stayed in the buildings.'
     _log(tournament, tribe['id'], user.pk, text, 'work')
     return notice
 
