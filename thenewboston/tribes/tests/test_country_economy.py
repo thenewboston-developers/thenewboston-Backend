@@ -194,7 +194,7 @@ def test_gather_overflow_records_loss(country_game):
     with freeze_time(game['start'] + timedelta(hours=1)):
         result = services.get_state(game['alice'], game['tournament'].pk)
     assert result['viewer']['inventory'].get('timber', 0) == 0
-    assert Activity.objects.filter(tournament=game['tournament'], text__contains='Lost 10 timber').exists()
+    assert Activity.objects.filter(tournament=game['tournament'], text__contains='Lost 10 gathered timber').exists()
 
 
 def test_building_storage_stops_and_partial_collection_leaves_remainder(country_game):

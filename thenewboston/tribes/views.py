@@ -7,6 +7,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .membership import invite_candidates
 from .models import Tournament
 from .rules import catalog
 from .services import (
@@ -88,6 +89,20 @@ class TransferCheckView(APIView):
 
     def post(self, request):
         return Response(check_transfer(request.user, request.data))
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class InviteCandidatesView(APIView):
+    """Players a leader can find by username to invite, each marked with whether an invitation can be sent now."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request):
+        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        query = serializers.CharField(allow_blank=True, max_length=150, trim_whitespace=True).run_validation(
+            request.query_params.get('q', '')
+        )
+        return Response(invite_candidates(request.user, tournament_id, query, request))
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')
