@@ -10,7 +10,7 @@ from thenewboston.tribes.tasks import sweep_tribes
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-def test_plot_route_returns_generated_tiles_without_revealing_deposits(tribes_game):
+def test_plot_route_returns_generated_tiles_and_tells_only_the_holder_about_deposits(tribes_game):
     tournament = tribes_game['tournament']
     plot = next(plot for plot in tournament.state['plots'] if plot['tribe_id'] == tribes_game['alice_tribe'])
     response = tribes_game['alice'].get(f'/api/tribes/plots/{plot["id"]}', {'tournament_id': tournament.pk})
@@ -18,7 +18,12 @@ def test_plot_route_returns_generated_tiles_without_revealing_deposits(tribes_ga
     assert response.data['plot']['id'] == plot['id']
     assert response.data['tile_size'] == 16
     assert len(response.data['tiles']) == 256
+    # A tile says what its ground is and never which deposit lies under it
     assert all(set(tile) == {'x', 'y', 'terrain'} for tile in response.data['tiles'])
+    assert len(response.data['deposits']) == 16
+    other = next(plot for plot in tournament.state['plots'] if plot['tribe_id'] != tribes_game['alice_tribe'])
+    response = tribes_game['alice'].get(f'/api/tribes/plots/{other["id"]}', {'tournament_id': tournament.pk})
+    assert response.data['deposits'] is None
 
 
 def test_worker_task_advances_only_enabled_tribes(tribes_game):
