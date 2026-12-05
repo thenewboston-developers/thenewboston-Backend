@@ -91,6 +91,18 @@ def resources(tournament, plot):
     return counts
 
 
+def gather_deposit(tournament, plot, resource):
+    """The visible deposit used when a gather names a plot without choosing a tile."""
+    return next(
+        (
+            vein
+            for key, vein in layout(tournament, plot)[1].items()
+            if not key.startswith('trace:') and vein['resource'] == resource
+        ),
+        None,
+    )
+
+
 def contents(tournament, plot_id):
     row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plot_id)
     return row

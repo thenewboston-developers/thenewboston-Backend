@@ -1081,7 +1081,14 @@ def _gather_room(tournament, tribe, job):
     return _room(tournament, tribe, job['user_id'], 'personal', job['item']) - job.get('fraction', 0)
 
 
-def _harvest_groups(tournament, start):
+def _gather_rate(tribe, inventory, item):
+    tool = 'axe' if item == 'timber' else 'pickaxe' if item in ('iron_ore', 'coal', 'stone') else None
+    bonus = 2 if tool and inventory.get(tool, 0) else 1
+    hunger = 0.5 if tribe['hungry'] and item not in ('wheat', 'fish') else 1
+    return 10 * bonus * hunger / 3600
+
+
+def _harvest_groups(tournament, start, *, read_only=False):
     """Everything that draws on each deposit from `start`: production buildings with room left in them, and gatherers
     with room left in their pack. Deposits nobody draws on are listed too, because they regrow."""
     plots = {plot['id']: plot for plot in tournament.state['plots']}
@@ -1090,7 +1097,11 @@ def _harvest_groups(tournament, start):
     groups = {}
 
     def group(plot_id, vein_id):
-        row = _plot_row(tournament, plot_id)
+        row = (
+            _world_rows(tournament).get(plot_id, SimpleNamespace(deposits={}))
+            if read_only
+            else _plot_row(tournament, plot_id)
+        )
         if plot_id not in layouts:
             layouts[plot_id] = world.layout(tournament, plots[plot_id])[1]
         return groups.setdefault((plot_id, vein_id), {'row': row, 'vein': layouts[plot_id][vein_id], 'consumers': []})
@@ -1121,13 +1132,10 @@ def _harvest_groups(tournament, start):
         if room <= 1e-8:
             continue
         inventory = tournament.state['players'][str(job['user_id'])]['inventory']
-        tool = 'axe' if job['item'] == 'timber' else 'pickaxe' if job['item'] in ('iron_ore', 'coal', 'stone') else None
-        bonus = 2 if tool and inventory.get(tool, 0) else 1
-        hunger = 0.5 if countries[job['tribe_id']]['hungry'] and job['item'] not in ('wheat', 'fish') else 1
         group(job['plot_id'], job['vein_id'])['consumers'].append(
             {
                 'job': job,
-                'rate': 10 * bonus * hunger / 3600,
+                'rate': _gather_rate(countries[job['tribe_id']], inventory, job['item']),
                 'room': room,
                 'harvest': 0,
             }
@@ -1544,7 +1552,7 @@ def _queue(tournament, tribe, user, data, now):
             if vein['resource'] != item:
                 raise ValidationError('That tile does not contain the selected resource.')
         else:
-            vein = next((v for k, v in veins.items() if not k.startswith('trace:') and v['resource'] == item), None)
+            vein = world.gather_deposit(tournament, plot, item)
             if vein is None:
                 raise ValidationError('Choose a resource present on this plot.')
         job['vein_id'] = vein['id']
@@ -2241,6 +2249,66 @@ def _active_action(tournament, tribe, user, action, data, now):
         raise ValidationError('Unknown country game action.')
 
 
+def _gathering(tournament, tribe, user_id, now):
+    """Compare one hour of gathering starting now, with today's tools, food and competitors.
+
+    This is not a forecast of the viewer's queue. Their existing gathers are replaced by the hypothetical gather;
+    other current consumers keep their rates until their present room runs out or their job ends. Queued work,
+    future collections and food/tool changes are not predicted. All simulations use copies.
+    """
+    groups = _harvest_groups(tournament, now, read_only=True)
+    rows = _world_rows(tournament)
+    inventory = tournament.state['players'][str(user_id)]['inventory']
+    room = _room(tournament, tribe, user_id, 'personal', 'timber')
+    seconds = max(0, min(3600, (tournament.ends_at - now).total_seconds())) if tournament.status == 'active' else 0
+    result = {}
+    for plot in tournament.state['plots']:
+        if plot['tribe_id'] != tribe['id']:
+            continue
+        resources = {}
+        row = rows.get(plot['id'])
+        for item in world.resources(tournament, plot):
+            vein = world.gather_deposit(tournament, plot, item)
+            remaining = row.deposits.get(vein['id'], vein['capacity']) if row else vein['capacity']
+            others = [
+                consumer
+                for consumer in groups.get((plot['id'], vein['id']), {}).get('consumers', [])
+                if consumer.get('job', {}).get('user_id') != user_id
+            ]
+            consumers = [
+                {
+                    'rate': other['rate'],
+                    'room': other['room'],
+                    'harvest': 0,
+                    'ends_after': min(seconds, (parse_datetime(other['job']['end_at']) - now).total_seconds())
+                    if 'job' in other
+                    else seconds,
+                }
+                for other in others
+            ]
+            viewer = {'rate': _gather_rate(tribe, inventory, item), 'room': room, 'harvest': 0, 'ends_after': seconds}
+            consumers.append(viewer)
+            left, elapsed = remaining, 0
+            for end in sorted({consumer['ends_after'] for consumer in consumers}):
+                left = _share_deposit(
+                    left,
+                    vein['capacity'],
+                    vein['regrowth'] / 3600 if vein['renewable'] else 0,
+                    [consumer for consumer in consumers if consumer['ends_after'] > elapsed],
+                    end - elapsed,
+                )
+                elapsed = end
+            resources[item] = {
+                'remaining': round(max(0, remaining), 3),
+                'renewable': vein['renewable'],
+                'workers': sum('job' in other for other in others),
+                'buildings': sum('entity' in other for other in others),
+                'estimated_hour_yield': round(viewer['harvest'], 3),
+            }
+        result[plot['id']] = resources
+    return result
+
+
 def _serialize(tournament, user, request=None):
     from .membership import immigration_fee, public_elections, wallet_balances
 
@@ -2248,6 +2316,7 @@ def _serialize(tournament, user, request=None):
     user_id = user.pk if user is not None and user.is_authenticated else None
     own = _tribe(state, user_id, required=False)
     own_id = own['id'] if own else None
+    gathering = _gathering(tournament, own, user_id, timezone.now()) if own else {}
     people = [m for t in state['tribes'] for m in t['members']]
     avatars = _avatars([m['id'] for m in people] + [user_id], request)
     for member in people:
@@ -2277,6 +2346,7 @@ def _serialize(tournament, user, request=None):
         if own_id is not None and plot['tribe_id'] == own_id:
             # Citizens choose where to gather by what their own land holds. Tile terrain is already public.
             plot['resources'] = world.resources(tournament, plot)
+            plot['gathering'] = gathering[plot['id']]
     for plot, row, entity in _entities(tournament):
         plots[plot['id']]['buildings'].append(entity['item'])
     for job in state['jobs']:
