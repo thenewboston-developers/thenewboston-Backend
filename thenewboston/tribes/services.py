@@ -2624,7 +2624,51 @@ def get_plot(user, tournament_id, plot_id, request=None):
         'tile_size': 16,
         'tiles': [{k: v for k, v in tile.items() if k != 'vein_id'} for tile in tiles],
         'buildings': [world.public_building(tournament, plot, e, row, own) for e in row.buildings] if row else [],
+        # What lies in the ground is told to the citizens of the country that holds the plot, and to nobody else
+        'deposits': _deposits(tournament, plot, timezone.now()) if own else None,
     }
+
+
+def _deposits(tournament, plot, now):
+    """What each deposit in a plot's ground holds, how fast it comes back and what draws on it right now.
+
+    A plot's ground is sixteen blocks of four by four tiles, and each block is one deposit. Several blocks can hold
+    the same resource. A gather queued on the plot works the first of them (`by_hand`); the others are reached only by
+    a production building on or beside their tiles. The bounded trace deposits that poorly placed buildings fall back
+    on are no part of the ground a player can see, so they are left out.
+    """
+    veins = world.layout(tournament, plot)[1]
+    row = _world_rows(tournament).get(plot['id'])
+    groups = _harvest_groups(tournament, now, read_only=True)
+    by_hand = {vein['id'] for vein in (world.gather_deposit(tournament, plot, item) for item in RESOURCES) if vein}
+    deposits = []
+    for key, vein in veins.items():
+        if key.startswith('trace:'):
+            continue
+        x, y = (int(part) * 4 for part in key.split(':'))
+        consumers = groups.get((plot['id'], key), {}).get('consumers', [])
+        remaining = max(0, row.deposits.get(key, vein['capacity']) if row else vein['capacity'])
+        regrowth = vein['regrowth'] if vein['renewable'] else 0
+        demand = sum(consumer['rate'] for consumer in consumers) * 3600
+        deposits.append(
+            {
+                'x': x,
+                'y': y,
+                'size': 4,
+                'resource': vein['resource'],
+                'remaining': round(remaining, 3),
+                'capacity': vein['capacity'],
+                'renewable': vein['renewable'],
+                # Units an hour. A deposit that is full does not grow, and a finite one never does.
+                'regrowth': round(regrowth, 2),
+                # Units an hour taken out right now. An empty deposit gives up only what grows back.
+                'draw': round(demand if remaining > 1e-8 else min(demand, regrowth), 2),
+                'gatherers': sorted(consumer['job']['user_id'] for consumer in consumers if 'job' in consumer),
+                'buildings': sum('entity' in consumer for consumer in consumers),
+                'by_hand': key in by_hand,
+            }
+        )
+    return deposits
 
 
 def _execute_action(tournament, tribe, user, action, data, now, request=None):

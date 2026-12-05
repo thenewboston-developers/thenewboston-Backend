@@ -40,7 +40,7 @@ def _generate_layout(tournament, plot):
     tiles, veins = [], {}
     terrain = {v['resource']: k for k, v in LAND.items()}
     terrain['animal_hide'] = 'frozen' if template.get('frozen') else 'wilderness'
-    # Adjacent 4x4 cells form a shared vein; richness stays secret until built on.
+    # Each 4x4 cell is one shared vein. Only citizens of the country that holds the plot are told how rich it is.
     for cy in range(4):
         for cx in range(4):
             if plot['terrain'] == 'sea':
@@ -82,7 +82,7 @@ def _generate_layout(tournament, plot):
 
 
 def resources(tournament, plot):
-    """Count a plot's tiles by the resource they hold. Terrain is public; richness and deposits stay secret."""
+    """Count a plot's tiles by the resource they hold. Terrain is public; deposits are told to the holder alone."""
     tiles, veins = layout(tournament, plot)
     counts = {}
     for tile in tiles:
