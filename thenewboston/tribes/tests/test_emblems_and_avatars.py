@@ -150,10 +150,7 @@ def test_players_carry_their_current_avatar(tribes_game):
     state = snapshot(game['alice'], game['tournament'])
 
     own, rival = tribe_of(state, game['alice_tribe']), tribe_of(state, game['bob_tribe'])
-    room = 100 - state['viewer']['storage']['used']
-    assert own['members'] == [
-        {'id': alice.pk, 'username': 'bucky', 'avatar': f'{MEDIA}images/alice.png', 'pack_room': room}
-    ]
+    assert own['members'] == [{'id': alice.pk, 'username': 'bucky', 'avatar': f'{MEDIA}images/alice.png'}]
     assert rival['members'] == [{'id': bob.pk, 'username': 'dmitry', 'avatar': None}]
     assert state['viewer']['avatar'] == f'{MEDIA}images/alice.png'
     assert [(m['username'], m['avatar']) for m in state['messages']] == [

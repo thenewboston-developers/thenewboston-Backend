@@ -484,6 +484,7 @@ def test_a_gatherer_who_fills_their_own_pack_is_not_told_but_one_whose_pack_is_f
     game = country_game
     alice = game['alice']
     gatherer = add_citizen(game, 'gatherer')
+    baker.make('wallets.Wallet', balance=100, currency=game['alice_wallet'].currency, owner=gatherer)
     plot, _ = resource_plot(game, 'timber')
     seed_goods(game, inventory={'stone': 300}, personal={'stone': 100})
     with freeze_time(game['start']):
@@ -491,8 +492,10 @@ def test_a_gatherer_who_fills_their_own_pack_is_not_told_but_one_whose_pack_is_f
         work(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'])
         assert told(alice, 'GATHER_STOPPED') == []
         work(game, 'queue_job', user=gatherer, kind='gather', item='timber', hours=1, plot_id=plot['id'])
-        give = {'item': 'stone', 'quantity': 100, 'source': 'tribe', 'destination': 'personal'}
-        work(game, 'transfer_items', recipient_user_id=gatherer.pk, **give)
+        # Nobody can put goods into another player's pack directly. An order to buy fills it when someone sells to it.
+        order = {'kind': 'buy', 'item': 'stone', 'quantity': 100, 'price': 1, 'account': 'personal'}
+        listing = work(game, 'create_listing', user=gatherer, **order)['listings'][-1]
+        work(game, 'fill_listing', listing_id=listing['id'], quantity=100, account='tribe')
         [stopped] = told(gatherer, 'GATHER_STOPPED')
         assert stopped.payload['gathers'] == [{'item': 'timber', 'gathered': 0, 'expected': 10}]
         assert stopped.payload['queue_empty'] is True

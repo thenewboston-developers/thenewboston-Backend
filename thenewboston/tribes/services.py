@@ -2173,28 +2173,26 @@ def _transfer(tournament, tribe, user, data, *, check=False):
     source = _choice(data, 'source', ('personal', 'tribe'), 'personal')
     destination = _choice(data, 'destination', ('personal', 'tribe'), 'tribe')
     target = _find(tournament.state['tribes'], _integer(data, 'recipient_tribe_id', default=tribe['id']), 'Country')
-    recipient = _integer(data, 'recipient_user_id', default=user.pk)
+    # Goods reach another player only through their country's storage or the market. A request that still names
+    # another player's pack is refused rather than delivered somewhere it did not ask for.
     if destination == 'personal' and (
-        target['id'] != tribe['id'] or not any(m['id'] == recipient for m in tribe['members'])
+        target['id'] != tribe['id'] or _integer(data, 'recipient_user_id', default=user.pk) != user.pk
     ):
-        raise ValidationError('Packs may belong only to you or a fellow citizen.')
-    if source == destination and target['id'] == tribe['id'] and (source == 'tribe' or recipient == user.pk):
-        raise ValidationError('Choose a different recipient or storage.')
+        raise ValidationError('You can move goods into your own pack only, not into another player’s.')
+    if source == destination and target['id'] == tribe['id']:
+        raise ValidationError('Choose a different storage.')
     if check:
         # The source and the receiving storage are never the same place, so taking the goods out first cannot make
         # more room for them
         _items(dict(_inventory(tournament.state, tribe, user.pk, source)), item, -quantity)
-        return _room(tournament, target, recipient, destination, item) >= quantity
+        return _room(tournament, target, user.pk, destination, item) >= quantity
     _items(_inventory(tournament.state, tribe, user.pk, source), item, -quantity)
-    _deliver(tournament, target, recipient, destination, item, quantity)
+    _deliver(tournament, target, user.pk, destination, item, quantity)
     goods, origin = wording.amount(item, quantity), wording.store(source, item)
     if target['id'] != tribe['id']:
         text = f'sent {goods} from {origin} to {target["name"]}.'
         arrival = f'sent {goods} from {tribe["name"]} to {wording.store("tribe", item)}.'
         _log(tournament, target['id'], user.pk, arrival, 'stores')
-    elif destination == 'personal' and recipient != user.pk:
-        citizen = next(member['username'] for member in tribe['members'] if member['id'] == recipient)
-        text = f'gave {goods} from {origin} to {citizen}.'
     else:
         text = f'moved {goods} from {origin} to {wording.store(destination, item)}.'
     _log(tournament, tribe['id'], user.pk, text, 'stores')
@@ -2269,14 +2267,6 @@ def _serialize(tournament, user, request=None):
             tribe['treasury'] = None
             tribe['inventory'] = None
             tribe['food'] = None
-    if own:
-        # Members see the room left in each other's packs, so nobody hands goods to a full one
-        for member in own['members']:
-            member['pack_room'] = (
-                _room(tournament, own, member['id'], 'personal', 'timber')
-                if str(member['id']) in tournament.state['players']
-                else PACK_CAPACITY
-            )
     plots = {p['id']: p for p in state['plots']}
     for plot in plots.values():
         plot['buildings'] = []
@@ -2509,7 +2499,7 @@ def _execute_action(tournament, tribe, user, action, data, now, request=None):
         if tournament.status != 'active':
             raise ValidationError('Production, trading and treasury access open at kickoff.')
         notice = _active_action(tournament, tribe, user, action, data, now)
-        # Goods that were just bought, given or taken out of a store may have filled a gatherer's pack
+        # Goods that were just bought, sold to a buy order or taken out of a store may have filled a gatherer's pack
         _stop_full_gathers(tournament, now)
         return notice
 

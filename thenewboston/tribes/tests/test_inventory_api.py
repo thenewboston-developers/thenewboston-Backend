@@ -1,4 +1,4 @@
-"""What players see before goods move: work reservations by item, teammates' free pack room and the transfer check."""
+"""What players see before goods move: work reservations by item and the transfer check. Whose pack goods may enter."""
 
 import pytest
 from freezegun import freeze_time
@@ -11,6 +11,7 @@ from thenewboston.tribes import services
 from .test_country_economy import act, fresh, land, seed_goods
 
 CHECK_URL = '/api/tribes/transfers/check'
+OWN_PACK_ONLY = 'You can move goods into your own pack only, not into another player’s.'
 
 
 def add_teammate(game, inventory=None):
@@ -63,24 +64,27 @@ def test_state_lists_work_reservations_by_item(country_game):
         assert result['viewer']['reserved'] == {'timber': 10}
 
 
-def test_members_see_the_room_left_in_each_others_packs(country_game):
+def test_goods_go_into_no_pack_but_the_players_own(country_game):
     game = country_game
     carol = add_teammate(game, inventory={'stone': 30})
     seed_goods(game, inventory={'timber': 100}, personal={'timber': 15})
-    to_carol = {'item': 'timber', 'destination': 'personal', 'recipient_user_id': carol.pk}
+    to_carol = {'item': 'timber', 'quantity': 10, 'destination': 'personal', 'recipient_user_id': carol.pk}
     with freeze_time(game['start']):
-        mine = services.get_state(game['alice'], game['tournament'].pk)
-        rival = services.get_state(game['bob'], game['tournament'].pk)
-        rooms = {member['id']: member['pack_room'] for member in mine['tribes'][0]['members']}
-        assert rooms == {game['alice'].pk: 100 - mine['viewer']['storage']['used'], carol.pk: 70}
-        assert all('pack_room' not in member for member in mine['tribes'][1]['members'])
-        assert all('pack_room' not in member for member in rival['tribes'][0]['members'])
+        before = fresh(game).state
+        for source in ('personal', 'tribe'):
+            with pytest.raises(ValidationError, match='your own pack only'):
+                act(game, 'transfer_items', source=source, **to_carol)
+            assert check(game, source=source, **to_carol)['detail'] == OWN_PACK_ONLY
+        after = fresh(game).state
+        assert after['players'] == before['players']
+        assert after['tribes'][0]['inventory'] == before['tribes'][0]['inventory']
 
-        with pytest.raises(ValidationError, match='room'):
-            act(game, 'transfer_items', quantity=71, source='tribe', **to_carol)
-        result = act(game, 'transfer_items', quantity=10, source='personal', **to_carol)
-        room = next(member['pack_room'] for member in result['tribes'][0]['members'] if member['id'] == carol.pk)
-        assert room == 60
+        # Naming oneself changes nothing: goods still come out of the warehouse into the player's own pack
+        mine = act(game, 'transfer_items', source='tribe', **{**to_carol, 'recipient_user_id': game['alice'].pk})
+        assert mine['viewer']['inventory']['timber'] == 25
+        assert fresh(game).state['players'][str(carol.pk)]['inventory'] == {'stone': 30}
+        # Nobody is told how much room another player's pack has
+        assert all('pack_room' not in member for tribe in mine['tribes'] for member in tribe['members'])
 
 
 def test_transfer_check_answers_without_moving_goods(country_game):
@@ -99,7 +103,7 @@ def test_transfer_check_answers_without_moving_goods(country_game):
         stranger = check(
             game, quantity=1, item='timber', source='personal', destination='personal', recipient_user_id=game['bob'].pk
         )
-        assert stranger['detail'] == 'Packs may belong only to you or a fellow citizen.'
+        assert stranger['detail'] == OWN_PACK_ONLY
         tournament = fresh(game)
         assert tournament.state['players'][str(game['alice'].pk)]['inventory']['timber'] == 10
         assert 'timber' not in tournament.state['tribes'][1]['inventory']

@@ -174,7 +174,6 @@ def test_crafted_goods_are_recorded_once_whichever_store_they_went_back_to(count
 
 def test_goods_and_tnb_are_recorded_by_where_they_went(country_game):
     game = country_game
-    citizen = add_citizen(game, 'mason')
     seed_goods(game, inventory={'bread': 20, 'stone_block': 40}, personal={'timber': 20})
     before, abroad = record(game['tournament']), record(game['tournament'], 2)
     with freeze_time(game['start']):
@@ -182,15 +181,6 @@ def test_goods_and_tnb_are_recorded_by_where_they_went(country_game):
         act(game, 'treasury_withdraw', amount=40)
         act(game, 'transfer_items', item='timber', quantity=20, source='personal', destination='tribe')
         act(game, 'transfer_items', item='stone_block', quantity=37, source='tribe', destination='personal')
-        act(
-            game,
-            'transfer_items',
-            item='bread',
-            quantity=5,
-            source='tribe',
-            destination='personal',
-            recipient_user_id=citizen.pk,
-        )
         act(game, 'transfer_items', item='bread', quantity=1, source='tribe', destination='tribe', recipient_tribe_id=2)
     alice = game['alice'].username
     assert since(game, before) == [
@@ -198,7 +188,6 @@ def test_goods_and_tnb_are_recorded_by_where_they_went(country_game):
         (alice, 'took 40 TNB out of the treasury.', 'stores'),
         (alice, 'moved 20 timber from their pack to the warehouse.', 'stores'),
         (alice, 'moved 37 stone blocks from the warehouse to their pack.', 'stores'),
-        (alice, 'gave 5 bread from the food store to mason.', 'stores'),
         (alice, 'sent 1 bread from the food store to India.', 'stores'),
     ]
     assert since(game, abroad, 2) == [(alice, 'sent 1 bread from United States to the food store.', 'stores')]
