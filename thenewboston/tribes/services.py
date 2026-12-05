@@ -33,7 +33,7 @@ from thenewboston.product_analytics.tribes import (
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
-from . import wording, world
+from . import awards, wording, world
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
 from .images import prepare_cover_image, prepare_message_image
@@ -1824,8 +1824,16 @@ def _settle(tournament, tribe, user, data, now):
     )
 
 
+def _can_finish_early(job):
+    """Whether TNB can finish this work at once: anything that is built on a tile of the map.
+
+    That is a building or its upgrade, a defense or a weapon. Gathering, crafting and land claims run their time.
+    """
+    return job['kind'] in ('build', 'upgrade') and job['item'] in PLACED
+
+
 def _finish_price(job, now):
-    """What finishing building work at once costs: 1 TNB for each minute until the work is due to end.
+    """What finishing construction at once costs: 1 TNB for each minute until the work is due to end.
 
     Work that still waits in its builder's queue is charged for that wait as well, because paying skips it. A started
     minute counts as a whole one and the least is 1 TNB.
@@ -1836,9 +1844,11 @@ def _finish_price(job, now):
 def _manage_building(tournament, tribe, user, action, data, now):
     if action == 'speed_up':
         job = _find(tournament.state['jobs'], _integer(data, 'job_id'), 'Job')
-        # Weapons and defenses are built like buildings, but their work cannot be bought
-        if job['tribe_id'] != tribe['id'] or job['kind'] not in ('build', 'upgrade') or job['item'] not in BUILDINGS:
-            raise ValidationError('Only the construction and upgrades of buildings can be finished early with TNB.')
+        if job['tribe_id'] != tribe['id'] or not _can_finish_early(job):
+            raise ValidationError(
+                'Only construction on the map can be finished early with TNB: '
+                'a building or its upgrade, a defense or a weapon.'
+            )
         if job['status'] not in ('queued', 'working'):
             raise ValidationError('This building work is already finished.')
         price = _finish_price(job, now)
@@ -2181,6 +2191,11 @@ def _fill(tournament, tribe, user, listing, quantity, account, data, wallets):
         _deliver(tournament, owner, listing['user_id'], listing['account'], listing['item'], quantity)
         _credit(tournament, tribe, user.pk, account, amount, wallets, 'buy_order_filled')
     listing['quantity'] -= quantity
+    # Both sides of a trade made it. Opening stock belongs to nobody, so only its buyer did.
+    for trader_id in (user.pk, listing['user_id']):
+        trader = state['players'].get(str(trader_id))
+        if trader is not None:
+            trader['traded'] = trader.get('traded', 0) + amount
     goods, price = wording.amount(listing['item'], quantity), wording.tnb(amount)
     lister = state['players'].get(str(listing['user_id']), {}).get('username', 'another player')
     shared = listing['account'] == 'tribe'
@@ -2439,7 +2454,7 @@ def _serialize(tournament, user, request=None):
             continue
         for key in PRIVATE_JOB_KEYS:
             job.pop(key, None)
-        if job['kind'] in ('build', 'upgrade') and job['item'] in BUILDINGS and job['status'] in ('queued', 'working'):
+        if _can_finish_early(job) and job['status'] in ('queued', 'working'):
             job['speed_up_price'] = _finish_price(job, timezone.now())
         jobs.append(job)
     # Weapons listed for sale are shown where they stand, with their `listing_id`. They fight for nobody.
@@ -2527,6 +2542,8 @@ def _serialize(tournament, user, request=None):
         'activity': activity,
         'activity_start_id': state.get('activity_start_id'),
         'battle': state['battle'],
+        # Who did the most of each kind of work is told with the battle, and not before
+        'awards': awards.board(tournament.state, user_id) if tournament.status == 'finished' else [],
     }
 
 

@@ -26,6 +26,7 @@ from thenewboston.notifications.consumers import NotificationConsumer
 from thenewboston.notifications.models import Notification
 from thenewboston.users.models import User
 
+from .awards import winners
 from .membership import fee_account
 from .rules import FOOD_PER_MEMBER_DAY, MEALS
 
@@ -494,6 +495,7 @@ class Watch:
     def _finished(self):
         self._remove(self._sent(*CALLS_TO_ACT))
         standings = (self.state.get('battle') or {}).get('standings', [])
+        awarded = winners(self.state)
         for standing in standings:
             tribe = self.tribes.get(standing['tribe_id'])
             if tribe is None:
@@ -507,4 +509,7 @@ class Watch:
                 # How many countries finished level on this place, this one included
                 level=sum(1 for other in standings if other['rank'] == standing['rank']),
             )
-            self._send([member['id'] for member in tribe['members']], payload)
+            for member in tribe['members']:
+                # A citizen who won an award, or shares one, hears of it with the result
+                won = awarded.get(member['id'])
+                self._send([member['id']], {**payload, 'awards': won} if won else payload)

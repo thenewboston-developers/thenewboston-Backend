@@ -668,11 +668,8 @@ def test_weapons_and_defenses_are_built_on_their_tile_by_any_citizen_and_belong_
         assert state['viewer']['inventory']['lumber'] == 0 and own(state)['inventory']['lumber'] == 5
         with pytest.raises(ValidationError, match='occupied'):
             build(game, 'farm', plot, 1, 1)
-        # Their work cannot be bought
-        for job in (weapon, wall):
-            assert 'speed_up_price' not in job
-            with pytest.raises(ValidationError, match='Only the construction and upgrades of buildings'):
-                act(game, 'speed_up', job_id=job['id'])
+        # Their work can be bought like a building's: the weapon takes twenty minutes, and the wall waits behind it
+        assert (weapon['speed_up_price'], wall['speed_up_price']) == (20, 35)
         # Cancelling gives the materials back to where they came from and frees the tiles
         state = act(game, 'cancel_job', user=citizen, job_id=wall['id'])
         assert state['viewer']['inventory']['lumber'] == 5
@@ -686,6 +683,49 @@ def test_weapons_and_defenses_are_built_on_their_tile_by_any_citizen_and_belong_
         assert all(unit['tribe_id'] == 1 and unit['controller_id'] == game['alice'].pk for unit in units.values())
         assert units['scorpion']['target_id'] is None
     assert 'armory' not in fresh(game).state
+
+
+def test_tnb_finishes_a_weapon_or_a_defense_at_once_like_a_building(country_game):
+    game = country_game
+    citizen = add_citizen(game, 'engineer')
+    seed_goods(game, inventory={'lumber': 9, 'leather': 2})
+    plot = land(game)
+    with freeze_time(game['start']):
+        act(game, 'treasury_deposit', amount=100)
+        state, weapon = build(game, 'scorpion', plot, 0, 0, user=citizen)
+        state, wall = build(game, 'barricade', plot, 4, 0, user=citizen)
+        gather = act(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=plot['id'])['jobs'][-1]
+    with freeze_time(game['start'] + timedelta(minutes=5)):
+        # Gathering runs its time: only what is built on the map can be bought
+        assert 'speed_up_price' not in gather
+        with pytest.raises(ValidationError, match='Only construction on the map'):
+            act(game, 'speed_up', job_id=gather['id'])
+        # The barricade still waits behind the scorpion, so its price covers that wait. Any citizen may pay, here
+        # the leader from the treasury, and never more than the price they were shown.
+        with pytest.raises(ValidationError, match='costs 30 TNB, more than the 29 TNB you agreed to'):
+            act(game, 'speed_up', job_id=wall['id'], account='tribe', max_price=29)
+        state = act(game, 'speed_up', job_id=wall['id'], account='tribe', max_price=30)
+        assert own(state)['treasury'] == 70
+        units = {unit['item']: unit for unit in state['units']}
+        assert (units['barricade']['plot_id'], units['barricade']['x'], units['barricade']['y']) == (plot['id'], 4, 0)
+        assert 'scorpion' not in units
+        state = act(game, 'speed_up', job_id=weapon['id'], max_price=15)
+        assert state['viewer']['wallet_balance'] == 885
+        assert {unit['item'] for unit in state['units']} == {'barricade', 'scorpion'}
+        done = {job['id']: job for job in state['jobs']}
+        for job in (weapon, wall):
+            assert done[job['id']]['status'] == 'completed'
+            assert 'speed_up_price' not in done[job['id']]
+        raised = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])['buildings']
+        assert [(e['item'], e['status']) for e in raised] == [('scorpion', 'ready'), ('barricade', 'ready')]
+        with pytest.raises(ValidationError, match='already finished'):
+            act(game, 'speed_up', job_id=weapon['id'])
+    assert fresh(game).system_revenue == 45
+    assert Activity.objects.filter(
+        tournament=game['tournament'],
+        text=f'paid 30 TNB from the treasury to finish a barricade on {services.wording.plot_name(plot)} at once.',
+    ).exists()
+    verify_accounting(fresh(game))
 
 
 def test_a_workshop_weapon_needs_the_workshop_and_stands_on_its_own_tile(country_game):
