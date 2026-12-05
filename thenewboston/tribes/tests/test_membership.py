@@ -409,23 +409,41 @@ def test_invited_player_never_pays(membership_game):
 
 
 @pytest.mark.parametrize('payer', ['inviter', 'tribe'])
-def test_invited_player_cannot_spend_more_of_the_inviters_money_than_agreed(membership_game, payer):
+def test_invitation_keeps_the_fee_it_was_sent_at(membership_game, payer):
     tournament, countries, _, bob, _, _ = membership_game
-    newcomer = baker.make('users.User', username='newcomer', is_active=True)
+    first = baker.make('users.User', username='first', is_active=True)
+    second = baker.make('users.User', username='second', is_active=True)
     countries[1]['treasury'] = 100
     wallet = Wallet.objects.get(owner=bob, currency=tournament.currency)
-    execute(membership_game, bob, 'invite', user_id=newcomer.pk, payer=payer, max_fee=20)
-    application = tournament.state['applications'][-1]
-    countries[1]['members'].append({'id': 999999, 'username': 'earlier'})
+    for invited in (first, second):
+        execute(membership_game, bob, 'invite', user_id=invited.pk, payer=payer, max_fee=20)
+    one, two = tournament.state['applications'][-2:]
 
-    with pytest.raises(ValidationError, match='risen to 40 TNB'):
-        execute(membership_game, newcomer, 'accept_invite', application_id=application['id'], max_fee=40)
-    with pytest.raises(PermissionDenied):
-        execute(membership_game, newcomer, 'confirm_fee', application_id=application['id'], max_fee=40)
-    execute(membership_game, bob, 'confirm_fee', application_id=application['id'], max_fee=40)
-    execute(membership_game, newcomer, 'accept_invite', application_id=application['id'], max_fee=40)
+    # The first to accept makes the country bigger. The second is not held up and costs what bob was shown.
+    execute(membership_game, first, 'accept_invite', application_id=one['id'])
+    assert membership.immigration_fee(countries[1]) == 40
+    before = deepcopy(tournament.state)
+    for user in (bob, second):  # nobody raises the fee of an invitation, so a page left open cannot charge more
+        with pytest.raises(ValidationError, match='keeps the fee it was sent at'):
+            execute(membership_game, user, 'confirm_fee', application_id=two['id'], max_fee=40)
+    assert tournament.state == before
+    execute(membership_game, second, 'accept_invite', application_id=two['id'], max_fee=40)
     wallet.refresh_from_db()
     assert (wallet.balance, countries[1]['treasury']) == ((960, 100) if payer == 'inviter' else (1000, 60))
+    assert (one['fee'], two['fee']) == (20, 20)
+    assert tournament.system_revenue == 40
+
+
+def test_invitation_costs_less_when_the_fee_fell(membership_game):
+    tournament, countries, alice, bob, carol, _ = membership_game
+    newcomer = baker.make('users.User', username='newcomer', is_active=True)
+    countries[0]['treasury'] = 100
+    execute(membership_game, carol, 'invite', user_id=newcomer.pk)
+    application = tournament.state['applications'][-1]
+    assert application['max_fee'] == 40
+    execute(membership_game, carol, 'remove_member', user_id=alice.pk)
+    execute(membership_game, newcomer, 'accept_invite', application_id=application['id'])
+    assert (countries[0]['treasury'], application['fee']) == (80, 20)
 
 
 def test_leader_withdraws_an_invitation(membership_game):
