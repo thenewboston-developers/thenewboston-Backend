@@ -26,6 +26,7 @@ PRODUCTIVE_ACTIONS = {
     'deploy',
     'treasury_deposit',
     'treasury_withdraw',
+    'upgrade_pack',
 }
 # Retired commands still establish historical activation, but cannot be recorded
 # as a current successful action or accepted as an analytics action category.

@@ -56,10 +56,10 @@ from .rules import (
     FOOD_PER_MEMBER_DAY,
     MAX_BUILDING_LEVEL,
     MAX_MESSAGE_IMAGES,
+    MAX_PACK_LEVEL,
     MAX_PINNED_MESSAGES,
     MEALS,
     OPENING_STOCK,
-    PACK_CAPACITY,
     PLACED,
     QUEUE_SECONDS,
     REACTIONS,
@@ -72,6 +72,8 @@ from .rules import (
     UNITS,
     catalog,
     distance,
+    pack_capacity,
+    pack_upgrade_cost,
     resolve_battle,
     store_capacity,
     store_for,
@@ -713,11 +715,16 @@ def _site(tournament, tribe, item):
     )
 
 
-def _capacity(tournament, tribe, account, item):
-    """A pack holds the same for everyone. All of a country's room comes from the level of its warehouse, or of its
-    food store for food: there is no room beyond those two buildings."""
+def _pack_level(state, user_id):
+    """The level of a player's pack. It is theirs alone and goes with them from country to country."""
+    return state['players'].get(str(user_id), {}).get('pack_level', 1)
+
+
+def _capacity(tournament, tribe, user_id, account, item):
+    """A pack holds what its own level gives it. All of a country's room comes from the level of its warehouse, or
+    of its food store for food: there is no room beyond those two buildings."""
     if account == 'personal':
-        return PACK_CAPACITY
+        return pack_capacity(_pack_level(tournament.state, user_id))
     store = store_for(item)
     _, building = _site(tournament, tribe, store)
     return store_capacity(store, building['level'], tribe.get('starting_population', 0)) if building else 0
@@ -752,7 +759,8 @@ def _used(tournament, tribe, user_id, account, item):
 
 
 def _room(tournament, tribe, user_id, account, item):
-    return max(0, _capacity(tournament, tribe, account, item) - _used(tournament, tribe, user_id, account, item))
+    capacity = _capacity(tournament, tribe, user_id, account, item)
+    return max(0, capacity - _used(tournament, tribe, user_id, account, item))
 
 
 def _deliver(tournament, tribe, user_id, account, item, amount):
@@ -763,11 +771,14 @@ def _deliver(tournament, tribe, user_id, account, item, amount):
 
 def _storage(tournament, tribe, user_id, account):
     if account == 'personal':
-        return {'used': _used(tournament, tribe, user_id, account, 'timber'), 'capacity': PACK_CAPACITY}
+        return {
+            'used': _used(tournament, tribe, user_id, account, 'timber'),
+            'capacity': _capacity(tournament, tribe, user_id, account, 'timber'),
+        }
     return {
         name: {
             'used': _used(tournament, tribe, user_id, account, item),
-            'capacity': _capacity(tournament, tribe, account, item),
+            'capacity': _capacity(tournament, tribe, user_id, account, item),
         }
         for name, item in [('materials', 'timber'), ('food', 'wheat')]
     }
@@ -2207,6 +2218,45 @@ def _transfer(tournament, tribe, user, data, *, check=False):
     return True
 
 
+def _upgrade_pack(tournament, tribe, user, data):
+    """Make the player's own pack one level bigger, paid at once in leather from their pack or from the warehouse.
+
+    Nothing is queued: the work was making the leather. The pack is bigger the moment it is paid for. Answers what to
+    tell the player.
+    """
+    player = _player(tournament.state, user)
+    level = player.get('pack_level', 1)
+    if level >= MAX_PACK_LEVEL:
+        raise ValidationError(f'Your pack is at level {level}, the highest there is.')
+    # A page that is a level behind, or a second press of the button, names the level it meant to buy. It never buys
+    # the level after that one.
+    if data.get('level') is not None and _integer(data, 'level', maximum=MAX_PACK_LEVEL) != level + 1:
+        raise ValidationError(f'Your pack is already at level {level}. Nothing was paid.')
+    source = _choice(data, 'source', ('personal', 'tribe'), 'personal')
+    inventory = _inventory(tournament.state, tribe, user.pk, source)
+    cost = pack_upgrade_cost(level)
+    place = wording.store(source, list(cost), 'your')
+    short = {item: amount - inventory.get(item, 0) for item, amount in cost.items() if inventory.get(item, 0) < amount}
+    if short:
+        raise ValidationError(
+            f'Upgrading your pack to level {level + 1} takes {wording.goods(cost)}. '
+            f'{place.capitalize()} is {wording.goods(short)} short.'
+        )
+    for item, amount in cost.items():
+        _items(inventory, item, -amount, place)
+    player['pack_level'] = level + 1
+    holds = f'{pack_capacity(level + 1):,}'
+    _log(
+        tournament,
+        tribe['id'],
+        user.pk,
+        f'upgraded their pack to level {level + 1} with {wording.goods(cost)} from {wording.store(source, list(cost))}. '
+        f'It now holds {holds}.',
+        'stores',
+    )
+    return f'Your pack is now level {level + 1} and holds {holds}.'
+
+
 def _active_action(tournament, tribe, user, action, data, now):
     if action in ('treasury_deposit', 'treasury_withdraw'):
         amount = _integer(data, 'amount')
@@ -2245,6 +2295,8 @@ def _active_action(tournament, tribe, user, action, data, now):
         _deploy(tournament, tribe, user, data)
     elif action == 'transfer_items':
         _transfer(tournament, tribe, user, data)
+    elif action == 'upgrade_pack':
+        return _upgrade_pack(tournament, tribe, user, data)
     else:
         raise ValidationError('Unknown country game action.')
 
@@ -2392,7 +2444,8 @@ def _serialize(tournament, user, request=None):
             'wallet_balance': wallet.balance if wallet else 0,
             'storage': _storage(tournament, own, user_id, 'personal')
             if str(user_id) in state['players']
-            else {'used': 0, 'capacity': PACK_CAPACITY},
+            else {'used': 0, 'capacity': pack_capacity()},
+            'pack_level': _pack_level(state, user_id),
             'reserved': _reserved(tournament, own, user_id, 'personal'),
         }
     applications = [

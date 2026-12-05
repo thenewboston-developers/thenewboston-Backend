@@ -2,7 +2,12 @@
 
 QUEUE_SECONDS = 86400
 TILE_SIZE = 16
+# What a pack holds at level one. A citizen makes their own pack bigger with leather: each level after the first adds
+# PACK_LEVEL_ROOM, and going up from a level costs PACK_UPGRADE once for each level the pack already has.
 PACK_CAPACITY = 100
+PACK_LEVEL_ROOM = 50
+MAX_PACK_LEVEL = 5
+PACK_UPGRADE = {'leather': 10}
 FOOD = {'wheat', 'fish', 'bread', 'smoked_fish'}
 MEALS = ('bread', 'smoked_fish')
 FOOD_PER_MEMBER_DAY = 3
@@ -111,6 +116,16 @@ def store_capacity(store, level, founders=0):
     return first + STORE_ROOM[store] * (level - 1)
 
 
+def pack_capacity(level=1):
+    """How much a pack of this level holds."""
+    return PACK_CAPACITY + PACK_LEVEL_ROOM * (level - 1)
+
+
+def pack_upgrade_cost(level):
+    """What it takes to raise a pack from this level to the next."""
+    return {item: amount * level for item, amount in PACK_UPGRADE.items()}
+
+
 def catalog(balance=None):
     from .countries import COUNTRIES
 
@@ -134,6 +149,9 @@ def catalog(balance=None):
         'max_building_level': MAX_BUILDING_LEVEL,
         'food_items': sorted(FOOD),
         'pack_capacity': PACK_CAPACITY,
+        'pack_level_room': PACK_LEVEL_ROOM,
+        'max_pack_level': MAX_PACK_LEVEL,
+        'pack_upgrade': PACK_UPGRADE,
         'currency': 'TNB',
         'gather_rate': 10,
         'reactions': REACTIONS,
