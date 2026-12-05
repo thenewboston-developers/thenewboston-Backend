@@ -54,6 +54,7 @@ BUILDINGS = {
     'warehouse': {'resource': None, 'size': 3},
     'food_store': {'resource': None, 'size': 3},
     'treasury': {'resource': None, 'size': 2},
+    'shipping_depot': {'resource': None, 'size': 2},
     'house': {'resource': None, 'size': 2},
 }
 MAX_BUILDING_LEVEL = 5
@@ -61,7 +62,9 @@ MAX_BUILDING_LEVEL = 5
 FACILITIES = ('furnace', 'workshop')
 # What stands on every country's capital from kickoff, beside its houses. A country has exactly one of each: none of
 # them can be built or demolished.
-TOWN = ('warehouse', 'food_store', 'treasury')
+TOWN = ('warehouse', 'food_store', 'treasury', 'shipping_depot')
+# The town buildings that stay as they were founded: they have a single level
+UNLEVELLED = ('treasury', 'shipping_depot')
 # All of a country's room for goods is in its warehouse (materials and tools) and its food store (food). Each level
 # of the building holds this much. The first level of a food store holds more in a country that began with many
 # citizens: see store_capacity.
@@ -138,6 +141,7 @@ def catalog(balance=None):
         'buildings': BUILDINGS,
         'facilities': list(FACILITIES),
         'town': list(TOWN),
+        'unlevelled': list(UNLEVELLED),
         'store_room': STORE_ROOM,
         'food_room_per_founder': FOOD_ROOM_PER_FOUNDER,
         'items': ITEMS,

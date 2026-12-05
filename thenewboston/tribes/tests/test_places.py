@@ -23,6 +23,7 @@ from thenewboston.tribes.rules import (
     TOWN,
     TRADE_ITEMS,
     UNITS,
+    UNLEVELLED,
     catalog,
     store_capacity,
     store_for,
@@ -50,8 +51,8 @@ def tiles_of(entity):
 
 
 def assert_town(tournament, country):
-    """The country has one warehouse, one food store and one treasury, finished and clear of everything else. They
-    stand on the capital whenever any home land plot has the clear ground for the three of them."""
+    """The country has one warehouse, one food store, one treasury and one shipping depot, finished and clear of
+    everything else. They stand on the capital whenever any home land plot has the clear ground for all of them."""
     capital = world.founding_plots(tournament.state['plots'], country)[0]
     assert country['capital_id'] == capital['id']
     built = standing(tournament, country['id'])
@@ -103,13 +104,13 @@ def test_every_country_starts_with_its_town_on_a_capital_that_never_changes(coun
     state = services.get_state(game['alice'], tournament.pk)
     capital = world.founding_plots(tournament.state['plots'], tournament.state['tribes'][0])[0]
     summary = next(plot for plot in state['plots'] if plot['id'] == capital['id'])
-    assert sorted(summary['buildings']) == ['food_store', 'house', 'treasury', 'warehouse']
+    assert sorted(summary['buildings']) == ['food_store', 'house', 'shipping_depot', 'treasury', 'warehouse']
     # A citizen is told where their own country's buildings stand, and every capital is public
     assert [country['capital_id'] for country in state['tribes']] == [
         country['capital_id'] for country in tournament.state['tribes']
     ]
     sites = own(state)['sites']
-    assert set(sites) == {'warehouse', 'food_store', 'treasury', 'furnace', 'workshop'}
+    assert set(sites) == {'warehouse', 'food_store', 'treasury', 'shipping_depot', 'furnace', 'workshop'}
     assert sites['furnace'] is sites['workshop'] is None
     for item in TOWN:
         assert sites[item]['plot_id'] == capital['id'] and (sites[item]['level'], sites[item]['status']) == (1, 'ready')
@@ -183,14 +184,48 @@ def test_the_town_can_be_neither_built_again_nor_demolished(country_game):
         [(capital, house)] = houses(fresh(game), 1)
         with pytest.raises(ValidationError, match='cannot be demolished'):
             act(game, 'demolish_building', plot_id=capital['id'], building_id=house['id'])
-        for item in ('treasury', 'house'):
+        for item in ('house', *UNLEVELLED):
             building_id = house['id'] if item == 'house' else sites[item]['id']
-            with pytest.raises(ValidationError, match='Houses and the treasury do not upgrade'):
+            with pytest.raises(ValidationError, match='Houses, the treasury and the shipping depot do not upgrade'):
                 act(game, 'queue_job', kind='upgrade', plot_id=capital['id'], building_id=building_id)
         # The ground the town stands on is taken like any other
         with pytest.raises(ValidationError, match='occupied'):
             build(game, 'farm', capital, sites['warehouse']['x'], sites['warehouse']['y'])
-    assert catalog()['town'] == list(TOWN)
+    assert catalog()['town'] == list(TOWN) == ['warehouse', 'food_store', 'treasury', 'shipping_depot']
+    assert catalog()['unlevelled'] == list(UNLEVELLED) == ['treasury', 'shipping_depot']
+
+
+def test_a_game_already_under_way_gets_a_town_building_it_began_without(country_game):
+    game = country_game
+    tournament = fresh(game)
+    assert tournament.state['town'] == list(TOWN)
+    # A game that began before the shipping depot existed: none stands anywhere, and the game has not heard of it
+    for row in PlotState.objects.filter(tournament=tournament):
+        row.buildings = [entity for entity in row.buildings if entity['item'] != 'shipping_depot']
+        row.save()
+    tournament.state['town'] = ['warehouse', 'food_store', 'treasury']
+    tournament.save(update_fields=['state'])
+    before = {country['id']: standing(fresh(game), country['id']) for country in tournament.state['tribes']}
+    assert not any(entity['item'] == 'shipping_depot' for built in before.values() for _, entity in built)
+    with freeze_time(game['start'] + timedelta(minutes=1)):
+        services.advance_tournament(tournament.pk)
+    tournament = fresh(game)
+    assert tournament.state['town'] == list(TOWN)
+    for country in tournament.state['tribes']:
+        # Each country has its depot on its capital, and everything that stood before stands where it did
+        assert_town(tournament, country)
+        after = standing(tournament, country['id'])
+        assert [entity for _, entity in after if entity['item'] != 'shipping_depot'] == [
+            entity for _, entity in before[country['id']]
+        ]
+    site = own(services.get_state(game['alice'], tournament.pk))['sites']['shipping_depot']
+    assert (site['plot_id'], site['level'], site['status']) == (tournament.state['tribes'][0]['capital_id'], 1, 'ready')
+    # The map is looked at once. A game that has founded its town is left as it is.
+    with freeze_time(game['start'] + timedelta(minutes=2)):
+        services.advance_tournament(tournament.pk)
+    assert [standing(fresh(game), country['id']) for country in tournament.state['tribes']] == [
+        standing(tournament, country['id']) for country in tournament.state['tribes']
+    ]
 
 
 def test_all_of_a_countrys_room_comes_from_the_levels_of_its_two_stores(country_game):

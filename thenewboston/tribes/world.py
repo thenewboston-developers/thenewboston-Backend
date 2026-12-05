@@ -190,7 +190,7 @@ def town_sites(tournament, plot, row, size):
 
 
 def holds_town(tournament, plot, row):
-    """Whether this plot has clear ground for a warehouse, a food store and a treasury together."""
+    """Whether this plot has clear ground for every one of a country's town buildings together."""
     standing = SimpleNamespace(buildings=list(row.buildings))
     for item in TOWN:
         size = footprint(item)

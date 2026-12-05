@@ -70,6 +70,7 @@ from .rules import (
     TOWN,
     TRADE_ITEMS,
     UNITS,
+    UNLEVELLED,
     catalog,
     distance,
     pack_capacity,
@@ -701,7 +702,8 @@ def _building(tournament, tribe, data):
 
 
 def _site(tournament, tribe, item):
-    """The country's one building of a kind, with its plot: its warehouse, food store, treasury, furnace or workshop.
+    """The country's one building of a kind, with its plot: its warehouse, food store, treasury, shipping depot, furnace
+    or workshop.
 
     One that is still being built is not there yet.
     """
@@ -997,12 +999,13 @@ def _found(tournament, tribe, item, count=1):
 
 
 def _found_town(tournament, tribe):
-    """Give a country its town at kickoff: a warehouse, a food store, a treasury and a house for every citizen.
+    """Give a country its town at kickoff: a warehouse, a food store, a treasury, a shipping depot and a house for
+    every citizen.
 
     The capital is chosen here, once, and never changes: the home land plot nearest the middle of the home land that
-    has clear ground for the three country buildings, so that they stand together on it. Where no plot has, it is the
-    nearest to the middle, and what does not fit stands on the rest of the home land. The three go up before the
-    houses, so a crowded country never runs out of ground for them.
+    has clear ground for the country's buildings, so that they stand together on it. Where no plot has, it is the
+    nearest to the middle, and what does not fit stands on the rest of the home land. The country's buildings go up
+    before the houses, so a crowded country never runs out of ground for them.
     """
     home = world.founding_plots(tournament.state['plots'], tribe)
     # Nothing stands anywhere before kickoff, so a plot with no stored contents is empty ground
@@ -1015,9 +1018,31 @@ def _found_town(tournament, tribe):
     _found(tournament, tribe, 'house', tribe['shelter'])
 
 
+def _complete_towns(tournament):
+    """Give every country the town buildings that did not exist yet when its game began.
+
+    A game remembers which town buildings it has founded, so the map is only looked at when the rules name one it
+    has not. The new building stands on the capital while that has clear ground for it, and on the rest of the home
+    land otherwise.
+    """
+    state = tournament.state
+    if state.get('town') == list(TOWN):
+        return
+    for tribe in state['tribes']:
+        # A country without a capital began before countries had towns, and has none to complete
+        if tribe.get('capital_id') is None:
+            continue
+        standing = {entity['item'] for _, _, entity in _entities(tournament, tribe['id'])}
+        for item in TOWN:
+            if item not in standing:
+                _found(tournament, tribe, item)
+    state['town'] = list(TOWN)
+
+
 def _start(tournament):
     state = tournament.state
     state['plots'] = world_plots(state['tribes'])
+    state['town'] = list(TOWN)
     state['last_produced_at'] = tournament.starts_at.isoformat()
     state['next_upkeep_at'] = (tournament.starts_at + timedelta(hours=1)).isoformat()
     for tribe in state['tribes']:
@@ -1437,6 +1462,7 @@ def _advance(tournament, now):
     if starting:
         _start(tournament)
     if tournament.status == 'active':
+        _complete_towns(tournament)
         _produce(tournament, min(now, tournament.ends_at))
         if now >= tournament.ends_at:
             _finish(tournament)
@@ -1494,12 +1520,13 @@ def _queue(tournament, tribe, user, data, now):
         entity = _find(row.buildings, _integer(data, 'building_id'), 'Building')
         if (
             entity['item'] not in BUILDINGS
-            or entity['item'] in ('house', 'treasury')
+            or entity['item'] in ('house', *UNLEVELLED)
             or entity['status'] != 'ready'
             or entity['level'] >= MAX_BUILDING_LEVEL
         ):
             raise ValidationError(
-                'Choose a finished building below level five. Houses and the treasury do not upgrade.'
+                'Choose a finished building below level five. '
+                'Houses, the treasury and the shipping depot do not upgrade.'
             )
         item = entity['item']
         quantity = 1
@@ -1839,7 +1866,9 @@ def _manage_building(tournament, tribe, user, action, data, now):
     if action == 'demolish_building':
         _leader(tribe, user.pk)
         if entity['item'] in ('house', *TOWN):
-            raise ValidationError('Houses, the warehouse, the food store and the treasury cannot be demolished.')
+            raise ValidationError(
+                'Houses, the warehouse, the food store, the treasury and the shipping depot cannot be demolished.'
+            )
         if entity['status'] != 'ready' or entity.get('listing_id'):
             raise ValidationError('Only what is finished and not listed for sale can be demolished.')
         if entity['item'] in FACILITIES and any(
@@ -2502,8 +2531,8 @@ def _serialize(tournament, user, request=None):
 
 
 def _sites(tournament, tribe):
-    """Where the country's one-of-a-kind buildings stand: its warehouse, food store and treasury, and its furnace
-    and workshop once they are built. Their pages open from here as well as from the map."""
+    """Where the country's one-of-a-kind buildings stand: its warehouse, food store, treasury and shipping depot, and
+    its furnace and workshop once they are built. Their pages open from here as well as from the map."""
     sites = {}
     for item in (*TOWN, *FACILITIES):
         plot, entity = _site(tournament, tribe, item)
