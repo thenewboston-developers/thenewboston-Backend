@@ -8,11 +8,11 @@
   <p>All tournament dates and times use <strong>{{ timezone_name }}</strong>.</p>
   {% if roster_url %}
     <div class="module">
-      <h2>Teams and players</h2>
-      <p><a href="{{ roster_url }}">Manage registered players, tribe assignments, and captains</a>.</p>
-      <p>Rosters and tournament settings lock at the scheduled start. Each tribe can have up to eight players.</p>
+      <h2>Countries and players</h2>
+      <p><a href="{{ roster_url }}">Manage registered players and their real-country assignments</a>.</p>
+      <p>Starting assignments and tournament settings lock at kickoff. Citizens elect their leader; a country takes in a new citizen only while it has a free house.</p>
     </div>
   {% else %}
-    <p>Save this tournament to enroll registered players, create tribes, and choose their captains.</p>
+    <p>Save this tournament to add country templates and assign registered players to their real countries.</p>
   {% endif %}
 {% endblock %}

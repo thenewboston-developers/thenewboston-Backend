@@ -7,10 +7,14 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .membership import invite_candidates
 from .models import Tournament
 from .rules import catalog
 from .services import (
     activity_page,
+    check_removal,
+    check_transfer,
+    get_plot,
     get_state,
     mark_messages_read,
     messages_page,
@@ -18,6 +22,7 @@ from .services import (
     set_emblem,
     sweep_tournaments,
     tournament_summary,
+    upload_message_image,
 )
 
 
@@ -44,11 +49,20 @@ class TournamentsView(APIView):
 
     def get(self, request):
         sweep_tournaments()
-        query = Tournament.objects.order_by('-id')
+        query = Tournament.objects.filter(gameplay_retired_at__isnull=True).order_by('-id')
         if 'before' in request.query_params:
             before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
             query = query.filter(pk__lt=before)
         return Response([tournament_summary(s, request.user, request) for s in query[:100]])
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class PlotView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request, plot_id):
+        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        return Response(get_plot(request.user, tournament_id, plot_id, request=request))
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')
@@ -65,6 +79,40 @@ class ActionView(APIView):
             # session with an unknown financial result.
             return Response({'detail': str(exc.detail), 'code': 'tribes_action_forbidden'}, status=403)
         return Response(state)
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class TransferCheckView(APIView):
+    """Whether a transfer_items action would go through now. Nothing moves."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        return Response(check_transfer(request.user, request.data))
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class InviteCandidatesView(APIView):
+    """Players a leader can find by username to invite, each marked with whether an invitation can be sent now."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request):
+        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        query = serializers.CharField(allow_blank=True, max_length=150, trim_whitespace=True).run_validation(
+            request.query_params.get('q', '')
+        )
+        return Response(invite_candidates(request.user, tournament_id, query, request))
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class RemovalCheckView(APIView):
+    """What a remove_member action would stop, return and destroy now. Nothing changes."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        return Response(check_removal(request.user, request.data))
 
 
 class EmblemSerializer(serializers.Serializer):
@@ -106,6 +154,27 @@ class MessagesView(APIView):
         if 'tribe_id' in request.query_params:
             tribe_id = serializers.IntegerField(min_value=1).run_validation(request.query_params['tribe_id'])
         return Response(messages_page(request.user, tournament_id, before, request, tribe_id))
+
+
+class MessageImageSerializer(serializers.Serializer):
+    image = serializers.ImageField()
+    tournament_id = serializers.IntegerField(min_value=1)
+
+
+class MessageImageView(APIView):
+    """Upload of one picture for a chat message that is about to be sent.
+
+    The returned id is then listed in `image_ids` of the `message` action. Pictures are uploaded one request at a
+    time, so the size of a request does not grow with the number of pictures of the message.
+    """
+
+    parser_classes = (MultiPartParser,)
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        serializer = MessageImageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(upload_message_image(request.user, request=request, **serializer.validated_data), status=201)
 
 
 class MessagesReadSerializer(serializers.Serializer):

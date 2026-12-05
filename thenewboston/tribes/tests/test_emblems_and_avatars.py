@@ -21,6 +21,10 @@ MEDIA = 'http://testserver/media/'
 
 @pytest.fixture(autouse=True)
 def media_root(settings, tmp_path):
+    settings.STORAGES = {
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    }
     settings.MEDIA_ROOT = tmp_path
     settings.MEDIA_URL = '/media/'
     return tmp_path
@@ -47,7 +51,7 @@ def stored_files(media_root):
     return [path for path in media_root.rglob('*') if path.is_file()]
 
 
-def test_founder_uploads_a_square_emblem_that_everyone_sees(tribes_game, media_root):
+def test_leader_uploads_a_square_emblem_that_everyone_sees(tribes_game, media_root):
     game = tribes_game
     assert tribe_of(snapshot(game['alice'], game['tournament']), game['alice_tribe'])['emblem_image'] is None
 
@@ -59,9 +63,9 @@ def test_founder_uploads_a_square_emblem_that_everyone_sees(tribes_game, media_r
     assert tribe_of(state, game['bob_tribe'])['emblem_image'] is None
     for viewer in (game['bob'], client_for()):
         assert tribe_of(snapshot(viewer, game['tournament']), game['alice_tribe'])['emblem_image'] == address
-    assert Activity.objects.filter(tribe_id=game['alice_tribe'], text='Changed the tribe emblem.').count() == 1
+    assert Activity.objects.filter(tribe_id=game['alice_tribe'], text='changed the country’s emblem.').count() == 1
     # The emoji of older tribes stays as the fallback for anything that cannot show a picture
-    assert tribe_of(state, game['alice_tribe'])['emblem'] == '🛡️'
+    assert tribe_of(state, game['alice_tribe'])['emblem'] == 'US'
 
 
 def test_a_new_upload_replaces_the_emblem(tribes_game):
@@ -92,7 +96,7 @@ def test_emblem_must_be_an_image(tribes_game, media_root):
     assert not stored_files(media_root)
 
 
-def test_only_the_founder_may_change_the_emblem(tribes_game, media_root):
+def test_only_the_leader_may_change_the_emblem(tribes_game, media_root):
     game = tribes_game
     member = baker.make('users.User', username='recruit')
     add_participant(game['tournament'].pk, member.pk, actor=game['admin'])

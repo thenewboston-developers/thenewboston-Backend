@@ -4,7 +4,7 @@ from thenewboston.general.models import CreatedModified
 
 
 class GameFund(CreatedModified):
-    """One community TNB pool, separate from player-versus-player match escrow."""
+    """Community TNB from donations and tournament revenue, separate from match escrow."""
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     currency = models.ForeignKey('currencies.Currency', on_delete=models.PROTECT, null=True, blank=True)
@@ -27,6 +27,8 @@ class GameFund(CreatedModified):
 
 
 class GameFundDeposit(CreatedModified):
+    """Player contributions only; Tribes revenue has a TournamentRevenueTransfer source receipt."""
+
     fund = models.ForeignKey(GameFund, on_delete=models.PROTECT, related_name='deposits')
     donor = models.ForeignKey('users.User', on_delete=models.PROTECT)
     wallet = models.ForeignKey('wallets.Wallet', on_delete=models.PROTECT)

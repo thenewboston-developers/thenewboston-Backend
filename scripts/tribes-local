@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run Python against the dedicated disposable cluster, never inherited app settings.
+set -eu
+tribes_repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$tribes_repo"
+exec env -i PATH="$PATH" HOME=/tmp/tribes-504-local \
+    TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$tribes_repo" \
+    AWS_EC2_METADATA_DISABLED=true \
+    THENEWBOSTON_SETTING_LOCAL_SETTINGS_PATH="$tribes_repo/scripts/tribes_local_settings.py" \
+    "$tribes_repo/.venv/bin/python" "$@"

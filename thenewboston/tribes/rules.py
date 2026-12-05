@@ -1,97 +1,171 @@
-"""Versioned, provisional MVP balancing. Distances include diagonals."""
+"""Country tournament rules. Suggested values are explicit and tuneable before kickoff."""
 
-MAX_MEMBERS = 8
 QUEUE_SECONDS = 86400
-GATHER_CAPACITY = 5
-UNIT_CAPACITY = 100
-BUILDING_CAPACITY = 3
+TILE_SIZE = 16
+# What a pack holds at level one. A citizen makes their own pack bigger with leather: each level after the first adds
+# PACK_LEVEL_ROOM, and going up from a level costs PACK_UPGRADE once for each level the pack already has.
+PACK_CAPACITY = 100
+PACK_LEVEL_ROOM = 50
+MAX_PACK_LEVEL = 5
+PACK_UPGRADE = {'leather': 10}
+FOOD = {'wheat', 'fish', 'bread', 'smoked_fish'}
+MEALS = ('bread', 'smoked_fish')
+FOOD_PER_MEMBER_DAY = 3
+# What a new citizen costs, for each citizen the receiving country already has
+IMMIGRATION_PER_MEMBER = 20
+STARTING_FOOD_DAYS = 3
+FINITE = {'iron_ore', 'coal', 'stone', 'oil'}
+RESOURCES = ('timber', 'stone', 'iron_ore', 'coal', 'wheat', 'animal_hide', 'fish', 'oil')
 LAND = {
-    'forest': {'resource': 'timber', 'price': 40},
-    'iron_deposit': {'resource': 'iron_ore', 'price': 60},
-    'coal_deposit': {'resource': 'coal', 'price': 50},
-    'plains': {'resource': 'wheat', 'price': 30},
-    'wilderness': {'resource': 'animal_hide', 'price': 40},
-    'quarry': {'resource': 'stone', 'price': 40},
+    'forest': {'resource': 'timber', 'price': 100},
+    'rock': {'resource': 'stone', 'price': 100},
+    'iron_deposit': {'resource': 'iron_ore', 'price': 100},
+    'coal_deposit': {'resource': 'coal', 'price': 100},
+    'grass': {'resource': 'wheat', 'price': 100},
+    'wilderness': {'resource': 'animal_hide', 'price': 100},
+    'water': {'resource': 'fish', 'price': 100},
+    'oil_field': {'resource': 'oil', 'price': 100},
+    'frozen': {'resource': 'animal_hide', 'price': 100},
 }
 UNITS = {
-    'infantry': {'damage': 10, 'range': 1},
-    'catapult': {'damage': 80, 'range': 2},
-    'trebuchet': {'damage': 200, 'range': 3},
+    'battering_ram': {'damage': 8, 'range': 1, 'size': 2, 'sea': False},
+    'scorpion': {'damage': 12, 'range': 2, 'size': 2, 'sea': False},
+    'catapult': {'damage': 80, 'range': 2, 'size': 3, 'sea': False},
+    'fire_thrower': {'damage': 120, 'range': 1, 'size': 2, 'sea': False},
+    'trebuchet': {'damage': 200, 'range': 3, 'size': 3, 'sea': False},
+    'bombard': {'damage': 400, 'range': 3, 'size': 3, 'sea': False},
+    'war_galley': {'damage': 60, 'range': 2, 'size': 3, 'sea': True},
 }
-DEFENSES = {'barricade': 30, 'stone_wall': 100}
+DEFENSES = {'barricade': 30, 'stone_wall': 100, 'fortress': 400}
+# Tiles along each side. A barricade and a stone wall each fill a single tile, so ones laid on neighbouring tiles join
+# into one line.
+DEFENSE_SIZES = {'barricade': 1, 'stone_wall': 1, 'fortress': 2}
 BUILDINGS = {
-    'lumber_camp': {'land': ['forest'], 'resource': 'timber'},
-    'mine': {'land': ['iron_deposit', 'coal_deposit'], 'resource': 'mining'},
-    'farm': {'land': ['plains'], 'resource': 'wheat'},
-    'quarry_building': {'land': ['quarry'], 'resource': 'stone'},
-    'furnace': {'land': list(LAND), 'resource': None},
-    'workshop': {'land': list(LAND), 'resource': None},
+    'lumber_camp': {'resource': 'timber', 'size': 2},
+    'iron_mine': {'resource': 'iron_ore', 'size': 2},
+    'coal_mine': {'resource': 'coal', 'size': 2},
+    'farm': {'resource': 'wheat', 'size': 3},
+    'hunting_lodge': {'resource': 'animal_hide', 'size': 2},
+    'quarry': {'resource': 'stone', 'size': 2},
+    'dock': {'resource': 'fish', 'size': 3},
+    'oil_well': {'resource': 'oil', 'size': 2},
+    'furnace': {'resource': None, 'size': 2},
+    'workshop': {'resource': None, 'size': 3},
+    'warehouse': {'resource': None, 'size': 3},
+    'food_store': {'resource': None, 'size': 3},
+    'treasury': {'resource': None, 'size': 2},
+    'shipping_depot': {'resource': None, 'size': 2},
+    'house': {'resource': None, 'size': 2},
 }
-# A furnace or a workshop serves every member from whichever plot it stands on, so a tribe has at most one of each.
-# Every other building improves gathering on the one plot it stands on, and each such plot can have its own.
-FACILITIES = [building for building, rules in BUILDINGS.items() if rules['resource'] is None]
+MAX_BUILDING_LEVEL = 5
+# Where iron ingots and tools are made. A country has at most one of each.
+FACILITIES = ('furnace', 'workshop')
+# What stands on every country's capital from kickoff, beside its houses. A country has exactly one of each: none of
+# them can be built or demolished.
+TOWN = ('warehouse', 'food_store', 'treasury', 'shipping_depot')
+# The town buildings that stay as they were founded: they have a single level
+UNLEVELLED = ('treasury', 'shipping_depot')
+# All of a country's room for goods is in its warehouse (materials and tools) and its food store (food). Each level
+# of the building holds this much. The first level of a food store holds more in a country that began with many
+# citizens: see store_capacity.
+STORE_ROOM = {'warehouse': 1000, 'food_store': 500}
+FOOD_ROOM_PER_FOUNDER = 15
 RECIPES = {
     'lumber': {'inputs': {'timber': 2}, 'seconds': 120, 'facility': None},
     'iron_ingot': {'inputs': {'iron_ore': 2, 'coal': 1}, 'seconds': 180, 'facility': 'furnace'},
-    'flour': {'inputs': {'wheat': 2}, 'seconds': 60, 'facility': None},
     'leather': {'inputs': {'animal_hide': 2}, 'seconds': 120, 'facility': None},
     'stone_block': {'inputs': {'stone': 2}, 'seconds': 120, 'facility': None},
     'pickaxe': {'inputs': {'iron_ingot': 3, 'lumber': 2}, 'seconds': 1800, 'facility': 'workshop'},
     'axe': {'inputs': {'iron_ingot': 2, 'lumber': 2}, 'seconds': 1800, 'facility': 'workshop'},
-    'bread': {'inputs': {'flour': 2}, 'seconds': 60, 'facility': None},
-    'infantry': {'inputs': {'iron_ingot': 2, 'leather': 1, 'bread': 2}, 'seconds': 900, 'facility': 'workshop'},
+    'bread': {'inputs': {'wheat': 4}, 'seconds': 180, 'facility': None},
+    'smoked_fish': {'inputs': {'fish': 4}, 'seconds': 180, 'facility': None},
+    'battering_ram': {'inputs': {'lumber': 6, 'iron_ingot': 1}, 'seconds': 600, 'facility': None},
+    'scorpion': {'inputs': {'lumber': 4, 'leather': 2}, 'seconds': 1200, 'facility': None},
     'catapult': {'inputs': {'lumber': 20, 'iron_ingot': 10}, 'seconds': 7200, 'facility': 'workshop'},
+    'fire_thrower': {'inputs': {'lumber': 10, 'iron_ingot': 5, 'oil': 10}, 'seconds': 5400, 'facility': 'workshop'},
     'trebuchet': {'inputs': {'lumber': 40, 'iron_ingot': 20, 'leather': 10}, 'seconds': 14400, 'facility': 'workshop'},
+    'bombard': {'inputs': {'iron_ingot': 40, 'coal': 20, 'oil': 10}, 'seconds': 21600, 'facility': 'workshop'},
+    'war_galley': {'inputs': {'lumber': 30, 'iron_ingot': 10, 'oil': 5}, 'seconds': 7200, 'facility': 'workshop'},
     'barricade': {'inputs': {'lumber': 5}, 'seconds': 900, 'facility': None},
     'stone_wall': {'inputs': {'stone_block': 10}, 'seconds': 1800, 'facility': None},
-    'lumber_camp': {'inputs': {'timber': 20, 'stone': 10}, 'seconds': 3600, 'facility': None},
-    'mine': {'inputs': {'timber': 20, 'stone': 20}, 'seconds': 3600, 'facility': None},
-    'farm': {'inputs': {'timber': 15, 'stone': 10}, 'seconds': 3600, 'facility': None},
-    'quarry_building': {'inputs': {'timber': 20, 'stone': 10}, 'seconds': 3600, 'facility': None},
-    'furnace': {'inputs': {'stone': 30, 'timber': 15}, 'seconds': 3600, 'facility': None},
-    'workshop': {'inputs': {'timber': 30, 'stone': 20}, 'seconds': 3600, 'facility': None},
+    'fortress': {'inputs': {'stone_block': 40, 'iron_ingot': 10}, 'seconds': 14400, 'facility': 'workshop'},
 }
-ITEMS = list(dict.fromkeys([v['resource'] for v in LAND.values()] + list(RECIPES)))
-TRADE_ITEMS = [item for item in ITEMS if item not in BUILDINGS and item not in UNITS and item not in DEFENSES]
-# The emoji a player can put on a chat message, in the order the picker offers them
+for _building in BUILDINGS:
+    RECIPES[_building] = {'inputs': {'timber': 20, 'stone': 20}, 'seconds': 3600, 'facility': None}
+# What stands on a tile is built on that tile. Everything else a recipe makes is goods, crafted into a pack or store.
+PLACED = (*BUILDINGS, *UNITS, *DEFENSES)
+CRAFTED = [item for item in RECIPES if item not in PLACED]
+TRADE_ITEMS = [*RESOURCES, *CRAFTED]
+ITEMS = list(dict.fromkeys([*RESOURCES, *RECIPES]))
 REACTIONS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉', '🤝', '⚔️', '🛡️', '👀']
-OPENING_STOCK = {
-    'timber': (100, 2),
-    'iron_ore': (60, 4),
-    'coal': (40, 3),
-    'wheat': (125, 1),
-    'animal_hide': (25, 4),
-    'stone': (75, 2),
-}
+# A message can show this many pictures, and a conversation can keep this many of its messages pinned
+MAX_MESSAGE_IMAGES = 10
+MAX_PINNED_MESSAGES = 10
+OPENING_STOCK = {item: (100, 2 if item not in ('oil', 'iron_ore') else 4) for item in RESOURCES}
 
 
 def distance(a, b):
     return max(abs(a['x'] - b['x']), abs(a['y'] - b['y']))
 
 
-def catalog(balance_settings=None):
-    # Imported here because balance validation uses the item and terrain catalogs above.
-    from .balance import resolve_balance
+def store_for(item):
+    """The country building that keeps an item: the food store for food, the warehouse for everything else."""
+    return 'food_store' if item in FOOD else 'warehouse'
 
-    balance = resolve_balance(balance_settings)
+
+def store_capacity(store, level, founders=0):
+    """How much a warehouse or food store of this level holds, in a country that began with `founders` citizens."""
+    first = max(STORE_ROOM[store], founders * FOOD_ROOM_PER_FOUNDER) if store == 'food_store' else STORE_ROOM[store]
+    return first + STORE_ROOM[store] * (level - 1)
+
+
+def pack_capacity(level=1):
+    """How much a pack of this level holds."""
+    return PACK_CAPACITY + PACK_LEVEL_ROOM * (level - 1)
+
+
+def pack_upgrade_cost(level):
+    """What it takes to raise a pack from this level to the next."""
+    return {item: amount * level for item, amount in PACK_UPGRADE.items()}
+
+
+def catalog(balance=None):
+    from .countries import COUNTRIES
+
     return {
-        'land': {terrain: {**rule, 'price': balance['land_costs']['tnb']} for terrain, rule in LAND.items()},
-        'balance': balance,
+        'land': LAND,
         'recipes': RECIPES,
         'units': UNITS,
         'defenses': DEFENSES,
+        'defense_sizes': DEFENSE_SIZES,
         'buildings': BUILDINGS,
+        'facilities': list(FACILITIES),
+        'town': list(TOWN),
+        'unlevelled': list(UNLEVELLED),
+        'store_room': STORE_ROOM,
+        'food_room_per_founder': FOOD_ROOM_PER_FOUNDER,
         'items': ITEMS,
         'trade_items': TRADE_ITEMS,
-        'market_items': [*TRADE_ITEMS, *UNITS, *DEFENSES],
-        'max_members': MAX_MEMBERS,
+        # Weapons are sold where they stand. A defense never leaves the tile it was built on, so it is not sold.
+        'market_items': [*TRADE_ITEMS, *UNITS],
         'queue_seconds': QUEUE_SECONDS,
-        'gather_capacity': GATHER_CAPACITY,
-        'unit_capacity': UNIT_CAPACITY,
-        'building_capacity': BUILDING_CAPACITY,
+        'tile_size': TILE_SIZE,
+        'max_building_level': MAX_BUILDING_LEVEL,
+        'food_items': sorted(FOOD),
+        'pack_capacity': PACK_CAPACITY,
+        'pack_level_room': PACK_LEVEL_ROOM,
+        'max_pack_level': MAX_PACK_LEVEL,
+        'pack_upgrade': PACK_UPGRADE,
         'currency': 'TNB',
         'gather_rate': 10,
         'reactions': REACTIONS,
+        'message_images': MAX_MESSAGE_IMAGES,
+        'pinned_messages': MAX_PINNED_MESSAGES,
+        'countries': [{'code': code, 'name': row['name']} for code, row in COUNTRIES.items()],
+        'immigration_per_member': IMMIGRATION_PER_MEMBER,
+        'food_per_member_day': FOOD_PER_MEMBER_DAY,
+        'range_unit': 'plots',
+        'balance': balance or {},
     }
 
 

@@ -2,7 +2,9 @@ from typing import ClassVar
 
 from django.db import models
 
+from .accounting_models import TournamentRevenueTransfer, TribesControl, TribesTransition  # noqa: F401
 from .balance import validate_balance_settings
+from .wording import TOPICS
 
 
 class Tournament(models.Model):
@@ -18,6 +20,7 @@ class Tournament(models.Model):
     total_deposited = models.PositiveBigIntegerField(default=0)
     total_withdrawn = models.PositiveBigIntegerField(default=0)
     system_revenue = models.PositiveBigIntegerField(default=0)
+    gameplay_retired_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -70,7 +73,12 @@ class Activity(models.Model):
     tournament = models.ForeignKey(Tournament, on_delete=models.PROTECT, related_name='activity')
     tribe_id = models.PositiveIntegerField()
     user = models.ForeignKey('users.User', on_delete=models.PROTECT, null=True)
+    # After a player's name the text starts with a verb; with no player it is a sentence of its own
     text = models.TextField()
+    # What the entry is about, so the record can be narrowed without reading its words
+    topic = models.CharField(
+        max_length=8, choices=[(topic, topic) for topic in TOPICS], default='tribe', db_default='tribe'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
 
@@ -102,6 +110,32 @@ class DiplomacyReadReceipt(models.Model):
         ]
 
 
+class MessageImage(models.Model):
+    """A picture sent in a conversation.
+
+    Pictures are uploaded one request at a time before their message is sent, so a picture has no message until the
+    message that lists it is accepted. The message itself lives in the tournament state and keeps a copy of what is
+    needed to show the picture; this row says who may attach the upload and lets unsent uploads be removed.
+    """
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='message_images')
+    owner = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+    image = models.ImageField(upload_to='images/tribes/messages/')
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    # The ID of the message in the tournament state
+    message_id = models.PositiveBigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes: ClassVar[list] = [
+            models.Index(
+                fields=['created_at'], condition=models.Q(message_id__isnull=True), name='tribes_unsent_image_idx'
+            ),
+            models.Index(fields=['tournament', 'message_id'], name='tribes_message_image_idx'),
+        ]
+
+
 class TournamentRestart(models.Model):
     """An immutable receipt and pre-reset archive for an administrator's restart."""
 
@@ -111,3 +145,16 @@ class TournamentRestart(models.Model):
     snapshot = models.JSONField()
     result = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PlotState(models.Model):
+    """Only changed terrain quantities and placements; base tiles are generated."""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='plot_states')
+    plot_id = models.PositiveIntegerField()
+    deposits = models.JSONField(default=dict)
+    buildings = models.JSONField(default=list)
+    updated_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['tournament', 'plot_id'], name='tribes_plot_once')]

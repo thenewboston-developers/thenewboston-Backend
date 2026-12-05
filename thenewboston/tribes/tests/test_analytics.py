@@ -9,13 +9,14 @@ from django.test import RequestFactory
 from django.utils.dateparse import parse_datetime
 from freezegun import freeze_time
 from model_bakery import baker
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from thenewboston.product_analytics.context import current_request
 from thenewboston.product_analytics.models import AnalyticsEvent, GameAnalyticsContext
-from thenewboston.product_analytics.tribes import queue_key
+from thenewboston.product_analytics.tribes import queue_key, rejection_reason
 from thenewboston.tribes.models import ActionReceipt
 from thenewboston.tribes.rules import distance
-from thenewboston.tribes.services import add_participant, advance_tournament, create_tribe, perform_action
+from thenewboston.tribes.services import add_participant, advance_tournament, assign_participant, perform_action
 
 from .test_integrity import action, snapshot
 
@@ -52,7 +53,16 @@ def queue_work(game, *, request_id=None):
     tournament = game['tournament']
     tournament.refresh_from_db()
     plot = next(plot for plot in tournament.state['plots'] if plot['tribe_id'] == game['alice_tribe'])
-    return action(game['alice'], tournament, 'queue', kind='gather', plot_id=plot['id'], hours=1, request_id=request_id)
+    return action(
+        game['alice'],
+        tournament,
+        'queue_job',
+        kind='gather',
+        item='wheat',
+        plot_id=plot['id'],
+        hours=1,
+        request_id=request_id,
+    )
 
 
 def test_successful_receipts_and_first_production_are_once_and_exclude_message_text(active_game):
@@ -68,7 +78,7 @@ def test_successful_receipts_and_first_production_are_once_and_exclude_message_t
     assert AnalyticsEvent.objects.filter(event='tribes_action_succeeded').count() == 3
     assert AnalyticsEvent.objects.filter(event='tribes_work_queued').count() == 2
     first = AnalyticsEvent.objects.get(event='tribes_first_productive_action')
-    assert first.properties['action'] == 'queue'
+    assert first.properties['action'] == 'queue_job'
     assert first.properties['activity_type'] == 'player'
     assert first.properties['$session_id'] == session_id
     assert first.distinct_id == str(game['alice_wallet'].owner_id)
@@ -176,6 +186,53 @@ def test_rejections_have_fixed_categories_and_retry_can_later_succeed(active_gam
     assert secret not in str(failure.properties)
 
 
+@pytest.mark.parametrize(
+    ('message', 'reason'),
+    [
+        ('This tournament has ended.', 'tournament_finished'),
+        ('Production, trading and treasury access open at kickoff.', 'tournament_not_started'),
+        ('Work must finish before the tournament ends and within a 24-hour queue.', 'queue_full'),
+        ('Reordered work must finish within 24 hours and before tournament end.', 'queue_full'),
+        ('Claim must finish within your queue and before the tournament ends.', 'queue_full'),
+        ('This work is already complete or cancelled.', 'assignment_inactive'),
+        ('This building work is already finished.', 'assignment_inactive'),
+        ('Your country needs a finished furnace.', 'facility_required'),
+        ('Your country needs a finished workshop.', 'facility_required'),
+        ('The leader must wait for a successor before leaving.', 'leader_must_wait'),
+        ('Your country needs a finished PRIVATE arbitrary input.', 'invalid_request'),
+    ],
+)
+def test_current_rejection_wording_maps_to_bounded_categories(message, reason):
+    assert rejection_reason(ValidationError(message)) == reason
+
+
+@pytest.mark.parametrize('message', ['Join a country before starting work or trades.', 'Join a country before voting.'])
+def test_country_membership_rejections_keep_their_category_for_both_error_types(message):
+    assert rejection_reason(PermissionDenied(message)) == 'tribe_not_assigned'
+    assert rejection_reason(ValidationError(message)) == 'tribe_not_assigned'
+
+
+def test_pre_kickoff_action_records_current_tournament_not_started_category(tribes_game):
+    game = tribes_game
+    track(game['alice'])
+    action(game['alice'], game['tournament'], 'treasury_deposit', amount=1, expected=400)
+    event = AnalyticsEvent.objects.get(event='tribes_action_failed')
+    assert event.properties['reason'] == 'tournament_not_started'
+    assert event.properties['action'] == 'treasury_deposit'
+    assert 'kickoff' not in str(event.properties)
+
+
+def test_missing_facility_action_records_only_the_fixed_requirement_category(active_game):
+    game = active_game
+    track(game['alice'])
+    plot = next(plot for plot in game['tournament'].state['plots'] if plot['tribe_id'] == game['alice_tribe'])
+    action(game['alice'], game['tournament'], 'queue_job', kind='craft', item='axe', plot_id=plot['id'], expected=400)
+    event = AnalyticsEvent.objects.get(event='tribes_action_failed')
+    assert event.properties['reason'] == 'facility_required'
+    assert event.properties['action'] == 'queue_job'
+    assert 'workshop' not in str(event.properties)
+
+
 def test_polling_never_records_player_activity(active_game):
     game = active_game
     track(game['alice'])
@@ -205,11 +262,19 @@ def test_land_purchase_distinguishes_adjacency_from_insufficient_treasury(active
 
 
 def test_settlement_records_queue_and_completion_with_the_players_identity(active_game):
-    from .test_balance import prepare_settlement
-
     game = active_game
     track(game['alice'])
-    target = prepare_settlement(game)[0]
+    action(game['alice'], game['tournament'], 'treasury_deposit', amount=200)
+    game['tournament'].refresh_from_db()
+    country = next(t for t in game['tournament'].state['tribes'] if t['id'] == game['alice_tribe'])
+    country['inventory'].update(lumber=20, stone=20, bread=10)
+    game['tournament'].save(update_fields=['state'])
+    homes = [p for p in game['tournament'].state['plots'] if p['tribe_id'] == country['id']]
+    target = next(
+        p
+        for p in game['tournament'].state['plots']
+        if p['tribe_id'] is None and any(distance(p, h) == 1 for h in homes)
+    )
     state = action(game['alice'], game['tournament'], 'purchase_land', plot_id=target['id'])
     job = next(row for row in state['jobs'] if row['kind'] == 'settle')
     queued = AnalyticsEvent.objects.get(event='tribes_work_queued')
@@ -271,7 +336,7 @@ def test_organizer_enrollment_and_assignment_do_not_activate_the_participant(tri
     with actor_request(game['admin']):
         add_participant(game['tournament'].pk, user.pk, actor=game['admin'])
         add_participant(game['tournament'].pk, user.pk, actor=game['admin'])
-        create_tribe(game['tournament'].pk, name='A private tribe name', founder_id=user.pk, actor=game['admin'])
+        assign_participant(game['tournament'].pk, user.pk, game['alice_tribe'], actor=game['admin'])
     assert AnalyticsEvent.objects.filter(event='tribes_participant_enrolled').count() == 1
     assert AnalyticsEvent.objects.filter(event='tribes_participant_assigned').count() == 1
     for event in AnalyticsEvent.objects.all():
@@ -289,7 +354,7 @@ def test_analytics_database_failure_does_not_break_receipt_or_game_state(active_
     with patch('thenewboston.product_analytics.events.AnalyticsEvent.objects.get_or_create', side_effect=DatabaseError):
         state = queue_work(game)
     assert len(state['jobs']) == 1
-    assert ActionReceipt.objects.filter(tournament=game['tournament'], action='queue').count() == 1
+    assert ActionReceipt.objects.filter(tournament=game['tournament'], action='queue_job').count() == 1
     assert not AnalyticsEvent.objects.exists()
 
 

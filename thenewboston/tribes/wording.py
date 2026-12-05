@@ -1,0 +1,119 @@
+"""Plain English for the country record.
+
+An entry a player caused is shown after their name, so its text starts with a verb in lower case ("queued a
+barricade."). An entry nobody caused is a sentence of its own ("The tournament began.").
+"""
+
+from .rules import BUILDINGS, DEFENSES, FOOD, UNITS
+
+# Goods counted like water rather than like apples: "10 lumber", never "10 lumbers"
+MASS = {'bread', 'coal', 'fish', 'iron_ore', 'leather', 'lumber', 'oil', 'smoked_fish', 'stone', 'timber', 'wheat'}
+# What an entry is about. The record can be narrowed to one of these.
+TOPICS = ('work', 'stores', 'market', 'land', 'tribe')
+HUNGRY = (
+    'The country has run out of meals. Until it has bread or smoked fish again, everything but wheat and fish comes '
+    'in at half speed.'
+)
+FED = 'The country has meals again. Harvests are back to full speed.'
+
+
+def name(item):
+    return item.replace('_', ' ')
+
+
+def plural(item):
+    word = name(item)
+    if item in MASS:
+        return word
+    if word.endswith('y') and word[-2] not in 'aeiou':
+        return f'{word[:-1]}ies'
+    return f'{word}es' if word.endswith(('s', 'x', 'ch', 'sh')) else f'{word}s'
+
+
+def a(item):
+    """One of something: "a barricade", "an axe"."""
+    word = name(item)
+    return f'{"an" if word[0] in "aeiou" else "a"} {word}'
+
+
+def amount(item, quantity):
+    """How much of something: "a stone block", "37 stone blocks", "10 lumber"."""
+    if quantity == 1 and item not in MASS:
+        return a(item)
+    return f'{quantity:,} {plural(item)}'
+
+
+def tnb(value):
+    return f'{value:,} TNB'
+
+
+def plot_name(plot):
+    """The name the map gives a plot, counted from 1 like the map does."""
+    return f'{name(plot["terrain"]).capitalize()} ({plot["x"] + 1}, {plot["y"] + 1})'
+
+
+def store(account, items, owner='their'):
+    """Where goods are kept: a player's own pack, or the country's warehouse or food store."""
+    if account == 'personal':
+        return f'{owner} pack'
+    food = {item in FOOD for item in ([items] if isinstance(items, str) else items)}
+    if food == {True}:
+        return 'the food store'
+    return 'the warehouse and the food store' if True in food else 'the warehouse'
+
+
+def purse(account, owner='their'):
+    """Where TNB is kept: a player's own wallet, or the country's treasury."""
+    return 'the treasury' if account == 'tribe' else f'{owner} wallet'
+
+
+def placed(item):
+    """Whether the thing stands on a plot rather than sitting in a pack or store."""
+    return item in BUILDINGS or item in DEFENSES or item in UNITS
+
+
+def goods(amounts):
+    """Several goods in one breath: "50 timber", "50 timber and 30 stone", "50 timber, 30 stone and a pickaxe"."""
+    parts = [amount(item, quantity) for item, quantity in amounts.items() if quantity]
+    return parts[0] if len(parts) == 1 else f'{", ".join(parts[:-1])} and {parts[-1]}'
+
+
+def job(work, plot=None, level=None):
+    """What a job is, as the thing that was queued, cancelled or paid for."""
+    item, kind = work['item'], work['kind']
+    if kind == 'gather':
+        return f'gathering {amount(item, work.get("expected_amount", work["quantity"]))}'
+    if kind == 'settle':
+        return f'the claim on {plot_name(plot)}' if plot else 'a land claim'
+    # Only what stands on a tile is somewhere: goods made by hand have no place, and the country has one furnace
+    # and one workshop
+    where = f' on {plot_name(plot)}' if plot else ''
+    if kind == 'upgrade':
+        return f'an upgrade of the {name(item)}{where}{f" to level {level}" if level else ""}'
+    if placed(item):
+        return f'{a(item)}{where}'
+    return amount(item, work['quantity'])
+
+
+def finished(work, plot=None, level=None):
+    """What a finished job did, after the name of the player who did it."""
+    item, kind = work['item'], work['kind']
+    where = f' on {plot_name(plot)}' if plot else ''
+    if kind == 'settle':
+        return f'settled {plot_name(plot)}. It now belongs to the country.' if plot else 'settled new land.'
+    if kind == 'upgrade':
+        return f'upgraded the {name(item)}{where}{f" to level {level}" if level else ""}.'
+    if placed(item):
+        return f'built {a(item)}{where}.'
+    if work['completed']:
+        return f'{"gathered" if kind == "gather" else "crafted"} {amount(item, work["completed"])}.'
+    # Only a gather can end with nothing: the ground it worked had run dry
+    return f'finished gathering {plural(item)}. There {"was" if item in MASS else "were"} none left to gather.'
+
+
+def stopped(work):
+    """What a gather that ran out of room in its gatherer's pack did, after the name of the gatherer."""
+    item = work['item']
+    if work['completed']:
+        return f'gathered {amount(item, work["completed"])} and stopped: their pack was full.'
+    return f'could not gather {plural(item)}: their pack was full.'
