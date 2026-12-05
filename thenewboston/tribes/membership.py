@@ -334,7 +334,8 @@ def _new_application(tournament, tribe, user, action, data, now):
         'payer': payer,
         'status': 'pending',
         'kind': 'invitation' if action == 'invite' else 'application',
-        # The fee when this was sent. It is the most that is charged until the payer agrees to more.
+        # The fee when this was sent. It is the most that is charged: an invitation keeps it, and an application
+        # keeps it until the payer agrees to more.
         'max_fee': fee if limit is None else limit,
         'created_at': now.isoformat(),
     }
@@ -368,7 +369,11 @@ def _join(tournament, application, target, now, user, data):
     if not enrolled and tournament.participants.count() >= tournament.max_players:
         raise ValidationError('This tournament has reached its player limit.')
     fee = immigration_fee(target)
-    if user.pk == fee_payer_id({**application, 'payer': payer}, target) and data.get('max_fee') is not None:
+    if application['kind'] == 'invitation':
+        # An invitation keeps the fee it was sent at. The country may have grown since, and the invited player can
+        # never agree to a higher fee themself, so a rise must not hold them up.
+        fee = min(fee, application.get('max_fee', fee))
+    elif user.pk == fee_payer_id({**application, 'payer': payer}, target) and data.get('max_fee') is not None:
         # Whoever answers for the paying account is the one acting, so the fee on their screen is what they agree to
         _fee_limit(data, fee)
     elif fee > application.get('max_fee', fee):
@@ -443,6 +448,8 @@ def membership_action(tournament, tribe, user, action, data, now):
         raise ValidationError('This application has already been resolved.')
     target = _find(state['tribes'], application['tribe_id'], 'Country')
     if action == 'confirm_fee':
+        if application['kind'] == 'invitation':
+            raise ValidationError('An invitation keeps the fee it was sent at, so there is no new fee to agree to.')
         if user.pk != fee_payer_id(application, target):
             raise PermissionDenied('Only whoever pays the fee can agree to a new one.')
         if data.get('max_fee') is None:
