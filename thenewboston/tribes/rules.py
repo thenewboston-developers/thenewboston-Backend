@@ -55,16 +55,21 @@ BUILDINGS = {
     'food_store': {'resource': None, 'size': 3},
     'treasury': {'resource': None, 'size': 2},
     'shipping_depot': {'resource': None, 'size': 2},
+    'marketplace': {'resource': None, 'size': 3},
+    'town_hall': {'resource': None, 'size': 3},
     'house': {'resource': None, 'size': 2},
 }
 MAX_BUILDING_LEVEL = 5
 # Where iron ingots and tools are made. A country has at most one of each.
 FACILITIES = ('furnace', 'workshop')
 # What stands on every country's capital from kickoff, beside its houses. A country has exactly one of each: none of
-# them can be built or demolished.
-TOWN = ('warehouse', 'food_store', 'treasury', 'shipping_depot')
+# them can be built or demolished. The warehouse and the food store keep its goods and the treasury its TNB. Goods
+# leave for another country from the shipping depot, the world's market is traded at the marketplace, and the town
+# hall is where the country votes and decides who joins it. The last three are places to go to: the rules they open
+# are the same wherever a request comes from.
+TOWN = ('warehouse', 'food_store', 'treasury', 'shipping_depot', 'marketplace', 'town_hall')
 # The town buildings that stay as they were founded: they have a single level
-UNLEVELLED = ('treasury', 'shipping_depot')
+UNLEVELLED = ('treasury', 'shipping_depot', 'marketplace', 'town_hall')
 # All of a country's room for goods is in its warehouse (materials and tools) and its food store (food). Each level
 # of the building holds this much. The first level of a food store holds more in a country that began with many
 # citizens: see store_capacity.

@@ -159,6 +159,12 @@ def _name(item):
     return item.replace('_', ' ')
 
 
+def _named(items):
+    """Several buildings in one breath: "the treasury", "the treasury and the shipping depot"."""
+    parts = [f'the {_name(item)}' for item in items]
+    return parts[0] if len(parts) == 1 else f'{", ".join(parts[:-1])} and {parts[-1]}'
+
+
 def _place(account, kind='goods', owner='their'):
     """Activity entries are read by the whole tribe ("their pack"); errors are read by the actor ("your pack")."""
     name = PLACES[kind][account]
@@ -702,8 +708,7 @@ def _building(tournament, tribe, data):
 
 
 def _site(tournament, tribe, item):
-    """The country's one building of a kind, with its plot: its warehouse, food store, treasury, shipping depot, furnace
-    or workshop.
+    """The country's one building of a kind, with its plot: one of its town buildings, or its furnace or workshop.
 
     One that is still being built is not there yet.
     """
@@ -999,8 +1004,8 @@ def _found(tournament, tribe, item, count=1):
 
 
 def _found_town(tournament, tribe):
-    """Give a country its town at kickoff: a warehouse, a food store, a treasury, a shipping depot and a house for
-    every citizen.
+    """Give a country its town at kickoff: a warehouse, a food store, a treasury, a shipping depot, a marketplace, a
+    town hall and a house for every citizen.
 
     The capital is chosen here, once, and never changes: the home land plot nearest the middle of the home land that
     has clear ground for the country's buildings, so that they stand together on it. Where no plot has, it is the
@@ -1525,8 +1530,7 @@ def _queue(tournament, tribe, user, data, now):
             or entity['level'] >= MAX_BUILDING_LEVEL
         ):
             raise ValidationError(
-                'Choose a finished building below level five. '
-                'Houses, the treasury and the shipping depot do not upgrade.'
+                f'Choose a finished building below level five. Houses, {_named(UNLEVELLED)} do not upgrade.'
             )
         item = entity['item']
         quantity = 1
@@ -1876,9 +1880,7 @@ def _manage_building(tournament, tribe, user, action, data, now):
     if action == 'demolish_building':
         _leader(tribe, user.pk)
         if entity['item'] in ('house', *TOWN):
-            raise ValidationError(
-                'Houses, the warehouse, the food store, the treasury and the shipping depot cannot be demolished.'
-            )
+            raise ValidationError(f'Houses, {_named(TOWN)} cannot be demolished.')
         if entity['status'] != 'ready' or entity.get('listing_id'):
             raise ValidationError('Only what is finished and not listed for sale can be demolished.')
         if entity['item'] in FACILITIES and any(
@@ -2548,8 +2550,8 @@ def _serialize(tournament, user, request=None):
 
 
 def _sites(tournament, tribe):
-    """Where the country's one-of-a-kind buildings stand: its warehouse, food store, treasury and shipping depot, and
-    its furnace and workshop once they are built. Their pages open from here as well as from the map."""
+    """Where the country's one-of-a-kind buildings stand: its town buildings, and its furnace and workshop once they
+    are built. Their pages open from here as well as from the map."""
     sites = {}
     for item in (*TOWN, *FACILITIES):
         plot, entity = _site(tournament, tribe, item)
