@@ -64,8 +64,7 @@ def assert_town(tournament, country):
         assert plot['id'] == capital['id'] or not together
         assert plot['id'] in {p['id'] for p in home}
         assert (entity['size'], entity['level'], entity['status']) == (BUILDINGS[item]['size'], 1, 'ready')
-    tiles, veins = world.layout(tournament, capital)
-    mineral = {(t['x'], t['y']) for t in tiles if veins[t['vein_id']]['resource'] in world.FINITE}
+    mineral = {(t['x'], t['y']) for t in world.layout(tournament, capital)[0] if t['resource'] in world.FINITE}
     for plot in {plot['id']: plot for plot, _ in built}.values():
         covered = [tile for owner, entity in built if owner['id'] == plot['id'] for tile in tiles_of(entity)]
         assert len(covered) == len(set(covered))
@@ -545,21 +544,25 @@ def test_goods_are_crafted_and_what_stands_on_a_tile_is_built(country_game):
 
 
 def production(game, plan):
-    """Stand finished production buildings on US land holding the given output, as {item: stored}."""
+    """Stand finished production buildings holding the given output on US plots whose ground holds what they make,
+    as {building id: (plot id, item)}."""
     tournament = fresh(game)
     sea = next(p for p in tournament.state['plots'] if p['tribe_id'] is None and p['terrain'] == 'sea')
     sea['tribe_id'] = 1
-    plots = {'land': land(game), 'sea': sea}
-    made, x = {}, {'land': 0, 'sea': 0}
+    made, x = {}, {}
     for item, stored in plan:
-        ground = 'sea' if item == 'dock' else 'land'
-        row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plots[ground]['id'])
-        entity = services._entity(tournament.state, item, x[ground], 12, status='ready')
+        plot = next(
+            p
+            for p in tournament.state['plots']
+            if p['tribe_id'] == 1 and world.supply(tournament, p, BUILDINGS[item]['resource'])
+        )
+        row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plot['id'])
+        entity = services._entity(tournament.state, item, x.get(plot['id'], 0), 12, status='ready')
         entity['stored'] = stored
         row.buildings.append(entity)
         row.save()
-        x[ground] += entity['size']
-        made[entity['id']] = (plots[ground]['id'], item)
+        x[plot['id']] = x.get(plot['id'], 0) + entity['size']
+        made[entity['id']] = (plot['id'], item)
     tournament.save(update_fields=['state'])
     return made
 

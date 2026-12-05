@@ -79,8 +79,8 @@ def resource_plot(game, item):
     for plot in tournament.state['plots']:
         if plot['tribe_id'] != 1:
             continue
-        tiles, veins = world.layout(tournament, plot)
-        tile = next((t for t in tiles if veins[t['vein_id']]['resource'] == item), None)
+        # The first tile that holds a resource is the corner of a four by four patch of it, so a building fits there
+        tile = next((t for t in world.layout(tournament, plot)[0] if t['resource'] == item), None)
         if tile:
             return plot, tile
     raise AssertionError(f'No {item} in US')
@@ -337,7 +337,7 @@ def test_citizens_eat_three_meals_a_day_and_start_with_three_days_of_them(countr
     assert country['hungry']
 
 
-def test_mine_exhausts_shared_deposit_and_upgrade_does_not_refill(country_game):
+def test_mine_exhausts_the_plots_supply_and_upgrade_does_not_refill(country_game):
     game = country_game
     plot, tile = resource_plot(game, 'iron_ore')
     seed_goods(game, inventory={'timber': 100, 'stone': 100})
@@ -348,8 +348,7 @@ def test_mine_exhausts_shared_deposit_and_upgrade_does_not_refill(country_game):
         act(game, 'speed_up', job_id=built['jobs'][-1]['id'])
         tournament = fresh(game)
         row = PlotState.objects.get(tournament=tournament, plot_id=plot['id'])
-        vein = world.deposit_for(tournament, plot, row.buildings[0])
-        row.deposits[vein['id']] = 3
+        row.supplies['iron_ore'] = 3
         row.save()
     with freeze_time(game['start'] + timedelta(hours=1)):
         detail = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])
@@ -667,37 +666,27 @@ def test_moving_a_building_ahead_of_waiting_work_lowers_the_price_of_finishing_i
 
 
 @pytest.mark.parametrize('renewable', [True, False])
-def test_scarce_shared_vein_allocations_are_independent_of_polling(country_game, monkeypatch, renewable):
+def test_scarce_shared_supply_allocations_are_independent_of_polling(country_game, monkeypatch, renewable):
     from copy import deepcopy
 
     game = country_game
     citizen = add_citizen(game, 'second_gatherer')
-    plot, tile = resource_plot(game, 'timber')
+    plot, _ = resource_plot(game, 'timber')
     original_layout = world.layout
 
     def scarce_layout(tournament, selected_plot):
-        tiles, veins = original_layout(tournament, selected_plot)
-        veins = {key: dict(value) for key, value in veins.items()}
+        tiles, supplies = original_layout(tournament, selected_plot)
+        supplies = {key: dict(value) for key, value in supplies.items()}
         if selected_plot['id'] == plot['id']:
-            veins[tile['vein_id']].update(regrowth=2, renewable=renewable)
-        return tiles, veins
+            supplies['timber'].update(regrowth=2, renewable=renewable)
+        return tiles, supplies
 
     monkeypatch.setattr(world, 'layout', scarce_layout)
     with freeze_time(game['start']):
         for user in (game['alice'], citizen):
-            act(
-                game,
-                'queue_job',
-                user=user,
-                kind='gather',
-                item='timber',
-                hours=1,
-                plot_id=plot['id'],
-                tile_x=tile['x'],
-                tile_y=tile['y'],
-            )
+            act(game, 'queue_job', user=user, kind='gather', item='timber', hours=1, plot_id=plot['id'])
     row = PlotState.objects.get(tournament=game['tournament'], plot_id=plot['id'])
-    row.deposits[tile['vein_id']] = 10
+    row.supplies['timber'] = 10
     row.save()
     once = deepcopy(fresh(game))
     frequent = deepcopy(fresh(game))
@@ -710,16 +699,16 @@ def test_scarce_shared_vein_allocations_are_independent_of_polling(country_game,
         assert frequent.state['players'][str(user.pk)]['inventory']['timber'] == expected
 
 
-def test_proportional_deposit_reallocates_when_building_fills():
+def test_proportional_supply_reallocates_when_building_fills():
     from copy import deepcopy
     from math import inf
 
     consumers = [{'rate': 20 / 3600, 'room': 1, 'harvest': 0}, {'rate': 10 / 3600, 'room': inf, 'harvest': 0}]
     frequent = deepcopy(consumers)
-    once_remaining = services._share_deposit(10, 100, 2 / 3600, consumers, 3600)
+    once_remaining = services._share_supply(10, 100, 2 / 3600, consumers, 3600)
     remaining = 10
     for _ in range(60):
-        remaining = services._share_deposit(remaining, 100, 2 / 3600, frequent, 60)
+        remaining = services._share_supply(remaining, 100, 2 / 3600, frequent, 60)
     assert consumers[0]['harvest'] == pytest.approx(1)
     assert consumers[1]['harvest'] == pytest.approx(10)
     assert once_remaining == pytest.approx(remaining)

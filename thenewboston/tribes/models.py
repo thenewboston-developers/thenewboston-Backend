@@ -152,7 +152,8 @@ class PlotState(models.Model):
 
     tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='plot_states')
     plot_id = models.PositiveIntegerField()
-    deposits = models.JSONField(default=dict)
+    # What is left in the plot's ground of each resource that has been worked, by resource
+    supplies = models.JSONField(default=dict)
     buildings = models.JSONField(default=list)
     updated_at = models.DateTimeField(null=True)
 

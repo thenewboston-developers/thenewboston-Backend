@@ -7,10 +7,10 @@ import pytest
 from freezegun import freeze_time
 from rest_framework.test import APIClient
 
-from thenewboston.tribes import membership, services
+from thenewboston.tribes import membership, services, world
 from thenewboston.tribes.models import ActionReceipt, Activity
 
-from .test_country_economy import act, add_citizen, fresh, land, seed_goods
+from .test_country_economy import act, add_citizen, fresh, seed_goods
 
 CHECK_URL = '/api/tribes/removals/check'
 
@@ -26,11 +26,20 @@ def busy_citizen(game):
     tournament = fresh(game)
     tournament.state['players'][str(citizen.pk)]['inventory'] = {'timber': 20, 'stone': 20}
     tournament.save(update_fields=['state'])
-    plot = land(game)
+    # A plot away from the town with a patch of grass for a farm, clear of the corner the houses go on later
+    plot, spot = next(
+        (plot, tile)
+        for plot in tournament.state['plots']
+        if plot['tribe_id'] == 1
+        and plot['terrain'] == 'land'
+        and plot['id'] != tournament.state['tribes'][0]['capital_id']
+        for tile in world.layout(tournament, plot)[0]
+        if tile['resource'] == 'wheat' and (tile['x'] >= 4 or tile['y'] >= 4)
+    )
     with freeze_time(game['start']):
         act(game, 'treasury_deposit', amount=services.balance_for(tournament)['land_costs']['tnb'])
         # The leader's farm is ready for the citizen to upgrade an hour later
-        act(game, 'queue_job', kind='build', item='farm', plot_id=plot['id'], tile_x=6, tile_y=6)
+        act(game, 'queue_job', kind='build', item='farm', plot_id=plot['id'], tile_x=spot['x'], tile_y=spot['y'])
     return citizen, plot
 
 

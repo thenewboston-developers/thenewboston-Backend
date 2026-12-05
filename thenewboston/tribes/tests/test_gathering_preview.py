@@ -1,4 +1,4 @@
-"""Gathering comparisons describe the actual default deposit without consuming it."""
+"""Gathering comparisons describe the plot's actual supply without consuming it."""
 
 from copy import deepcopy
 from datetime import timedelta
@@ -14,26 +14,29 @@ from thenewboston.tribes.models import PlotState
 from .test_country_economy import act, add_citizen, fresh, land, seed_goods
 
 
-def deposit(game, monkeypatch, *, item='timber', remaining=10, renewable=False, regrowth=0):
-    """Give the first two veins different supplies, making the default choice observable."""
+def supply(game, monkeypatch, *, item='timber', remaining=10, renewable=False, regrowth=0):
+    """Give a plot a small supply of the resource, with a known amount left."""
     tournament = fresh(game)
     plot = land(game)
     original_layout = world.layout
 
     def selected_layout(current, selected_plot):
-        tiles, veins = original_layout(current, selected_plot)
+        tiles, supplies = original_layout(current, selected_plot)
         if selected_plot['id'] != plot['id']:
-            return tiles, veins
-        veins = {key: dict(value) for key, value in veins.items()}
-        for key, capacity, richness in [('0:0', 100, 1), ('1:0', 1000, 20)]:
-            veins[key].update(
-                resource=item, capacity=capacity, richness=richness, renewable=renewable, regrowth=regrowth
-            )
-        return tiles, veins
+            return tiles, supplies
+        supplies = {key: dict(value) for key, value in supplies.items()}
+        supplies[item] = {
+            'resource': item,
+            'capacity': 100,
+            'richness': 1,
+            'renewable': renewable,
+            'regrowth': regrowth,
+        }
+        return tiles, supplies
 
     monkeypatch.setattr(world, 'layout', selected_layout)
     row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plot['id'])
-    row.deposits['0:0'] = remaining
+    row.supplies[item] = remaining
     row.save()
     return plot
 
@@ -45,16 +48,13 @@ def summary(game, plot, item='timber', *, now=None, user=None):
     return services._gathering(tournament, tribe, user.pk, now or game['start'])[plot['id']][item]
 
 
-def test_depleted_default_vein_matches_queued_work_even_when_a_richer_vein_exists(country_game, monkeypatch):
+def test_an_empty_supply_gives_nothing_in_the_comparison_or_in_the_work(country_game, monkeypatch):
     game = country_game
-    plot = deposit(game, monkeypatch, remaining=0)
+    plot = supply(game, monkeypatch, remaining=0)
     before = summary(game, plot)
     assert before == {'remaining': 0, 'renewable': False, 'workers': 0, 'buildings': 0, 'estimated_hour_yield': 0}
     with freeze_time(game['start']):
         act(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'])
-    queued = fresh(game).state['jobs'][-1]
-    assert queued['vein_id'] == '0:0'
-    # The richer second vein is not silently substituted in either the preview or actual work.
     with freeze_time(game['start'] + timedelta(hours=1)):
         state = services.get_state(game['alice'], game['tournament'].pk)
     assert state['viewer']['inventory'].get('timber', 0) == 0
@@ -66,7 +66,7 @@ def test_estimate_shares_finite_supply_and_regrowth_with_other_gatherers(
 ):
     game = country_game
     citizen = add_citizen(game, 'preview_worker')
-    plot = deposit(game, monkeypatch, remaining=10, renewable=renewable, regrowth=2)
+    plot = supply(game, monkeypatch, remaining=10, renewable=renewable, regrowth=2)
     with freeze_time(game['start']):
         act(game, 'queue_job', user=citizen, kind='gather', item='timber', hours=1, plot_id=plot['id'])
     result = summary(game, plot)
@@ -83,7 +83,7 @@ def test_estimate_shares_finite_supply_and_regrowth_with_other_gatherers(
 def test_estimate_releases_a_competitors_demand_when_their_pack_fills(country_game, monkeypatch):
     game = country_game
     citizen = add_citizen(game, 'nearly_full_worker')
-    plot = deposit(game, monkeypatch, remaining=10)
+    plot = supply(game, monkeypatch, remaining=10)
     tournament = fresh(game)
     tournament.state['players'][str(citizen.pk)]['inventory'] = {'stone': 99}
     tournament.save(update_fields=['state'])
@@ -95,7 +95,7 @@ def test_estimate_releases_a_competitors_demand_when_their_pack_fills(country_ga
 def test_estimate_releases_a_competitors_demand_when_their_job_ends(country_game, monkeypatch):
     game = country_game
     citizen = add_citizen(game, 'short_gather_worker')
-    plot = deposit(game, monkeypatch, remaining=0, renewable=True, regrowth=2)
+    plot = supply(game, monkeypatch, remaining=0, renewable=True, regrowth=2)
     with freeze_time(game['start']):
         act(game, 'queue_job', user=citizen, kind='gather', item='timber', quantity=5, plot_id=plot['id'])
         # This later job is deliberately not forecast: the comparison concerns current activity.
@@ -108,16 +108,13 @@ def test_estimate_releases_a_competitors_demand_when_their_job_ends(country_game
 
 def test_building_competition_uses_room_and_ignores_full_or_unfinished_buildings(country_game, monkeypatch):
     game = country_game
-    plot = deposit(game, monkeypatch, remaining=10)
+    plot = supply(game, monkeypatch, remaining=10)
     row = PlotState.objects.get(tournament=game['tournament'], plot_id=plot['id'])
     for index, (stored, status) in enumerate([(99, 'ready'), (100, 'ready'), (0, 'constructing')]):
         entity = services._entity(game['tournament'].state, 'lumber_camp', 0, 0, status=status)
         entity.update(id=10000 + index, stored=stored)
         row.buildings.append(entity)
     row.save()
-    monkeypatch.setattr(
-        world, 'deposit_for', lambda current, selected, entity: world.layout(current, selected)[1]['0:0']
-    )
     result = summary(game, plot)
     assert result['buildings'] == 1
     assert result['estimated_hour_yield'] == 9
@@ -139,7 +136,7 @@ def test_viewer_estimate_uses_current_tools_hunger_and_pack_space(
     country_game, monkeypatch, item, personal, hungry, expected
 ):
     game = country_game
-    plot = deposit(game, monkeypatch, item=item, remaining=100)
+    plot = supply(game, monkeypatch, item=item, remaining=100)
     seed_goods(game, personal=personal)
     tournament = fresh(game)
     tournament.state['tribes'][0]['hungry'] = hungry
@@ -150,7 +147,7 @@ def test_viewer_estimate_uses_current_tools_hunger_and_pack_space(
 def test_viewers_existing_work_is_not_counted_twice_and_queued_workers_are_omitted(country_game, monkeypatch):
     game = country_game
     citizen = add_citizen(game, 'queued_preview_worker')
-    plot = deposit(game, monkeypatch, remaining=10)
+    plot = supply(game, monkeypatch, remaining=10)
     with freeze_time(game['start']):
         act(game, 'queue_job', kind='gather', item='timber', hours=1, plot_id=plot['id'])
         act(game, 'queue_job', user=citizen, kind='gather', item='timber', hours=1, plot_id=plot['id'])
@@ -169,7 +166,7 @@ def test_viewers_existing_work_is_not_counted_twice_and_queued_workers_are_omitt
 
 def test_forecasts_keep_fractional_yield_and_stop_at_the_tournament_deadline(country_game, monkeypatch):
     game = country_game
-    plot = deposit(game, monkeypatch, remaining=0, renewable=True, regrowth=1)
+    plot = supply(game, monkeypatch, remaining=0, renewable=True, regrowth=1)
     tournament = fresh(game)
     tournament.ends_at = game['start'] + timedelta(minutes=30)
     tournament.save(update_fields=['ends_at'])

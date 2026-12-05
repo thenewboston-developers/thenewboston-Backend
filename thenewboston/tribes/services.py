@@ -1,7 +1,7 @@
 """Authoritative country tournaments. Tournament -> fund -> sorted wallet lock order.
 
 All actions catch up production before inventory or membership can change. Tile
-arrays are deterministic; only changed deposits and placements are persisted.
+arrays are deterministic; only changed supplies and placements are persisted.
 """
 
 import copy
@@ -91,7 +91,7 @@ UNSENT_MESSAGE_IMAGE_LIFETIME = timedelta(hours=24)
 NO_ROOM = 'The receiving pack, warehouse or food store has no room for these goods.'
 PLACES = {'goods': {'personal': 'pack', 'tribe': 'country storage'}, 'tnb': {'personal': 'wallet', 'tribe': 'treasury'}}
 # What a job keeps to itself. Players are shown the rest of it.
-PRIVATE_JOB_KEYS = ('reserved', 'reserved_tnb', 'vein_id', 'fraction')
+PRIVATE_JOB_KEYS = ('reserved', 'reserved_tnb', 'fraction')
 
 
 class RequestConflict(APIException):
@@ -1082,12 +1082,12 @@ def _start(tournament):
     tournament.status = 'active'
 
 
-def _share_deposit(remaining, capacity, regrowth, consumers, seconds):
+def _share_supply(remaining, capacity, regrowth, consumers, seconds):
     """Integrate constant-rate consumers until depletion or a building fills.
 
-    Fractional harvest belongs to the consumer and is removed from the vein
+    Fractional harvest belongs to the consumer and is removed from the supply
     immediately. This makes splitting the same elapsed time across HTTP polls
-    give the same allocations, including when a deposit runs dry mid-interval.
+    give the same allocations, including when a supply runs dry mid-interval.
     """
     pending = seconds
     while pending > 1e-8:
@@ -1130,36 +1130,38 @@ def _gather_rate(tribe, inventory, item):
 
 
 def _harvest_groups(tournament, start, *, read_only=False):
-    """Everything that draws on each deposit from `start`: production buildings with room left in them, and gatherers
-    with room left in their pack. Deposits nobody draws on are listed too, because they regrow."""
+    """Everything that draws on each plot's supply of each resource from `start`: production buildings with room left
+    in them, and gatherers with room left in their pack. Supplies nobody draws on are listed too, because they grow
+    back."""
     plots = {plot['id']: plot for plot in tournament.state['plots']}
     countries = {tribe['id']: tribe for tribe in tournament.state['tribes']}
-    layouts = {}
     groups = {}
 
-    def group(plot_id, vein_id):
+    def group(plot_id, resource):
         row = (
-            _world_rows(tournament).get(plot_id, SimpleNamespace(deposits={}))
+            _world_rows(tournament).get(plot_id, SimpleNamespace(supplies={}))
             if read_only
             else _plot_row(tournament, plot_id)
         )
-        if plot_id not in layouts:
-            layouts[plot_id] = world.layout(tournament, plots[plot_id])[1]
-        return groups.setdefault((plot_id, vein_id), {'row': row, 'vein': layouts[plot_id][vein_id], 'consumers': []})
+        supply = world.supply(tournament, plots[plot_id], resource)
+        return groups.setdefault((plot_id, resource), {'row': row, 'supply': supply, 'consumers': []})
 
     for plot, row, entity in _entities(tournament):
-        resource = BUILDINGS.get(entity['item'], {}).get('resource')
-        if entity['status'] == 'constructing' or not resource:
+        if entity['status'] == 'constructing':
+            continue
+        # A building on a plot whose ground does not hold its resource has nothing to work
+        supply = world.supply_for(tournament, plot, entity)
+        if not supply:
             continue
         room = 100 * entity['level'] - entity['stored'] - entity.get('fraction', 0)
         if room <= 1e-8:
             continue
-        vein = world.deposit_for(tournament, plot, entity)
+        resource = supply['resource']
         hunger = 0.5 if countries[plot['tribe_id']]['hungry'] and resource not in ('wheat', 'fish') else 1
-        group(plot['id'], vein['id'])['consumers'].append(
+        group(plot['id'], resource)['consumers'].append(
             {
                 'entity': entity,
-                'rate': 20 * entity['level'] * vein['richness'] * hunger / 3600,
+                'rate': 20 * entity['level'] * supply['richness'] * hunger / 3600,
                 'room': room,
                 'harvest': 0,
             }
@@ -1173,7 +1175,7 @@ def _harvest_groups(tournament, start, *, read_only=False):
         if room <= 1e-8:
             continue
         inventory = tournament.state['players'][str(job['user_id'])]['inventory']
-        group(job['plot_id'], job['vein_id'])['consumers'].append(
+        group(job['plot_id'], job['item'])['consumers'].append(
             {
                 'job': job,
                 'rate': _gather_rate(countries[job['tribe_id']], inventory, job['item']),
@@ -1181,20 +1183,20 @@ def _harvest_groups(tournament, start, *, read_only=False):
                 'harvest': 0,
             }
         )
-    # Deposits recover even when no gathering or building currently uses them.
+    # Supplies recover even when no gathering or building currently uses them.
     for plot_id, row in list(_world_rows(tournament).items()):
-        for vein_id in row.deposits:
-            group(plot_id, vein_id)
+        for resource in row.supplies:
+            group(plot_id, resource)
     return groups
 
 
 def _share_groups(groups, seconds):
-    """Share every deposit among what draws on it for `seconds`. Answers what is left in each."""
+    """Share every supply among what draws on it for `seconds`. Answers what is left in each."""
     return {
-        key: _share_deposit(
-            bundle['row'].deposits.get(bundle['vein']['id'], bundle['vein']['capacity']),
-            bundle['vein']['capacity'],
-            bundle['vein']['regrowth'] / 3600 if bundle['vein']['renewable'] else 0,
+        key: _share_supply(
+            bundle['row'].supplies.get(bundle['supply']['resource'], bundle['supply']['capacity']),
+            bundle['supply']['capacity'],
+            bundle['supply']['regrowth'] / 3600 if bundle['supply']['renewable'] else 0,
             bundle['consumers'],
             seconds,
         )
@@ -1224,7 +1226,7 @@ def _produce_harvest(tournament, start, end):
         groups = _harvest_groups(tournament, start)
         left = _share_groups(groups, (end - start).total_seconds())
     for key, bundle in groups.items():
-        bundle['row'].deposits[bundle['vein']['id']] = left[key]
+        bundle['row'].supplies[bundle['supply']['resource']] = left[key]
         for consumer in bundle['consumers']:
             entry = consumer.get('entity', consumer.get('job'))
             raw = entry.get('fraction', 0) + consumer['harvest']
@@ -1586,18 +1588,9 @@ def _queue(tournament, tribe, user, data, now):
         'fraction': 0,
     }
     if kind == 'gather':
-        tiles, veins = world.layout(tournament, plot)
-        if 'tile_x' in data or 'tile_y' in data:
-            x, y = _integer(data, 'tile_x', minimum=0, maximum=15), _integer(data, 'tile_y', minimum=0, maximum=15)
-            tile = next(t for t in tiles if t['x'] == x and t['y'] == y)
-            vein = veins[tile['vein_id']]
-            if vein['resource'] != item:
-                raise ValidationError('That tile does not contain the selected resource.')
-        else:
-            vein = world.gather_deposit(tournament, plot, item)
-            if vein is None:
-                raise ValidationError('Choose a resource present on this plot.')
-        job['vein_id'] = vein['id']
+        # A gather works the plot's whole supply of the resource, wherever on the plot it lies
+        if world.supply(tournament, plot, item) is None:
+            raise ValidationError('Choose a resource present on this plot.')
         carried = tournament.state['players'][str(user.pk)]['inventory']
         tool = 'axe' if item == 'timber' else 'pickaxe' if item in ('stone', 'iron_ore', 'coal') else None
         job['expected_amount'] = quantity * (2 if tool and carried.get(tool, 0) else 1)
@@ -2365,12 +2358,11 @@ def _gathering(tournament, tribe, user_id, now):
             continue
         resources = {}
         row = rows.get(plot['id'])
-        for item in world.resources(tournament, plot):
-            vein = world.gather_deposit(tournament, plot, item)
-            remaining = row.deposits.get(vein['id'], vein['capacity']) if row else vein['capacity']
+        for item, supply in world.layout(tournament, plot)[1].items():
+            remaining = row.supplies.get(item, supply['capacity']) if row else supply['capacity']
             others = [
                 consumer
-                for consumer in groups.get((plot['id'], vein['id']), {}).get('consumers', [])
+                for consumer in groups.get((plot['id'], item), {}).get('consumers', [])
                 if consumer.get('job', {}).get('user_id') != user_id
             ]
             consumers = [
@@ -2388,17 +2380,17 @@ def _gathering(tournament, tribe, user_id, now):
             consumers.append(viewer)
             left, elapsed = remaining, 0
             for end in sorted({consumer['ends_after'] for consumer in consumers}):
-                left = _share_deposit(
+                left = _share_supply(
                     left,
-                    vein['capacity'],
-                    vein['regrowth'] / 3600 if vein['renewable'] else 0,
+                    supply['capacity'],
+                    supply['regrowth'] / 3600 if supply['renewable'] else 0,
                     [consumer for consumer in consumers if consumer['ends_after'] > elapsed],
                     end - elapsed,
                 )
                 elapsed = end
             resources[item] = {
                 'remaining': round(max(0, remaining), 3),
-                'renewable': vein['renewable'],
+                'renewable': supply['renewable'],
                 'workers': sum('job' in other for other in others),
                 'buildings': sum('entity' in other for other in others),
                 'estimated_hour_yield': round(viewer['harvest'], 3),
@@ -2622,53 +2614,44 @@ def get_plot(user, tournament_id, plot_id, request=None):
     return {
         'plot': plot,
         'tile_size': 16,
-        'tiles': [{k: v for k, v in tile.items() if k != 'vein_id'} for tile in tiles],
+        # The ground a tile is drawn as says which resource it holds
+        'tiles': [{k: v for k, v in tile.items() if k != 'resource'} for tile in tiles],
         'buildings': [world.public_building(tournament, plot, e, row, own) for e in row.buildings] if row else [],
         # What lies in the ground is told to the citizens of the country that holds the plot, and to nobody else
-        'deposits': _deposits(tournament, plot, timezone.now()) if own else None,
+        'supplies': _supplies(tournament, plot, timezone.now()) if own else None,
     }
 
 
-def _deposits(tournament, plot, now):
-    """What each deposit in a plot's ground holds, how fast it comes back and what draws on it right now.
+def _supplies(tournament, plot, now):
+    """What a plot's ground holds of each resource, how fast it comes back and what draws on it right now.
 
-    A plot's ground is sixteen blocks of four by four tiles, and each block is one deposit. Several blocks can hold
-    the same resource. A gather queued on the plot works the first of them (`by_hand`); the others are reached only by
-    a production building on or beside their tiles. The bounded trace deposits that poorly placed buildings fall back
-    on are no part of the ground a player can see, so they are left out.
+    A plot holds one amount of each resource found on it. Every gatherer on the plot and every production building
+    standing on that resource's ground draws on the same amount.
     """
-    veins = world.layout(tournament, plot)[1]
     row = _world_rows(tournament).get(plot['id'])
     groups = _harvest_groups(tournament, now, read_only=True)
-    by_hand = {vein['id'] for vein in (world.gather_deposit(tournament, plot, item) for item in RESOURCES) if vein}
-    deposits = []
-    for key, vein in veins.items():
-        if key.startswith('trace:'):
-            continue
-        x, y = (int(part) * 4 for part in key.split(':'))
-        consumers = groups.get((plot['id'], key), {}).get('consumers', [])
-        remaining = max(0, row.deposits.get(key, vein['capacity']) if row else vein['capacity'])
-        regrowth = vein['regrowth'] if vein['renewable'] else 0
+    supplies = []
+    for resource, supply in world.layout(tournament, plot)[1].items():
+        consumers = groups.get((plot['id'], resource), {}).get('consumers', [])
+        remaining = max(0, row.supplies.get(resource, supply['capacity']) if row else supply['capacity'])
+        regrowth = supply['regrowth'] if supply['renewable'] else 0
         demand = sum(consumer['rate'] for consumer in consumers) * 3600
-        deposits.append(
+        supplies.append(
             {
-                'x': x,
-                'y': y,
-                'size': 4,
-                'resource': vein['resource'],
+                'resource': resource,
                 'remaining': round(remaining, 3),
-                'capacity': vein['capacity'],
-                'renewable': vein['renewable'],
-                # Units an hour. A deposit that is full does not grow, and a finite one never does.
+                # What the ground began with, which is also the most it can hold
+                'capacity': supply['capacity'],
+                'renewable': supply['renewable'],
+                # Units an hour. A supply that is full does not grow, and a fixed one never does.
                 'regrowth': round(regrowth, 2),
-                # Units an hour taken out right now. An empty deposit gives up only what grows back.
+                # Units an hour taken out right now. An empty supply gives up only what grows back.
                 'draw': round(demand if remaining > 1e-8 else min(demand, regrowth), 2),
                 'gatherers': sorted(consumer['job']['user_id'] for consumer in consumers if 'job' in consumer),
                 'buildings': sum('entity' in consumer for consumer in consumers),
-                'by_hand': key in by_hand,
             }
         )
-    return deposits
+    return supplies
 
 
 def _execute_action(tournament, tribe, user, action, data, now, request=None):

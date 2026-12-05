@@ -7,26 +7,39 @@ from types import MappingProxyType, SimpleNamespace
 
 from rest_framework.exceptions import ValidationError
 
+from . import wording
 from .countries import COUNTRIES
 from .models import PlotState
 from .rules import BUILDINGS, DEFENSE_SIZES, FINITE, LAND, RESOURCES, TILE_SIZE, TOWN, UNITS
 
+# Ground named like water rather than like a field: "on rock", never "on a rock"
+UNCOUNTED = {'forest', 'rock', 'grass', 'wilderness', 'water'}
+
 
 def layout(tournament, plot):
-    """Cache immutable generated terrain for this locked tournament snapshot only."""
+    """Cache immutable generated terrain for this locked tournament snapshot only.
+
+    Answers the plot's tiles and its supplies: what its ground holds of each resource found on it, by resource.
+    """
     if not hasattr(tournament, '_tile_layouts'):
         tournament._tile_layouts = {}
     key = (tournament.state['world_seed'], plot['id'], plot.get('country_code'), plot['terrain'])
     if key not in tournament._tile_layouts:
-        tiles, veins = _generate_layout(tournament, plot)
+        tiles, supplies = _generate_layout(tournament, plot)
         tournament._tile_layouts[key] = (
             tuple(MappingProxyType(tile) for tile in tiles),
-            MappingProxyType({vein_id: MappingProxyType(vein) for vein_id, vein in veins.items()}),
+            MappingProxyType({resource: MappingProxyType(supply) for resource, supply in supplies.items()}),
         )
     return tournament._tile_layouts[key]
 
 
-def _generate_layout(tournament, plot):
+def patches(tournament, plot):
+    """The sixteen patches of four by four tiles a plot's ground is laid out in, as (column, row, resource, richness,
+    amount), in the order they are drawn from the plot's seed.
+
+    A patch only says where a resource lies. What the plot holds of a resource is one supply, shared by all of that
+    resource's patches.
+    """
     seed = int(hashlib.sha256(f'{tournament.state["world_seed"]}:{plot["id"]}'.encode()).hexdigest()[:16], 16)
     rng = random.Random(seed)
     template = COUNTRIES.get(plot.get('country_code'))
@@ -37,10 +50,7 @@ def _generate_layout(tournament, plot):
             'deposit_capacity': {r: 3000 for r in RESOURCES},
             'food': 'wheat',
         }
-    tiles, veins = [], {}
-    terrain = {v['resource']: k for k, v in LAND.items()}
-    terrain['animal_hide'] = 'frozen' if template.get('frozen') else 'wilderness'
-    # Each 4x4 cell is one shared vein. Only citizens of the country that holds the plot are told how rich it is.
+    drawn = []
     for cy in range(4):
         for cx in range(4):
             if plot['terrain'] == 'sea':
@@ -52,55 +62,64 @@ def _generate_layout(tournament, plot):
                 if cx == cy == 0:
                     # Every land plot has renewable terrain suitable for homes.
                     resource = 'wheat' if template.get('food') == 'wheat' else 'animal_hide'
-            vein_id = f'{cx}:{cy}'
             richness = rng.uniform(*template['richness'][resource])
-            amount = int(template['deposit_capacity'][resource] * richness)
-            veins[vein_id] = {
-                'id': vein_id,
-                'resource': resource,
-                'richness': richness,
-                'capacity': amount,
-                'renewable': resource not in FINITE,
-                'regrowth': 20 * richness,
-            }
-            for dy in range(4):
-                for dx in range(4):
-                    tiles.append({'x': cx * 4 + dx, 'y': cy * 4 + dy, 'terrain': terrain[resource], 'vein_id': vein_id})
-    # Low-yield ground still has a bounded shared deposit. Placing several mines
-    # away from visible ore must not manufacture infinite minerals.
-    for resource in RESOURCES:
-        key = f'trace:{resource}'
-        veins[key] = {
-            'id': key,
+            drawn.append((cx, cy, resource, richness, int(template['deposit_capacity'][resource] * richness)))
+    return drawn
+
+
+def terrains(plot):
+    """The ground each resource lies in on this plot, by resource. Hides are found on frozen ground in a frozen
+    country and in wilderness everywhere else."""
+    terrain = {v['resource']: k for k, v in LAND.items()}
+    template = COUNTRIES.get(plot.get('country_code')) or {}
+    terrain['animal_hide'] = 'frozen' if template.get('frozen') else 'wilderness'
+    return terrain
+
+
+def ground_name(terrain):
+    """A kind of ground as a sentence names it: "forest", "an oil field", "frozen ground"."""
+    if terrain == 'frozen':
+        return 'frozen ground'
+    return wording.name(terrain) if terrain in UNCOUNTED else wording.a(terrain)
+
+
+def _generate_layout(tournament, plot):
+    terrain = terrains(plot)
+    tiles, found = [], {}
+    for cx, cy, resource, richness, amount in patches(tournament, plot):
+        found.setdefault(resource, []).append((richness, amount))
+        for dy in range(4):
+            for dx in range(4):
+                tiles.append({'x': cx * 4 + dx, 'y': cy * 4 + dy, 'terrain': terrain[resource], 'resource': resource})
+    # A plot holds one amount of each resource, however many patches of its ground the resource lies in. Everything
+    # that works the resource on the plot draws on that one amount. Only citizens of the country that holds the plot
+    # are told how much it is.
+    supplies = {
+        resource: {
             'resource': resource,
-            'richness': 0.1,
-            'capacity': 100,
+            # How fast one level of a production building works it: richer ground gives more an hour
+            'richness': sum(richness for richness, _ in drawn) / len(drawn),
+            'capacity': sum(amount for _, amount in drawn),
             'renewable': resource not in FINITE,
-            'regrowth': 2,
+            # Units an hour. More ground grows more back.
+            'regrowth': sum(20 * richness for richness, _ in drawn),
         }
-    return tiles, veins
+        for resource, drawn in found.items()
+    }
+    return tiles, supplies
 
 
 def resources(tournament, plot):
-    """Count a plot's tiles by the resource they hold. Terrain is public; deposits are told to the holder alone."""
-    tiles, veins = layout(tournament, plot)
+    """Count a plot's tiles by the resource they hold. Terrain is public; supplies are told to the holder alone."""
     counts = {}
-    for tile in tiles:
-        resource = veins[tile['vein_id']]['resource']
-        counts[resource] = counts.get(resource, 0) + 1
+    for tile in layout(tournament, plot)[0]:
+        counts[tile['resource']] = counts.get(tile['resource'], 0) + 1
     return counts
 
 
-def gather_deposit(tournament, plot, resource):
-    """The visible deposit used when a gather names a plot without choosing a tile."""
-    return next(
-        (
-            vein
-            for key, vein in layout(tournament, plot)[1].items()
-            if not key.startswith('trace:') and vein['resource'] == resource
-        ),
-        None,
-    )
+def supply(tournament, plot, resource):
+    """What a plot's ground holds of a resource, or None where the resource is not found on the plot."""
+    return layout(tournament, plot)[1].get(resource)
 
 
 def contents(tournament, plot_id):
@@ -131,12 +150,14 @@ def validate_placement(tournament, plot, item, x, y, row, excluding=None):
             and y + size > entity['y']
         ):
             raise ValidationError('These tiles are already occupied or reserved.')
-    tiles, veins = layout(tournament, plot)
-    if item == 'house' and any(
-        t['x'] in range(x, x + size) and t['y'] in range(y, y + size) and veins[t['vein_id']]['resource'] in FINITE
-        for t in tiles
-    ):
+    covered = [t for t in layout(tournament, plot)[0] if t['x'] in range(x, x + size) and t['y'] in range(y, y + size)]
+    if item == 'house' and any(t['resource'] in FINITE for t in covered):
         raise ValidationError('A permanent house cannot cover a mineral vein.')
+    # A production building works the ground it stands on, so all of it stands on ground that holds its resource
+    resource = BUILDINGS.get(item, {}).get('resource')
+    if resource and any(t['resource'] != resource for t in covered):
+        ground = ground_name(terrains(plot)[resource])
+        raise ValidationError(f'{wording.a(item).capitalize()} must stand on {ground}.')
     return size
 
 
@@ -168,8 +189,7 @@ def town_sites(tournament, plot, row, size):
     A site never straddles two of the plot's 4x4 cells, so houses stand four to a cell and a larger building has a
     cell of its own.
     """
-    tiles, veins = layout(tournament, plot)
-    taken = {(t['x'], t['y']) for t in tiles if veins[t['vein_id']]['resource'] in FINITE}
+    taken = {(t['x'], t['y']) for t in layout(tournament, plot)[0] if t['resource'] in FINITE}
     for entity in row.buildings:
         taken.update(
             (x, y)
@@ -201,22 +221,11 @@ def holds_town(tournament, plot, row):
     return True
 
 
-def deposit_for(tournament, plot, entity):
+def supply_for(tournament, plot, entity):
+    """The supply a production building draws on: its plot's whole amount of the resource it makes. None for a
+    building that makes nothing, and for one on a plot whose ground does not hold its resource."""
     resource = BUILDINGS.get(entity['item'], {}).get('resource')
-    if not resource:
-        return None
-    tiles, veins = layout(tournament, plot)
-    near = {
-        t['vein_id']
-        for t in tiles
-        if entity['x'] - 1 <= t['x'] <= entity['x'] + entity['size']
-        and entity['y'] - 1 <= t['y'] <= entity['y'] + entity['size']
-    }
-    return max(
-        (v for k, v in veins.items() if k in near and v['resource'] == resource),
-        key=lambda v: v['richness'],
-        default=veins[f'trace:{resource}'],
-    )
+    return supply(tournament, plot, resource) if resource else None
 
 
 def public_building(tournament, plot, entity, row, own):
@@ -227,20 +236,15 @@ def public_building(tournament, plot, entity, row, own):
             result.pop('stored', None)
             result.pop('target_id', None)
         return result
-    deposit = deposit_for(tournament, plot, entity)
-    rate = (
-        20 * entity['level'] * (deposit['richness'] if deposit else 0.1)
-        if BUILDINGS.get(entity['item'], {}).get('resource')
-        else 0
-    )
+    source = supply_for(tournament, plot, entity)
+    rate = 20 * entity['level'] * source['richness'] if source else 0
     tribe = next((t for t in tournament.state['tribes'] if t['id'] == plot['tribe_id']), None)
-    resource = BUILDINGS.get(entity['item'], {}).get('resource')
-    if tribe and tribe['hungry'] and resource not in ('wheat', 'fish'):
+    if tribe and tribe['hungry'] and source and source['resource'] not in ('wheat', 'fish'):
         rate *= 0.5
     result.update(rate=round(rate, 2), capacity=100 * entity['level'])
     result['remaining_seconds'] = (
-        round(row.deposits.get(deposit['id'], deposit['capacity']) / rate * 3600)
-        if deposit and not deposit['renewable'] and rate
+        round(row.supplies.get(source['resource'], source['capacity']) / rate * 3600)
+        if source and not source['renewable'] and rate
         else None
     )
     if not own:
