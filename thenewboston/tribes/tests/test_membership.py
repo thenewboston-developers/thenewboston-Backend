@@ -386,25 +386,26 @@ def test_fee_that_fell_is_charged_without_asking_again(membership_game):
     assert wallet.balance == balance - 20
 
 
-def test_payer_who_answers_agrees_to_the_fee_on_their_screen(membership_game):
+def test_invited_player_never_pays(membership_game):
     tournament, countries, _, bob, _, _ = membership_game
     newcomer = baker.make('users.User', username='newcomer', is_active=True)
     wallet = baker.make('wallets.Wallet', balance=100, currency=tournament.currency, owner=newcomer)
-    execute(membership_game, bob, 'invite', user_id=newcomer.pk, payer='personal')
-    application = tournament.state['applications'][-1]
-    countries[1]['members'].append({'id': 999999, 'username': 'earlier'})
+    countries[1]['treasury'] = 100
+    before = deepcopy(tournament.state)
+    with pytest.raises(ValidationError, match='never pays the fee'):
+        execute(membership_game, bob, 'invite', user_id=newcomer.pk, payer='personal')
+    assert tournament.state == before
 
-    # The invitation was sent at 20 TNB. The invited player pays, so only the fee they are shown binds them.
-    with pytest.raises(ValidationError, match='now 40 TNB, not 20 TNB'):
-        execute(membership_game, newcomer, 'accept_invite', application_id=application['id'], max_fee=20)
-    # An answer that does not say which fee was on screen cannot agree to more than the invitation was sent at
-    with pytest.raises(ValidationError, match='risen to 40 TNB'):
-        execute(membership_game, newcomer, 'accept_invite', application_id=application['id'])
+    # The country pays unless the leader says they pay themself
+    execute(membership_game, bob, 'invite', user_id=newcomer.pk)
+    application = tournament.state['applications'][-1]
+    assert application['payer'] == 'tribe'
+    execute(membership_game, newcomer, 'accept_invite', application_id=application['id'], max_fee=20)
     wallet.refresh_from_db()
-    assert wallet.balance == 100
-    execute(membership_game, newcomer, 'accept_invite', application_id=application['id'], max_fee=40)
-    wallet.refresh_from_db()
-    assert wallet.balance == 60
+    assert (wallet.balance, countries[1]['treasury']) == (100, 80)
+    assert Activity.objects.filter(
+        tournament=tournament, text='joined IN. The treasury paid the 20 TNB immigration fee.'
+    ).exists()
 
 
 @pytest.mark.parametrize('payer', ['inviter', 'tribe'])
@@ -496,13 +497,21 @@ def test_leader_learns_an_applicant_can_no_longer_pay_and_may_pay_from_the_treas
     assert Activity.objects.filter(tournament=tournament, text__contains='The treasury paid the').exists()
 
 
-def test_invited_player_cannot_move_their_fee_onto_the_treasury(membership_game):
+def test_invitation_that_named_the_invited_players_wallet_is_paid_by_the_country(membership_game):
     tournament, countries, _, bob, _, _ = membership_game
     newcomer = baker.make('users.User', username='newcomer', is_active=True)
-    countries[1]['treasury'] = 100
-    execute(membership_game, bob, 'invite', user_id=newcomer.pk, payer='personal')
+    wallet = baker.make('wallets.Wallet', balance=100, currency=tournament.currency, owner=newcomer)
+    execute(membership_game, bob, 'invite', user_id=newcomer.pk)
     application = tournament.state['applications'][-1]
-    with pytest.raises(ValidationError, match='payer wallet'):
-        execute(membership_game, newcomer, 'accept_invite', application_id=application['id'], payer='tribe')
-    assert countries[1]['treasury'] == 100
-    assert application['payer'] == 'personal'
+    # Sent while a leader could still choose the invited player's wallet
+    application['payer'] = 'personal'
+    for viewer in (bob, newcomer):
+        assert services._serialize(tournament, viewer)['applications'][0]['payer'] == 'tribe'
+    assert membership.fee_payer_id(application, countries[1]) == bob.pk
+
+    with pytest.raises(ValidationError, match='destination treasury'):
+        execute(membership_game, newcomer, 'accept_invite', application_id=application['id'], max_fee=20)
+    countries[1]['treasury'] = 100
+    execute(membership_game, newcomer, 'accept_invite', application_id=application['id'])
+    wallet.refresh_from_db()
+    assert (wallet.balance, countries[1]['treasury'], application['payer']) == (100, 80, 'tribe')

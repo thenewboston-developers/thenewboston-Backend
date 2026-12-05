@@ -289,7 +289,7 @@ def test_membership_entries_name_each_player_once(membership_game):  # noqa: F81
     execute(membership_game, bob, 'invite', user_id=newcomer.pk, payer='inviter')
     execute(membership_game, newcomer, 'accept_invite', application_id=tournament.state['applications'][-1]['id'])
     execute(membership_game, bob, 'remove_member', user_id=newcomer.pk)
-    execute(membership_game, carol, 'invite', user_id=drifter.pk, payer='personal')
+    execute(membership_game, carol, 'invite', user_id=drifter.pk)
     execute(membership_game, drifter, 'decline_invite', application_id=tournament.state['applications'][-1]['id'])
     execute(membership_game, newcomer, 'apply_join', tribe_id=1, payer='tribe')
     execute(membership_game, carol, 'reject_join', application_id=tournament.state['applications'][-1]['id'])

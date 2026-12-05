@@ -190,11 +190,23 @@ def wallet_balances(user_ids):
     return {user_id: held.get(user_id, 0) for user_id in user_ids}
 
 
+def fee_account(application):
+    """Which account pays the fee of this request: `personal` (the applicant), `inviter` or `tribe`.
+
+    An invited player never pays. An invitation that still names their wallet, sent while a leader could choose
+    that, is paid by the country that invited them.
+    """
+    if application['kind'] == 'invitation' and application['payer'] == 'personal':
+        return 'tribe'
+    return application['payer']
+
+
 def fee_payer_id(application, target):
     """The player who answers for the account that pays the fee: only they can agree to a price."""
-    if application['payer'] == 'inviter':
+    payer = fee_account(application)
+    if payer == 'inviter':
         return application['inviter_id']
-    if application['payer'] == 'tribe':
+    if payer == 'tribe':
         return target['leader_id']
     return application['user_id']
 
@@ -282,7 +294,10 @@ def _new_application(tournament, tribe, user, action, data, now):
             raise ValidationError('You cannot invite yourself.')
         if TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists():
             raise ValidationError('Invite a player who is not already in this tournament.')
-        payer = _choice(data, 'payer', ('personal', 'inviter', 'tribe'), default='personal')
+        if data.get('payer') == 'personal':
+            raise ValidationError('An invited player never pays the fee. Pay it yourself or from the treasury.')
+        # Joining is free for whoever is invited: the country pays unless the leader takes the fee on themself
+        payer = _choice(data, 'payer', ('inviter', 'tribe'), default='tribe')
         inviter_id = user.pk
     else:
         target = _find(state['tribes'], _integer(data, 'tribe_id'), 'Country')
@@ -337,7 +352,7 @@ def _join(tournament, application, target, now, user, data):
 
     state = tournament.state
     applicant = _active_user(application['user_id'])
-    payer = application['payer']
+    payer = fee_account(application)
     if application['kind'] == 'application' and data.get('payer') is not None:
         # The leader approving may take the fee on for the country. It only moves this way: an applicant who asked
         # the country to pay is never charged instead.

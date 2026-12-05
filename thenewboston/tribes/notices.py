@@ -26,6 +26,7 @@ from thenewboston.notifications.consumers import NotificationConsumer
 from thenewboston.notifications.models import Notification
 from thenewboston.users.models import User
 
+from .membership import fee_account
 from .rules import FOOD_PER_MEMBER_DAY, MEALS
 
 logger = logging.getLogger(__name__)
@@ -223,7 +224,7 @@ class Watch:
                 RECEIVED['invitation'],
                 tribe,
                 inviter=_person(self.actor, self.request),
-                payer=row['payer'],
+                payer=fee_account(row),
                 **details,
             )
             self._send([row['user_id']], payload)

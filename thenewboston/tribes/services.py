@@ -2310,7 +2310,7 @@ def _gathering(tournament, tribe, user_id, now):
 
 
 def _serialize(tournament, user, request=None):
-    from .membership import immigration_fee, public_elections, wallet_balances
+    from .membership import fee_account, immigration_fee, public_elections, wallet_balances
 
     state = copy.deepcopy(tournament.state)
     user_id = user.pk if user is not None and user.is_authenticated else None
@@ -2406,6 +2406,8 @@ def _serialize(tournament, user, request=None):
     waiting = [a for a in applications if a['status'] == 'pending']
     for application, avatar in zip(waiting, _avatars_of([a['user_id'] for a in waiting], request)):
         application['avatar'] = avatar
+        # The account that will be charged, so nobody is shown an invited player paying
+        application['payer'] = fee_account(application)
     # A leader is told whether an applicant who pays their own fee can cover it now, so a failed approval is never
     # the first they hear of it. Only the answer travels: the balance itself stays private.
     leading = bool(own) and own['leader_id'] == user_id
