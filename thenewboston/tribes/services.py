@@ -33,7 +33,7 @@ from thenewboston.product_analytics.tribes import (
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
-from . import wording, world
+from . import awards, wording, world
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
 from .images import prepare_cover_image, prepare_message_image
@@ -2152,6 +2152,11 @@ def _fill(tournament, tribe, user, listing, quantity, account, data, wallets):
         _deliver(tournament, owner, listing['user_id'], listing['account'], listing['item'], quantity)
         _credit(tournament, tribe, user.pk, account, amount, wallets, 'buy_order_filled')
     listing['quantity'] -= quantity
+    # Both sides of a trade made it. Opening stock belongs to nobody, so only its buyer did.
+    for trader_id in (user.pk, listing['user_id']):
+        trader = state['players'].get(str(trader_id))
+        if trader is not None:
+            trader['traded'] = trader.get('traded', 0) + amount
     goods, price = wording.amount(listing['item'], quantity), wording.tnb(amount)
     lister = state['players'].get(str(listing['user_id']), {}).get('username', 'another player')
     shared = listing['account'] == 'tribe'
@@ -2498,6 +2503,8 @@ def _serialize(tournament, user, request=None):
         'activity': activity,
         'activity_start_id': state.get('activity_start_id'),
         'battle': state['battle'],
+        # Who did the most of each kind of work is told with the battle, and not before
+        'awards': awards.board(tournament.state, user_id) if tournament.status == 'finished' else [],
     }
 
 

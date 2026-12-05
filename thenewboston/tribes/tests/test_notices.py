@@ -580,9 +580,12 @@ def test_every_citizen_is_told_a_day_before_the_final_battle_and_then_how_it_end
         services.advance_tournament(tournament.pk)
         services.advance_tournament(tournament.pk)
     # Nobody attacked, so both countries finished level on first place
+    # Alice gathered the only goods of the tournament, so she hears that she won the award for it as well
     [result] = told(alice, 'TOURNAMENT_FINISHED')
-    assert result.payload == payload(game, 'TOURNAMENT_FINISHED', UNITED_STATES, rank=1, score=0, countries=2, level=2)
-    assert told(bob, 'TOURNAMENT_FINISHED')[0].payload['tribe'] == INDIA
+    outcome = {'rank': 1, 'score': 0, 'countries': 2, 'level': 2}
+    assert result.payload == payload(game, 'TOURNAMENT_FINISHED', UNITED_STATES, **outcome, awards=['gatherer'])
+    [other] = told(bob, 'TOURNAMENT_FINISHED')
+    assert other.payload == payload(game, 'TOURNAMENT_FINISHED', INDIA, **outcome)
     # What asked for something that can no longer be done is gone
     for user in (alice, bob):
         assert told(user, 'BATTLE_SOON', 'QUEUE_EMPTY', 'ELECTION_OPENED', 'FOOD_LOW', 'COUNTRY_HUNGRY') == []
