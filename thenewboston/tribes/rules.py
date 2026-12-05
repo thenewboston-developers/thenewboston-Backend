@@ -55,8 +55,10 @@ BUILDINGS = {
     'food_store': {'resource': None, 'size': 3},
     'treasury': {'resource': None, 'size': 2},
     'shipping_depot': {'resource': None, 'size': 2},
-    'marketplace': {'resource': None, 'size': 3},
-    'town_hall': {'resource': None, 'size': 3},
+    # Two tiles wide, like the treasury and the shipping depot: the four stand together on one of a plot's 4x4 cells,
+    # so a town needs no more clear ground than it did before the marketplace and the town hall were added
+    'marketplace': {'resource': None, 'size': 2},
+    'town_hall': {'resource': None, 'size': 2},
     'house': {'resource': None, 'size': 2},
 }
 MAX_BUILDING_LEVEL = 5
