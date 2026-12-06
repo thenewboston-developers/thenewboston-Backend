@@ -66,9 +66,10 @@ BUILDINGS = {
 MAX_BUILDING_LEVEL = 5
 # Where iron ingots and tools are made. A country has at most one of each.
 FACILITIES = ('furnace', 'workshop')
-# The buildings whose level sets how fast their work goes: what takes a level-one furnace three minutes takes a
-# level-two one half of that and a level-five one a fifth, as a production building makes as much again at each level
-FASTER_BY_LEVEL = ('furnace',)
+# The buildings whose level sets how fast the work that needs them goes: what takes a level-one furnace three minutes
+# takes a level-two one half of that and a level-five one a fifth, as a production building makes as much again at
+# each level. The workshop speeds up its tools, and the weapons and the fortress that need it, built on their own tiles.
+FASTER_BY_LEVEL = ('furnace', 'workshop')
 # What stands on every country's capital from kickoff, beside its houses. A country has exactly one of each: none of
 # them can be built or demolished. The warehouse and the food store keep its goods and the treasury its TNB. Goods
 # leave for another country from the shipping depot, the world's market is traded at the marketplace, and the town
@@ -125,8 +126,8 @@ def store_for(item):
     return 'food_store' if item in FOOD else 'warehouse'
 
 
-def craft_seconds(item, level=1):
-    """How long crafting one of an item takes, when the building it is worked at has this level."""
+def work_seconds(item, level=1):
+    """How long making one of an item takes, when the building it needs has this level."""
     recipe = RECIPES[item]
     if recipe['facility'] in FASTER_BY_LEVEL:
         return math.ceil(recipe['seconds'] / level)

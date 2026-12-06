@@ -72,13 +72,13 @@ from .rules import (
     UNITS,
     UNLEVELLED,
     catalog,
-    craft_seconds,
     distance,
     pack_capacity,
     pack_upgrade_cost,
     resolve_battle,
     store_capacity,
     store_for,
+    work_seconds,
 )
 
 logger = logging.getLogger(__name__)
@@ -1559,18 +1559,20 @@ def _queue(tournament, tribe, user, data, now):
         if item in FACILITIES and any(e['item'] == item for _, _, e in _entities(tournament, tribe['id'])):
             raise ValidationError(f'Your country already has a {_name(item)}. It can have only one.')
         recipe = RECIPES[item]
+        level = 1
         if recipe['facility']:
             facility_plot, facility = _site(tournament, tribe, recipe['facility'])
             if facility is None:
                 raise ValidationError(f'Your country needs a finished {recipe["facility"]}.')
+            level = facility['level']
             if kind == 'craft':
                 # The job is worked at that building. What is built needs the building but rises on its own tile.
                 plot = facility_plot
             else:
                 facility = None
-        # Work at a furnace goes as fast as the furnace's level when it is queued, for its whole run: an upgrade that
-        # finishes later speeds up only the work queued after it
-        each = craft_seconds(item, facility['level']) if facility else recipe['seconds']
+        # Work that needs a furnace or a workshop goes as fast as that building's level when it is queued, for its
+        # whole run: an upgrade that finishes later speeds up only the work queued after it
+        each = work_seconds(item, level)
         seconds = each * quantity
         inputs = {key: value * quantity for key, value in recipe['inputs'].items()}
     waiting = [j for j in tournament.state['jobs'] if j['user_id'] == user.pk and j['status'] in ('queued', 'working')]
