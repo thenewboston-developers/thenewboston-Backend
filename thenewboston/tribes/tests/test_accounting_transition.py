@@ -212,12 +212,23 @@ def test_explicit_reset_preserves_every_financial_row_and_unrelated_data(
         assert_writes_enabled()
 
 
-@freeze_time('2026-12-06T23:59:59-05:00')
-def test_reset_cannot_precede_end_of_sunday_even_for_finished_rows(settled_tournament):
-    pause_tribes()
-    with pytest.raises(ValidationError, match='Sunday'):
-        transition_gameplay(operation_key=uuid4(), tournament_ids=[settled_tournament.pk], apply=True)
-    assert not TribesTransition.objects.exists()
+@freeze_time('2026-12-06T23:30:00Z')
+def test_settled_tournaments_can_transfer_and_retire_after_their_actual_deadline(settled_tournament):
+    tournament = settled_tournament
+    tournament.ends_at = timezone.now() - timedelta(minutes=30)
+    tournament.save(update_fields=['ends_at'])
+    transfer_historical_revenue([tournament.pk], apply=True)
+    key = uuid4()
+    result = transition_gameplay(operation_key=key, tournament_ids=[tournament.pk], apply=True)
+    retry = transition_gameplay(operation_key=key, tournament_ids=[tournament.pk], apply=True)
+    tournament.refresh_from_db()
+    assert result['retired_tournament_ids'] == [tournament.pk]
+    assert retry['already_applied']
+    assert tournament.gameplay_retired_at and tournament.state == {}
+    assert verify_accounting(tournament) == 0
+    assert verify_fund() == {'balance': 150, 'tournament_revenue': 150}
+    assert TournamentRevenueTransfer.objects.count() == TribesTransition.objects.count() == 1
+    assert not processing_enabled()
 
 
 @freeze_time('2026-12-08T12:00:00Z')
@@ -310,14 +321,30 @@ def test_pause_waits_for_in_flight_new_game_transactions():
         assert_writes_enabled()
 
 
-@freeze_time('2026-12-06T23:59:59-05:00')
-def test_historical_transfer_can_be_planned_but_not_applied_before_cutover(settled_tournament):
-    plan = transfer_historical_revenue([settled_tournament.pk])
-    assert plan['tournaments'][0]['amount'] == 150
-    with pytest.raises(ValidationError, match='Sunday'):
-        transfer_historical_revenue([settled_tournament.pk], apply=True)
+@freeze_time('2026-12-06T23:30:00Z')
+@pytest.mark.parametrize('apply', [False, True])
+@pytest.mark.parametrize('operation', ['transfer', 'reset'])
+@pytest.mark.parametrize('unfinished', ['active', 'future_deadline'])
+def test_cutover_still_requires_finished_tournaments_past_their_deadline(
+    settled_tournament, unfinished, operation, apply
+):
+    tournament = settled_tournament
+    tournament.ends_at = timezone.now() - timedelta(minutes=30)
+    if unfinished == 'active':
+        tournament.status = 'active'
+    else:
+        tournament.ends_at = timezone.now() + timedelta(minutes=30)
+    tournament.save(update_fields=['ends_at', 'status'])
+    with pytest.raises(ValidationError, match='settlement'):
+        if operation == 'transfer':
+            transfer_historical_revenue([tournament.pk], apply=apply)
+        else:
+            transition_gameplay(operation_key=uuid4(), tournament_ids=[tournament.pk], apply=apply)
     assert not TournamentRevenueTransfer.objects.exists()
+    assert not TribesTransition.objects.exists()
     assert not GameFund.objects.exists()
+    tournament.refresh_from_db()
+    assert not tournament.gameplay_retired_at and tournament.state
 
 
 def test_historical_transfer_requires_paused_writes_and_processing(settled_tournament):

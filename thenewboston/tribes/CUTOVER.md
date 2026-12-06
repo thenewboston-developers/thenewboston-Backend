@@ -1,9 +1,9 @@
 # Tribes country tournaments: local implementation and later cutover
 
 This procedure is prepared, not executed in production. Both existing production
-tournaments must finish unchanged through **Sunday, December 6, 2026, America/New_York**.
-Do not deploy this replacement, change their rules or rosters, reset their data,
-or interrupt their settlement before then. There is no staging environment.
+tournaments must pass their actual deadlines and finish settlement with the old
+engine before replacement. Reconcile payouts, refunds and balances before retiring
+their disposable gameplay. There is no staging environment.
 
 The two local branches are `codex/tribes-504-countries`. Backend and frontend must
 be released together after the cutover below. Keep the currently deployed code
@@ -66,7 +66,7 @@ No production data, credentials, payments, queues or infrastructure were used.
 
 Wait until **both actual tournament deadlines have passed**, every old production
 job has caught up only through its deadline, and both old tournaments report
-`finished`. Midnight Monday alone is not sufficient. Use the deployed old code's
+`finished`. A calendar date alone is not sufficient. Use the deployed old code's
 normal sweep/settlement, never the replacement engine, to finish them.
 
 Before freezing the game, retain an encrypted, access-controlled database backup
@@ -144,10 +144,10 @@ python -m thenewboston.manage tribes_cutover transfer --tournament 1 --tournamen
 python -m thenewboston.manage tribes_cutover inspect
 ```
 
-The first command is a dry run and is also available before the cutover date.
-Applying historical transfers requires the closed Tribes gate and refuses to run
-before December 7 at 05:00 UTC. The applied operation locks tournaments then the
-shared rewards fund, verifies settlement and currencies, and atomically adds the
+The first command is a dry run. Both commands require fully settled tournaments
+past their actual deadlines; applying transfers also requires the closed Tribes
+gate. The applied operation locks tournaments then the shared rewards fund,
+verifies settlement and currencies, and atomically adds the
 revenue to `GameFund.balance` and `total_deposited`. It does not charge a wallet.
 `TournamentRevenueTransfer` identifies the tournament as the source, stores its
 original gross totals, every wallet movement's ID/owner/currency/amount/reason/time,
@@ -166,8 +166,8 @@ remain independently accounted for.
 Choose and record one stable operation UUID. Use it unchanged for retries. Include
 every non-retired tournament explicitly; omitted, added, active, unsettled or
 untransferred tournaments cause the reset to fail without deleting anything.
-The reset also refuses to run before December 7 at 05:00 UTC, the end of Sunday
-in America/New_York.
+The reset also requires the closed Tribes gate and checks each tournament's actual
+deadline before retiring it.
 
 ```sh
 python -m thenewboston.manage tribes_cutover reset --operation-key YOUR_RECORDED_UUID --tournament 1 --tournament 2

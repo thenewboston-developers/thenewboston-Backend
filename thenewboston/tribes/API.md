@@ -2,7 +2,7 @@
 
 Issue [#504](https://github.com/thenewboston-developers/thenewboston-Backend/issues/504) replaces the previous game within the existing `/api/tribes` routes. The backend is authoritative. Clients send no balances, rates, yields, votes on behalf of another player, or battle scores.
 
-The replacement is local development only until the explicit [cutover procedure](CUTOVER.md). Existing production tournaments finish with their deployed engine through Sunday, December 6. Do not deploy this code over their active state. Historical gameplay is retired; no gameplay conversion exists.
+The replacement is local development only until the explicit [cutover procedure](CUTOVER.md). Existing production tournaments must pass their actual deadlines and finish settlement with their deployed engine; reconcile payouts, refunds and balances before replacement. Do not deploy this code over their active state. Historical gameplay is retired; no gameplay conversion exists.
 
 ## Setup and geography
 

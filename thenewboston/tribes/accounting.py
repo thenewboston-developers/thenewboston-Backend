@@ -6,7 +6,6 @@ wallets or pretends to be a donation. Historical source totals stay cumulative.
 
 import hashlib
 import json
-from datetime import datetime, timezone as datetime_timezone
 from uuid import UUID
 
 from django.apps import apps
@@ -24,8 +23,6 @@ from thenewboston.product_analytics.models import GameAnalyticsContext
 from .accounting_models import TournamentRevenueTransfer, TribesControl, TribesTransition
 from .models import Activity, DiplomacyReadReceipt, Tournament, TournamentParticipant, TournamentRestart
 
-# End of Sunday December 6 in the operator's America/New_York timezone.
-CUTOVER_NOT_BEFORE = datetime(2026, 12, 7, 5, tzinfo=datetime_timezone.utc)
 # A dedicated two-int PostgreSQL advisory namespace, unrelated to shared queues.
 GATE_LOCK = (1414678850, 504)
 
@@ -272,8 +269,6 @@ def _cutover_gate():
     control = TribesControl.objects.select_for_update().get(pk=1)
     if control.writes_enabled or control.processing_enabled:
         raise ValidationError('Pause Tribes writes and processing before transitioning.')
-    if timezone.now() < CUTOVER_NOT_BEFORE:
-        raise ValidationError('The existing tournaments must continue unchanged through Sunday December 6, 2026.')
     return control
 
 
