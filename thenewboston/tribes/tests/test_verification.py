@@ -7,7 +7,7 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 
 from thenewboston.tribes.management.commands.verify_tribes import verify_tournament
-from thenewboston.tribes.models import Activity, MoneyEntry, Tournament, TournamentParticipant
+from thenewboston.tribes.models import MoneyEntry, Tournament, TournamentParticipant
 
 pytestmark = pytest.mark.django_db
 
@@ -29,7 +29,8 @@ def accounted_tournament(bucky_tnb_wallet):
                 {
                     'id': 1,
                     'treasury': 200,
-                    'founder_id': bucky_tnb_wallet.owner_id,
+                    'leader_id': bucky_tnb_wallet.owner_id,
+                    'shelter': 1,
                     'members': [{'id': bucky_tnb_wallet.owner_id}],
                 }
             ],
@@ -61,20 +62,11 @@ def test_verification_detects_missing_wallet_movement(accounted_tournament):
         verify_tournament(accounted_tournament)
 
 
-@pytest.mark.parametrize('corruption', ['invalid', 'missing', 'old_rows'])
-def test_verification_detects_incomplete_activity_cleanup(accounted_tournament, corruption):
+def test_verification_detects_housing_shortage(accounted_tournament):
     tournament = accounted_tournament
-    old = Activity.objects.create(tournament=tournament, tribe_id=1, text='Old activity')
-    marker = Activity.objects.create(tournament=tournament, tribe_id=1, text='Restarted')
-    tournament.state['activity_start_id'] = marker.pk
-    if corruption == 'invalid':
-        tournament.state['activity_start_id'] = 'bad'
-    elif corruption == 'missing':
-        marker.delete()
-    with pytest.raises(CommandError, match='activity'):
+    tournament.state['tribes'][0]['shelter'] = 0
+    with pytest.raises(CommandError, match='more citizens than houses'):
         verify_tournament(tournament)
-    tournament.state['activity_start_id'] = old.pk
-    assert verify_tournament(tournament) == 400
 
 
 def test_verification_detects_reserve_imbalance(accounted_tournament):
@@ -95,16 +87,16 @@ def test_verification_detects_a_corrupt_battle(accounted_tournament):
         verify_tournament(accounted_tournament)
 
 
-@pytest.mark.parametrize('corruption', ['duplicate', 'unenrolled', 'captain', 'capacity'])
+@pytest.mark.parametrize('corruption', ['duplicate', 'unenrolled', 'leader', 'capacity'])
 def test_verification_detects_invalid_roster(accounted_tournament, corruption):
     tournament = accounted_tournament
     tribe = tournament.state['tribes'][0]
     if corruption == 'duplicate':
         tribe['members'].append(tribe['members'][0].copy())
     elif corruption == 'unenrolled':
-        tribe['members'].append({'id': tribe['founder_id'] + 1000})
-    elif corruption == 'captain':
-        tribe['founder_id'] += 1000
+        tribe['members'].append({'id': tribe['leader_id'] + 1000})
+    elif corruption == 'leader':
+        tribe['leader_id'] += 1000
     else:
         tournament.max_players = 0
     with pytest.raises(CommandError):

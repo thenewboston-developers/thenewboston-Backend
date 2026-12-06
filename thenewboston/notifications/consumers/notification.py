@@ -2,6 +2,7 @@ from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
 from thenewboston.general.consumers import AuthenticatedUserConsumer
+from thenewboston.general.enums import MessageType
 
 from ..models import Notification
 
@@ -18,6 +19,21 @@ class NotificationConsumer(AuthenticatedUserConsumer):
             {'notification': event['payload'], 'type': event['type'], 'total_unread_count': total_unread_count}
         )
 
+    def delete_notification(self, event):
+        """
+        Tell the client that a notification was withdrawn, along with how many unread notifications are left. The
+        event is expected to contain the 'payload' with the id of the notification.
+        """
+        total_unread_count = Notification.objects.filter(owner_id=self.user_id, is_read=False).count()
+
+        self.send_json(
+            {
+                'notification_id': event['payload']['id'],
+                'type': event['type'],
+                'total_unread_count': total_unread_count,
+            }
+        )
+
     @staticmethod
     def get_group_name(user_id):
         return f'user_{user_id}_notifications'
@@ -32,3 +48,13 @@ class NotificationConsumer(AuthenticatedUserConsumer):
         notification_owner_id = notification_data['owner']
         notification_event = {'payload': notification_data, 'type': message_type.value}
         async_to_sync(channel_layer.group_send)(cls.get_group_name(notification_owner_id), notification_event)
+
+    @classmethod
+    def stream_removal(cls, *, owner_id, notification_id):
+        """
+        Tell the pages the owner has open that a notification no longer exists, so it leaves their list and their
+        count of unread notifications.
+        """
+        channel_layer = get_channel_layer()
+        removal_event = {'payload': {'id': notification_id}, 'type': MessageType.DELETE_NOTIFICATION.value}
+        async_to_sync(channel_layer.group_send)(cls.get_group_name(owner_id), removal_event)

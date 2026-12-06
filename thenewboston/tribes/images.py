@@ -1,4 +1,4 @@
-"""Bounded, normalized tournament artwork stored through Django's image field."""
+"""Bounded, normalized tournament artwork and chat pictures stored through Django's image field."""
 
 from io import BytesIO
 from uuid import uuid4
@@ -31,7 +31,8 @@ def validate_cover_image(image):
     return image
 
 
-def prepare_cover_image(image):
+def _normalize(image):
+    """The image as a JPEG no larger than the cover edge, and its size. What a camera wrote into the file is left out."""
     validate_cover_image(image)
     try:
         with Image.open(image) as source:
@@ -46,4 +47,14 @@ def prepare_cover_image(image):
         raise ValidationError('Choose a valid JPEG, PNG, or WebP image.') from error
     finally:
         image.seek(0)
-    return ContentFile(output.getvalue(), name=f'{uuid4()}.jpg')
+    return ContentFile(output.getvalue(), name=f'{uuid4()}.jpg'), background.size
+
+
+def prepare_cover_image(image):
+    return _normalize(image)[0]
+
+
+def prepare_message_image(image):
+    """A picture for a chat message with its width and height, which let a page keep room for it before it loads."""
+    picture, (width, height) = _normalize(image)
+    return picture, width, height

@@ -9,7 +9,7 @@ from freezegun import freeze_time
 from model_bakery import baker
 
 from thenewboston.tribes.models import DiplomacyReadReceipt, Tournament
-from thenewboston.tribes.services import add_participant, assign_participant, create_tribe
+from thenewboston.tribes.services import add_participant, assign_participant, create_country
 
 from .test_integrity import action, client_for, snapshot
 from .test_messages import send
@@ -122,7 +122,8 @@ def test_read_cursors_cannot_expose_or_acknowledge_other_conversations(tribes_ga
     game = tribes_game
     other_user = baker.make('users.User')
     add_participant(game['tournament'].pk, other_user.pk, actor=game['admin'])
-    create_tribe(game['tournament'].pk, name='Stone Ravens', founder_id=other_user.pk, actor=game['admin'])
+    third = create_country(game['tournament'].pk, country_code='DE', actor=game['admin'])
+    assign_participant(third.pk, other_user.pk, third.state['tribes'][-1]['id'], actor=game['admin'])
     outsider = client_for(other_user)
     letter = send(game, 'alice', 'bob', 'Secret diplomacy')
     own = send(game, 'bob', 'bob', 'Private chat')

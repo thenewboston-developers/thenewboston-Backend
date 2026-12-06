@@ -21,7 +21,7 @@ from thenewboston.tribes.images import MAX_COVER_BYTES
 from thenewboston.tribes.models import Tournament
 from thenewboston.tribes.rules import catalog
 
-from .test_admin import setup_payload
+from .test_admin import assigned_country, open_tribes_gate, setup_payload  # noqa: F401
 from .test_integrity import client_for
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -95,7 +95,7 @@ def test_admin_edit_retains_replaces_and_clears_cover_without_changing_roster(co
     tournament = cover_tournament
     user = baker.make('users.User')
     services.add_participant(tournament.pk, user.pk, actor=actor)
-    tournament = services.create_tribe(tournament.pk, name='Pines', founder_id=user.pk, actor=actor)
+    tournament = assigned_country(tournament, 'CA', user, actor)
     original_state = deepcopy(tournament.state)
     url = reverse('admin:tribes_tournament_change', args=[tournament.pk])
     assert client.post(url, setup_payload(tournament.starts_at, cover_image=image_upload())).status_code == 302
@@ -119,7 +119,8 @@ def test_admin_edit_retains_replaces_and_clears_cover_without_changing_roster(co
     tournament.refresh_from_db()
     assert not tournament.cover_image
     assert not storage.exists(second)
-    assert tournament.state == original_state
+    assert tournament.state['tribes'][0]['members'] == original_state['tribes'][0]['members']
+    assert tournament.state['tribes'][0]['country_code'] == 'CA'
     assert tournament.participants.filter(user=user).exists()
     assert client_for().get('/api/tribes/tournaments').data[0]['cover_image'] is None
 

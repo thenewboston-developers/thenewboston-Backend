@@ -12,15 +12,23 @@ from rest_framework.exceptions import APIException
 from . import services
 from .admin_forms import (
     AssignPlayerForm,
-    CaptainForm,
-    CreateTribeForm,
+    CreateCountryForm,
     EnrollPlayerForm,
+    RemoveCountryForm,
     RemovePlayerForm,
-    RemoveTribeForm,
     TournamentForm,
 )
-from .models import ActionReceipt, Activity, MoneyEntry, Tournament, TournamentParticipant, TournamentRestart
-from .rules import MAX_MEMBERS
+from .models import (
+    ActionReceipt,
+    Activity,
+    MoneyEntry,
+    Tournament,
+    TournamentParticipant,
+    TournamentRestart,
+    TournamentRevenueTransfer,
+    TribesControl,
+    TribesTransition,
+)
 
 
 def _error_text(error):
@@ -130,11 +138,10 @@ class TournamentAdmin(admin.ModelAdmin):
     def _roster_forms(self, tournament, participants, operation=None, data=None):
         definitions = {
             'enroll': (EnrollPlayerForm, {'tournament': tournament}),
-            'create_tribe': (CreateTribeForm, {'tournament': tournament, 'participants': participants}),
+            'create_country': (CreateCountryForm, {'tournament': tournament}),
             'assign': (AssignPlayerForm, {'tournament': tournament, 'participants': participants}),
-            'captain': (CaptainForm, {'tournament': tournament, 'participants': participants}),
             'remove_player': (RemovePlayerForm, {'participants': participants}),
-            'remove_tribe': (RemoveTribeForm, {'tournament': tournament}),
+            'remove_country': (RemoveCountryForm, {'tournament': tournament}),
         }
         return {
             name: form(data=data if operation == name else None, prefix=name, **kwargs)
@@ -150,21 +157,18 @@ class TournamentAdmin(admin.ModelAdmin):
             if data['tribe_id']:
                 services.assign_participant(tournament_id, user.pk, int(data['tribe_id']), actor=actor)
             return f'Enrolled {user.username} (user {user.pk}); tribe {data["tribe_id"] or "unassigned"}.'
-        if operation == 'create_tribe':
-            services.create_tribe(tournament_id, name=data['name'], founder_id=int(data['founder_id']), actor=actor)
-            return f'Created tribe {data["name"]}; captain user {data["founder_id"]}.'
+        if operation == 'create_country':
+            services.create_country(tournament_id, country_code=data['country_code'], actor=actor)
+            return f'Created country {data["country_code"]} from its reusable template.'
         if operation == 'assign':
             tribe_id = int(data['tribe_id']) if data['tribe_id'] else None
             services.assign_participant(tournament_id, int(data['user_id']), tribe_id, actor=actor)
-            return f'Assigned user {data["user_id"]} to tribe {tribe_id or "unassigned"}.'
-        if operation == 'captain':
-            services.set_tribe_captain(tournament_id, int(data['tribe_id']), int(data['user_id']), actor=actor)
-            return f'Set user {data["user_id"]} as captain of tribe {data["tribe_id"]}.'
+            return f'Assigned user {data["user_id"]} to country {tribe_id or "unassigned"}.'
         if operation == 'remove_player':
             services.remove_participant(tournament_id, int(data['user_id']), actor=actor)
             return f'Removed user {data["user_id"]} from the tournament.'
-        services.remove_tribe(tournament_id, int(data['tribe_id']), actor=actor)
-        return f'Removed tribe {data["tribe_id"]}; its players remain enrolled and unassigned.'
+        services.remove_country(tournament_id, int(data['tribe_id']), actor=actor)
+        return f'Removed country {data["tribe_id"]}; its players remain enrolled and unassigned.'
 
     def roster_view(self, request, object_id):
         tournament = self.get_object(request, object_id)
@@ -200,9 +204,9 @@ class TournamentAdmin(admin.ModelAdmin):
         tribes = [
             {
                 **tribe,
-                'captain_name': next(
-                    (member['username'] for member in tribe['members'] if member['id'] == tribe['founder_id']),
-                    'No captain',
+                'leader_name': next(
+                    (member['username'] for member in tribe['members'] if member['id'] == tribe.get('leader_id')),
+                    'Election pending',
                 ),
             }
             for tribe in tournament.state.get('tribes', [])
@@ -218,7 +222,6 @@ class TournamentAdmin(admin.ModelAdmin):
             'participant_count': len(participants),
             'tribes': tribes,
             'unassigned': [participant.user for participant in participants if participant.user_id not in assignments],
-            'max_tribe_members': MAX_MEMBERS,
             'forms': forms,
             'change_url': reverse('admin:tribes_tournament_change', args=[object_id]),
             'media': self.media,
@@ -250,7 +253,7 @@ class ActionReceiptAdmin(ReadOnlyAdmin):
 
 @admin.register(Activity)
 class ActivityAdmin(ReadOnlyAdmin):
-    list_display = ('id', 'tournament', 'tribe_id', 'user', 'text', 'created_at')
+    list_display = ('id', 'tournament', 'tribe_id', 'user', 'text', 'topic', 'created_at')
     list_select_related = ('tournament', 'user')
 
 
@@ -259,3 +262,8 @@ class TournamentRestartAdmin(ReadOnlyAdmin):
     list_display = ('operation_key', 'actor', 'created_at')
     readonly_fields = ('operation_key', 'actor', 'specification', 'snapshot', 'result', 'created_at')
     ordering = ('-created_at',)
+
+
+admin.site.register(TournamentRevenueTransfer, ReadOnlyAdmin)
+admin.site.register(TribesTransition, ReadOnlyAdmin)
+admin.site.register(TribesControl, ReadOnlyAdmin)

@@ -14,42 +14,67 @@ from .events import enqueue_event
 from .game_context import remember_identity, saved_identity
 
 PRODUCTIVE_ACTIONS = {
-    'queue',
+    'queue_job',
+    'collect_building',
+    'collect_all',
+    'speed_up',
     'purchase_land',
     'create_listing',
     'fill_listing',
     'fill_listings',
     'transfer_items',
     'deploy',
-    'transfer_unit',
     'treasury_deposit',
     'treasury_withdraw',
+    'upgrade_pack',
 }
 # Retired commands still establish historical activation, but cannot be recorded
 # as a current successful action or accepted as an analytics action category.
-HISTORICAL_PRODUCTIVE_ACTIONS = PRODUCTIVE_ACTIONS | {'transfer_tnb'}
+HISTORICAL_PRODUCTIVE_ACTIONS = PRODUCTIVE_ACTIONS | {'transfer_tnb', 'transfer_unit', 'queue'}
 ACTIONS = PRODUCTIVE_ACTIONS | {
     'cancel_job',
     'move_job',
+    'demolish_building',
+    'vote',
+    'apply_join',
+    'invite',
+    'accept_invite',
+    'approve_join',
+    'reject_join',
+    'decline_invite',
+    'remove_member',
+    'cancel_application',
     'cancel_listing',
     'message',
     'edit_message',
     'delete_message',
     'react_message',
+    'pin_message',
+    'unpin_message',
 }
 BLOCK_REASONS = {
-    'You are not enrolled in this tournament.': 'not_enrolled',
-    'An administrator must assign you to a tribe first.': 'tribe_not_assigned',
-    'This tournament has ended; all actions are locked.': 'tournament_finished',
-    'Production, trading and treasury TNB open when the tournament starts.': 'tournament_not_started',
-    'Your worker queue cannot exceed 24 hours.': 'queue_full',
-    'This assignment would finish after the final battle.': 'tournament_deadline',
-    'This deposit already has five workers during that time.': 'deposit_full',
-    'New land must be adjacent to your existing territory.': 'non_adjacent_land',
-    'That assignment is no longer active.': 'assignment_inactive',
+    'Add this player to the tournament roster first.': 'not_enrolled',
+    'Join a country before starting work or trades.': 'tribe_not_assigned',
+    'Join a country before voting.': 'tribe_not_assigned',
+    'This tournament has ended.': 'tournament_finished',
+    'Production, trading and treasury access open at kickoff.': 'tournament_not_started',
+    # Current work errors combine the 24-hour limit and tournament cutoff. Keep
+    # one coarse queue category rather than guessing which boundary was hit.
+    'Work must finish before the tournament ends and within a 24-hour queue.': 'queue_full',
+    'Reordered work must finish within 24 hours and before tournament end.': 'queue_full',
+    'Claim must finish within your queue and before the tournament ends.': 'queue_full',
+    'This country needs a free house before accepting another citizen.': 'shelter_full',
+    'An elected leader must wait for a successor before moving.': 'leader_must_wait',
+    'The leader must wait for a successor before leaving.': 'leader_must_wait',
+    'Members cannot be removed while voting is open.': 'election_open',
+    'New land or sea must touch your country.': 'non_adjacent_land',
+    'This work is already complete or cancelled.': 'assignment_inactive',
+    'This building work is already finished.': 'assignment_inactive',
     'Only work that has not started can be moved.': 'assignment_started',
+    'Your country needs a finished furnace.': 'facility_required',
+    'Your country needs a finished workshop.': 'facility_required',
     'Please wait a moment before sending another message.': 'message_rate_limit',
-    'Unknown game action.': 'unknown_action',
+    'Unknown country game action.': 'unknown_action',
 }
 
 
@@ -90,7 +115,7 @@ def record_action(tournament, receipt):
             props,
             receipt.created_at,
         )
-    if receipt.action in ('queue', 'purchase_land'):
+    if receipt.action in ('queue_job', 'purchase_land'):
         job = max(
             (job for job in tournament.state['jobs'] if job['user_id'] == receipt.actor_id), key=lambda job: job['id']
         )
@@ -176,8 +201,6 @@ def rejection_reason(error):
             return BLOCK_REASONS[detail]
         if detail.startswith('Not enough '):
             return 'insufficient_resources'
-        if detail.startswith('Build a ') and detail.endswith(' before manufacturing this item.'):
-            return 'facility_required'
     return {403: 'permission_denied', 404: 'not_found', 409: 'request_conflict'}.get(
         error.status_code, 'invalid_request'
     )

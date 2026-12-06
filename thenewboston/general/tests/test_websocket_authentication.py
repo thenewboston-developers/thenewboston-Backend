@@ -47,6 +47,10 @@ def stream_notification(user):
     )
 
 
+def stream_notification_removal(user):
+    NotificationConsumer.stream_removal(owner_id=user.id, notification_id=1)
+
+
 def stream_wallet(user):
     WalletConsumer.stream_wallet(message_type=MessageType.UPDATE_WALLET, wallet_data={'id': 1, 'owner': user.id})
 
@@ -60,6 +64,9 @@ def stream_match(user):
 # The sockets that stream the private events of one user: path, a way to produce an event, the type of that event
 PRIVATE_SOCKETS = (
     pytest.param('/ws/notifications/{user_id}', stream_notification, 'create.notification', id='notifications'),
+    pytest.param(
+        '/ws/notifications/{user_id}', stream_notification_removal, 'delete.notification', id='notification-removal'
+    ),
     pytest.param('/ws/wallet/{user_id}', stream_wallet, 'update.wallet', id='wallet'),
     pytest.param('/ws/connect-five/{user_id}', stream_match, 'update.connect_five_match', id='connect-five'),
 )
