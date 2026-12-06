@@ -72,6 +72,7 @@ from .rules import (
     UNITS,
     UNLEVELLED,
     catalog,
+    craft_seconds,
     distance,
     pack_capacity,
     pack_upgrade_cost,
@@ -1294,6 +1295,12 @@ def _complete_job(tournament, tribe, job):
     )
 
 
+def _seconds_each(job):
+    """How long each item of a crafting job takes: the pace set when it was queued. Work queued before jobs kept
+    their pace took the recipe's own time."""
+    return job.get('seconds_each', RECIPES[job['item']]['seconds'])
+
+
 def _produce_jobs(tournament, start, end):
     for job in sorted(tournament.state['jobs'], key=lambda j: (j['start_at'], j['id'])):
         if job['status'] not in ('queued', 'working'):
@@ -1305,7 +1312,7 @@ def _produce_jobs(tournament, start, end):
         tribe = _find(tournament.state['tribes'], job['tribe_id'], 'Country')
         job['status'] = 'working'
         if job['kind'] == 'craft':
-            produced = min(job['quantity'], int((right - begins).total_seconds() // RECIPES[job['item']]['seconds']))
+            produced = min(job['quantity'], int((right - begins).total_seconds() // _seconds_each(job)))
             delta = produced - job['completed']
             if delta:
                 for item, amount in RECIPES[job['item']]['inputs'].items():
@@ -1371,7 +1378,7 @@ def _produce(tournament, until):
                 )
                 if job['kind'] == 'craft':
                     next_item = parse_datetime(job['start_at']) + timedelta(
-                        seconds=RECIPES[job['item']]['seconds'] * (job['completed'] + 1)
+                        seconds=_seconds_each(job) * (job['completed'] + 1)
                     )
                     if next_item > start:
                         boundaries.append(next_item)
@@ -1561,7 +1568,10 @@ def _queue(tournament, tribe, user, data, now):
                 plot = facility_plot
             else:
                 facility = None
-        seconds = recipe['seconds'] * quantity
+        # Work at a furnace goes as fast as the furnace's level when it is queued, for its whole run: an upgrade that
+        # finishes later speeds up only the work queued after it
+        each = craft_seconds(item, facility['level']) if facility else recipe['seconds']
+        seconds = each * quantity
         inputs = {key: value * quantity for key, value in recipe['inputs'].items()}
     waiting = [j for j in tournament.state['jobs'] if j['user_id'] == user.pk and j['status'] in ('queued', 'working')]
     start = max([now, *[parse_datetime(j['end_at']) for j in waiting]])
@@ -1605,6 +1615,8 @@ def _queue(tournament, tribe, user, data, now):
         job['building_id'] = entity['id']
     elif facility:
         job['facility_id'] = facility['id']
+    if kind == 'craft':
+        job['seconds_each'] = each
     inventory = _inventory(tournament.state, tribe, user.pk, source)
     for key, value in inputs.items():
         _items(inventory, key, -value, _place(source, owner='your'))

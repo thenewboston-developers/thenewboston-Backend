@@ -1,5 +1,7 @@
 """Country tournament rules. Suggested values are explicit and tuneable before kickoff."""
 
+import math
+
 QUEUE_SECONDS = 86400
 TILE_SIZE = 16
 # What a pack holds at level one. A citizen makes their own pack bigger with leather: each level after the first adds
@@ -64,6 +66,9 @@ BUILDINGS = {
 MAX_BUILDING_LEVEL = 5
 # Where iron ingots and tools are made. A country has at most one of each.
 FACILITIES = ('furnace', 'workshop')
+# The buildings whose level sets how fast their work goes: what takes a level-one furnace three minutes takes a
+# level-two one half of that and a level-five one a fifth, as a production building makes as much again at each level
+FASTER_BY_LEVEL = ('furnace',)
 # What stands on every country's capital from kickoff, beside its houses. A country has exactly one of each: none of
 # them can be built or demolished. The warehouse and the food store keep its goods and the treasury its TNB. Goods
 # leave for another country from the shipping depot, the world's market is traded at the marketplace, and the town
@@ -120,6 +125,14 @@ def store_for(item):
     return 'food_store' if item in FOOD else 'warehouse'
 
 
+def craft_seconds(item, level=1):
+    """How long crafting one of an item takes, when the building it is worked at has this level."""
+    recipe = RECIPES[item]
+    if recipe['facility'] in FASTER_BY_LEVEL:
+        return math.ceil(recipe['seconds'] / level)
+    return recipe['seconds']
+
+
 def store_capacity(store, level, founders=0):
     """How much a warehouse or food store of this level holds, in a country that began with `founders` citizens."""
     first = max(STORE_ROOM[store], founders * FOOD_ROOM_PER_FOUNDER) if store == 'food_store' else STORE_ROOM[store]
@@ -147,6 +160,7 @@ def catalog(balance=None):
         'defense_sizes': DEFENSE_SIZES,
         'buildings': BUILDINGS,
         'facilities': list(FACILITIES),
+        'faster_by_level': list(FASTER_BY_LEVEL),
         'town': list(TOWN),
         'unlevelled': list(UNLEVELLED),
         'store_room': STORE_ROOM,
