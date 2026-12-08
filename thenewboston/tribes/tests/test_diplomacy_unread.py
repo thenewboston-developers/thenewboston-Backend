@@ -44,14 +44,23 @@ def test_unread_is_incoming_only_and_reading_is_explicit_and_per_member(tribes_g
     incoming = send(game, 'alice', 'bob', 'Peace?')
     send(game, 'bob', 'bob', 'Team chat')
     send(game, 'bob', 'alice', 'Our reply')
-    expected = [{'tribe_id': game['alice_tribe'], 'unread_count': 1, 'latest_message_id': incoming['id']}]
+    expected = [
+        {
+            'tribe_id': game['alice_tribe'],
+            'unread_count': 1,
+            'latest_message_id': incoming['id'],
+            'first_unread_id': incoming['id'],
+        }
+    ]
     assert unread(game) == expected
     assert snapshot(client_for(teammate), game['tournament'])['diplomacy_unread'] == expected
 
     # Polling state and fetching history never acknowledge a conversation.
     game['bob'].get('/api/tribes/messages', {'tournament_id': game['tournament'].pk})
     assert unread(game) == expected
-    assert mark_read(game, incoming) == {'diplomacy_unread': [{**expected[0], 'unread_count': 0}]}
+    assert mark_read(game, incoming)['diplomacy_unread'] == [
+        {**expected[0], 'unread_count': 0, 'first_unread_id': None}
+    ]
     assert unread(game)[0]['unread_count'] == 0
     assert snapshot(client_for(teammate), game['tournament'])['diplomacy_unread'] == expected
 
@@ -87,7 +96,12 @@ def test_unread_and_conversation_history_include_letters_older_than_recent_state
     assert len(state['messages']) == 200
     assert letter['id'] not in [message['id'] for message in state['messages']]
     assert state['diplomacy_unread'] == [
-        {'tribe_id': game['alice_tribe'], 'unread_count': 1, 'latest_message_id': letter['id']}
+        {
+            'tribe_id': game['alice_tribe'],
+            'unread_count': 1,
+            'latest_message_id': letter['id'],
+            'first_unread_id': letter['id'],
+        }
     ]
     page = game['bob'].get('/api/tribes/messages', {'tournament_id': tournament.pk, 'tribe_id': game['alice_tribe']})
     assert [message['id'] for message in page.data['results']] == [letter['id']]
@@ -128,7 +142,7 @@ def test_read_cursors_cannot_expose_or_acknowledge_other_conversations(tribes_ga
     letter = send(game, 'alice', 'bob', 'Secret diplomacy')
     own = send(game, 'bob', 'bob', 'Private chat')
     mark_read(game, letter, client=outsider, expected=404)
-    mark_read(game, own, expected=404)
+    mark_read(game, own, client=outsider, expected=404)
     mark_read(game, letter, tribe_id=game['bob_tribe'], expected=404)
     mark_read(game, letter, message_id=999999, expected=404)
     mark_read(game, letter, client=client_for(baker.make('users.User')), expected=403)

@@ -26,6 +26,7 @@ from thenewboston.notifications.consumers import NotificationConsumer
 from thenewboston.notifications.models import Notification
 from thenewboston.users.models import User
 
+from . import unread
 from .awards import winners
 from .membership import fee_account
 from .rules import FOOD_PER_MEMBER_DAY, MEALS
@@ -268,15 +269,21 @@ class Watch:
             new = self.homes.get(user_id)
             if new is not None and new['id'] == old['id']:
                 continue
-            # A call to vote belongs to the citizens of a country
+            # A call to vote belongs to the citizens of a country, and so does what they have not read in its
+            # conversations
             self._remove(
                 self._sent(NotificationType.TRIBES_ELECTION_OPENED, tribe__id=old['id']).filter(owner_id=user_id)
             )
+            self._remove(unread.sent(self.tournament, old['id']).filter(owner_id=user_id))
             if self.action == 'remove_member' and self.actor is not None and user_id != self.actor.pk:
                 payload = self._payload(
                     NotificationType.TRIBES_MEMBER_REMOVED, old, leader=_person(self.actor, self.request)
                 )
                 self._send([user_id], payload)
+        for user_id, new in self.homes.items():
+            old = self.before['homes'].get(user_id)
+            if old is None or old['id'] != new['id']:
+                unread.start_reading(self.tournament, user_id, new['id'])
         if self.action != 'assign':
             # Whoever joins by request is told so by the answer to it, and finds the vote on the page it opens
             return

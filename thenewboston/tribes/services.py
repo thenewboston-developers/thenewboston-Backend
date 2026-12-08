@@ -33,7 +33,7 @@ from thenewboston.product_analytics.tribes import (
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
-from . import awards, wording, world
+from . import awards, unread, wording, world
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
 from .images import prepare_cover_image, prepare_message_image
@@ -334,25 +334,6 @@ def _message_images(tournament, user, data):
     return [rows[image_id] for image_id in image_ids]
 
 
-def diplomacy_unread(tournament, user_id, tribe_id):
-    """Count all incoming letters, independently of the recent-message window."""
-    if tribe_id is None:
-        return []
-    read_positions = dict(
-        tournament.diplomacy_reads.filter(user_id=user_id, tribe_id=tribe_id).values_list('from_tribe_id', 'message_id')
-    )
-    conversations = {}
-    for message in tournament.state['messages']:
-        sender = message['from_tribe_id']
-        if message['to_tribe_id'] != tribe_id or sender == tribe_id or message.get('deleted_at'):
-            continue
-        conversation = conversations.setdefault(sender, {'tribe_id': sender, 'unread_count': 0, 'latest_message_id': 0})
-        conversation['latest_message_id'] = max(conversation['latest_message_id'], message['id'])
-        if message['id'] > read_positions.get(sender, 0):
-            conversation['unread_count'] += 1
-    return sorted(conversations.values(), key=lambda row: row['tribe_id'])
-
-
 def _require_admin(actor, permission='change_tournament'):
     if (
         not actor
@@ -484,6 +465,7 @@ def _change_message(tournament, tribe, user, action, data, now, request=None):
         message.pop('pinned', None)
         _log(tournament, tribe['id'], user.pk, f'deleted {written}.')
     _tag(tournament, message, user, request)
+    unread.revise(tournament, message, request)
 
 
 def _pin_message(tournament, tribe, user, message, pin, now):
@@ -610,7 +592,10 @@ def delete_unsent_message_images():
 
 
 @transaction.atomic
-def mark_messages_read(user, tournament_id, tribe_id, message_id):
+def mark_messages_read(user, tournament_id, tribe_id, message_id, request=None):
+    """Note that the player read a conversation up to a message: the letters another country sent theirs (`tribe_id`
+    is that country), or their own country's chat (`tribe_id` is their country). Their place never moves back.
+    """
     # Share the send/roster lock so membership, the acknowledged message and the
     # returned count belong to one snapshot. No gameplay advance or full state save.
     from .accounting import assert_writes_enabled
@@ -624,10 +609,7 @@ def mark_messages_read(user, tournament_id, tribe_id, message_id):
         (
             row
             for row in tournament.state['messages']
-            if row['id'] == message_id
-            and row['from_tribe_id'] == tribe_id
-            and row['to_tribe_id'] == own['id']
-            and tribe_id != own['id']
+            if row['id'] == message_id and row['from_tribe_id'] == tribe_id and row['to_tribe_id'] == own['id']
         ),
         None,
     )
@@ -643,7 +625,11 @@ def mark_messages_read(user, tournament_id, tribe_id, message_id):
     if not created and receipt.message_id < message_id:
         receipt.message_id = message_id
         receipt.save(update_fields=['message_id'])
-    return {'diplomacy_unread': diplomacy_unread(tournament, user.pk, own['id'])}
+    unread.settle(tournament, user, own['id'], tribe_id, request)
+    return {
+        'diplomacy_unread': unread.diplomacy_unread(tournament, user.pk, own['id']),
+        'chat_unread': unread.chat_unread(tournament, user.pk, own['id']),
+    }
 
 
 def new_state():
@@ -2546,7 +2532,8 @@ def _serialize(tournament, user, request=None):
         'applications': applications,
         'messages': [_message_view(m, message_avatars, request) for m in messages],
         'pinned_messages': [_message_view(m, message_avatars, request) for m in pinned],
-        'diplomacy_unread': diplomacy_unread(tournament, user_id, own_id),
+        'diplomacy_unread': unread.diplomacy_unread(tournament, user_id, own_id),
+        'chat_unread': unread.chat_unread(tournament, user_id, own_id),
         'activity': activity,
         'activity_start_id': state.get('activity_start_id'),
         'battle': state['battle'],
@@ -2705,6 +2692,7 @@ def _execute_action(tournament, tribe, user, action, data, now, request=None):
             MessageImage.objects.filter(pk__in=[row.pk for row in images]).update(message_id=message['id'])
         tournament.state['messages'].append(message)
         _tag(tournament, message, user, request)
+        unread.announce(tournament, message, now, request)
         sent = 'wrote in the country chat.' if target['id'] == tribe['id'] else f'sent a letter to {target["name"]}.'
         _log(tournament, tribe['id'], user.pk, sent)
     elif action in ('edit_message', 'delete_message', 'react_message', 'pin_message', 'unpin_message'):

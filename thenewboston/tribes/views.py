@@ -190,4 +190,4 @@ class MessagesReadView(APIView):
     def post(self, request):
         serializer = MessagesReadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        return Response(mark_messages_read(request.user, **serializer.validated_data))
+        return Response(mark_messages_read(request.user, request=request, **serializer.validated_data))
