@@ -1,6 +1,7 @@
 from typing import ClassVar
 
 from django.db import models
+from django.utils import timezone
 
 from .accounting_models import TournamentRevenueTransfer, TribesControl, TribesTransition  # noqa: F401
 from .balance import validate_balance_settings
@@ -80,6 +81,40 @@ class Activity(models.Model):
         max_length=8, choices=[(topic, topic) for topic in TOPICS], default='tribe', db_default='tribe'
     )
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class MarketTrade(models.Model):
+    """One filled market listing: who bought how much of what from whom, and what it cost. The log is public.
+
+    A side's `account` says whose goods and TNB moved: a player's own (`personal`) or a country's (`tribe`). For a
+    country it names the citizen who made or listed the trade when that is known. The opening market sells the world's
+    starting supply and is nobody: its side has no user and no country, and its account is `market`.
+    """
+
+    ACCOUNTS: ClassVar[list] = [('personal', 'personal'), ('tribe', 'tribe'), ('market', 'market')]
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='trades')
+    # Null for a trade read back from the country records written before this table existed
+    listing_id = models.PositiveBigIntegerField(null=True, blank=True)
+    item = models.CharField(max_length=40)
+    quantity = models.PositiveBigIntegerField()
+    # TNB for each one, and for all of them
+    price = models.PositiveBigIntegerField()
+    total = models.PositiveBigIntegerField()
+    buyer = models.ForeignKey('users.User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    buyer_tribe_id = models.PositiveIntegerField(null=True, blank=True)
+    buyer_account = models.CharField(max_length=8, choices=ACCOUNTS)
+    seller = models.ForeignKey('users.User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    seller_tribe_id = models.PositiveIntegerField(null=True, blank=True)
+    seller_account = models.CharField(max_length=8, choices=ACCOUNTS)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints: ClassVar[list] = [
+            models.CheckConstraint(
+                condition=models.Q(total=models.F('price') * models.F('quantity')), name='tribes_trade_total'
+            ),
+        ]
 
 
 class TournamentParticipant(models.Model):

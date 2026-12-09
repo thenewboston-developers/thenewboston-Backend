@@ -17,6 +17,7 @@ from uuid import UUID
 from django.core.exceptions import ValidationError as ModelValidationError
 from django.core.files.storage import default_storage
 from django.db import transaction
+from django.db.models import Count, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
@@ -42,6 +43,7 @@ from .models import (
     ActionReceipt,
     Activity,
     DiplomacyReadReceipt,
+    MarketTrade,
     MessageImage,
     MoneyEntry,
     PlotState,
@@ -525,6 +527,52 @@ def activity_page(user, tournament_id, before=None, request=None):
         for row in rows[:100]
     ]
     return {'results': results, 'next_before': results[-1]['id'] if len(rows) > 100 else None}
+
+
+TRADES_PAGE = 50
+
+
+def trades_page(tournament_id, before=None, request=None):
+    """The public log of a tournament's market, newest trade first, with how many trades there were and their TNB."""
+    tournament = Tournament.objects.filter(pk=tournament_id, gameplay_retired_at__isnull=True).first()
+    if tournament is None:
+        raise NotFound('Tournament not found.')
+    query = tournament.trades.select_related('buyer', 'seller').order_by('-id')
+    totals = query.aggregate(count=Count('id'), volume=Sum('total'))
+    if before is not None:
+        query = query.filter(pk__lt=before)
+    rows = list(query[: TRADES_PAGE + 1])
+
+    def side(user, tribe_id, account):
+        if account == 'market':
+            return None
+        return {
+            'user_id': user.pk if user else None,
+            'username': user.username if user else None,
+            'avatar': _media_url(user.avatar.name, request) if user else None,
+            'tribe_id': tribe_id,
+            'account': account,
+        }
+
+    results = [
+        {
+            'id': row.pk,
+            'item': row.item,
+            'quantity': row.quantity,
+            'price': row.price,
+            'total': row.total,
+            'buyer': side(row.buyer, row.buyer_tribe_id, row.buyer_account),
+            'seller': side(row.seller, row.seller_tribe_id, row.seller_account),
+            'created_at': row.created_at.isoformat(),
+        }
+        for row in rows[:TRADES_PAGE]
+    ]
+    return {
+        'results': results,
+        'next_before': results[-1]['id'] if len(rows) > TRADES_PAGE else None,
+        'count': totals['count'],
+        'volume': totals['volume'] or 0,
+    }
 
 
 def messages_page(user, tournament_id, before=None, request=None, tribe_id=None):
@@ -2234,6 +2282,7 @@ def _fill(tournament, tribe, user, listing, quantity, account, data, wallets):
         _deliver(tournament, owner, listing['user_id'], listing['account'], listing['item'], quantity)
         _credit(tournament, tribe, user.pk, account, amount, wallets, 'buy_order_filled')
     listing['quantity'] -= quantity
+    _record_trade(tournament, listing, quantity, filler=(user.pk, tribe['id'], account))
     # Both sides of a trade made it. Opening stock belongs to nobody, so only its buyer did.
     for trader_id in (user.pk, listing['user_id']):
         trader = state['players'].get(str(trader_id))
@@ -2254,6 +2303,31 @@ def _fill(tournament, tribe, user, listing, quantity, account, data, wallets):
     # The country on the other side of the trade reads about it too
     if owner and owner['id'] != tribe['id']:
         _log(tournament, owner['id'], user.pk, mirror, 'market')
+
+
+def _record_trade(tournament, listing, quantity, filler):
+    """Add a fill to the public trade log. `filler` is the player who filled the listing: user, country and account."""
+    if listing['user_id'] is None:
+        lister = (None, None, 'market')
+    else:
+        lister = (listing['user_id'], listing['tribe_id'], listing['account'])
+    (buyer, buyer_tribe_id, buyer_account), (seller, seller_tribe_id, seller_account) = (
+        (filler, lister) if listing['kind'] == 'sell' else (lister, filler)
+    )
+    MarketTrade.objects.create(
+        tournament=tournament,
+        listing_id=listing['id'],
+        item=listing['item'],
+        quantity=quantity,
+        price=listing['price'],
+        total=quantity * listing['price'],
+        buyer_id=buyer,
+        buyer_tribe_id=buyer_tribe_id,
+        buyer_account=buyer_account,
+        seller_id=seller,
+        seller_tribe_id=seller_tribe_id,
+        seller_account=seller_account,
+    )
 
 
 def _fill_listings(tournament, tribe, user, data):
