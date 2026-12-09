@@ -17,6 +17,7 @@ from .test_integrity import action, client_for, snapshot
 pytestmark = pytest.mark.django_db(transaction=True)
 
 backfill = import_module('thenewboston.tribes.migrations.0017_market_trades').backfill
+merge_twins = import_module('thenewboston.tribes.migrations.0018_merge_country_purchase_twins').merge
 
 
 def stock(state, item):
@@ -91,6 +92,10 @@ def trade_every_way(game):
     )
     request = own_listing(state, alice_id, 'timber', 'buy')
     action(bob, tournament, 'fill_listing', listing_id=request['id'], account='tribe', quantity=2)
+    # Bob buys for his country: the rest of Alice's own coal, then some of her country's stone
+    action(bob, tournament, 'treasury_deposit', amount=100)
+    action(bob, tournament, 'fill_listing', listing_id=coal['id'], account='tribe', quantity=3)
+    action(bob, tournament, 'fill_listing', listing_id=stone['id'], account='tribe', quantity=6)
 
 
 def test_every_fill_is_logged_with_both_sides_and_the_log_is_public(active_game):
@@ -113,8 +118,10 @@ def test_every_fill_is_logged_with_both_sides_and_the_log_is_public(active_game)
         ('fish', 9, 4, 36, side(alice_user, us, 'personal'), side(bob_user, india, 'personal')),
         ('timber', 4, 5, 20, side(alice_user, us, 'tribe'), side(bob_user, india, 'personal')),
         ('timber', 2, 6, 12, side(alice_user, us, 'personal'), side(bob_user, india, 'tribe')),
+        ('coal', 3, 3, 9, side(bob_user, india, 'tribe'), side(alice_user, us, 'personal')),
+        ('stone', 6, 2, 12, side(bob_user, india, 'tribe'), side(alice_user, us, 'tribe')),
     ]
-    assert log['count'] == 8
+    assert log['count'] == 10
     assert log['volume'] == sum(row[3] for row in rows)
     assert log['next_before'] is None
     assert all(row['created_at'] for row in log['results'])
@@ -167,7 +174,7 @@ def test_trades_made_before_the_log_are_read_back_from_the_country_records(activ
     ]
     logged = list(MarketTrade.objects.order_by('pk').values(*fields))
     # The record never said which citizen listed a country's goods (the stone) or asked for goods for it (four timber)
-    logged[4]['seller_id'] = logged[6]['buyer_id'] = None
+    logged[4]['seller_id'] = logged[6]['buyer_id'] = logged[9]['seller_id'] = None
     made = list(MarketTrade.objects.order_by('pk').values_list('created_at', flat=True))
     MarketTrade.objects.all().delete()
     # Entries of other kinds in between are passed over
@@ -208,3 +215,43 @@ def test_read_back_starts_after_a_restart_and_skips_sentences_it_cannot_read(act
     )
     backfill(apps, None)
     assert not MarketTrade.objects.exists()
+
+
+def test_a_country_purchase_read_back_twice_is_merged(active_game):
+    game = active_game
+    tournament = game['tournament']
+    alice, bob = game['alice_wallet'].owner, game['bob_wallet'].owner
+    us, india = game['alice_tribe'], game['bob_tribe']
+    now = timezone.now()
+
+    def trade(buyer_tribe_id, buyer_account, seller_tribe_id, seconds=0, **fields):
+        return MarketTrade.objects.create(
+            tournament=tournament,
+            item='coal',
+            quantity=5,
+            price=3,
+            total=15,
+            buyer=bob,
+            buyer_tribe_id=buyer_tribe_id,
+            buyer_account=buyer_account,
+            seller=alice,
+            seller_tribe_id=seller_tribe_id,
+            seller_account='personal',
+            created_at=now + timedelta(seconds=seconds),
+            **fields,
+        )
+
+    # What 0017 first wrote for Bob buying Alice's coal for India: his entry, then the one Alice's country got
+    purchase = trade(india, 'tribe', india)
+    twin = trade(us, 'personal', us)
+    # The same shape too late to be the same trade, and a trade logged as it happened
+    later = trade(india, 'tribe', india, seconds=30)
+    later_twin = trade(us, 'personal', us, seconds=40)
+    live = trade(india, 'tribe', india, seconds=60, listing_id=7)
+    live_twin = trade(us, 'personal', us, seconds=60, listing_id=8)
+    merge_twins(apps, None)
+    assert not MarketTrade.objects.filter(pk=twin.pk).exists()
+    purchase.refresh_from_db()
+    assert (purchase.buyer_tribe_id, purchase.buyer_account, purchase.seller_tribe_id) == (india, 'tribe', us)
+    kept = MarketTrade.objects.filter(pk__in=[later.pk, later_twin.pk, live.pk, live_twin.pk])
+    assert sorted(kept.values_list('seller_tribe_id', flat=True)) == sorted([india, india, us, us])

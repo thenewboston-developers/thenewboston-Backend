@@ -112,11 +112,12 @@ def backfill(apps, schema_editor):
             )
             sold = SOLD.fullmatch(text)
             bought = None if sold else BOUGHT.fullmatch(text)
-            # The other country's entry about the trade just read says which country its side belonged to
+            # The other country's entry about the trade just read says which country its side belonged to. A buyer
+            # for the country reads `for the country` in their own record only.
             mirror = (
                 (not sold and not bought and SOLD_TO.fullmatch(text))
                 or (bought and bought['party'] == 'the country')
-                or (follows and text == last['row']['text'])
+                or (follows and text == last['row']['text'].replace(' for the country from ', ' from ', 1))
             )
             if mirror:
                 if follows and last['other'] is not None:
