@@ -9,7 +9,7 @@ from thenewboston.wallets.models import Wallet
 
 from .models import GameFund, GameFundDeposit, GameRewardDecision
 
-REWARD_AMOUNT = 10
+REWARD_AMOUNT = 100
 MAX_DEPOSIT = 1000000000
 MAX_TOTAL = 9007199254740991
 logger = logging.getLogger(__name__)

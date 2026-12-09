@@ -209,12 +209,14 @@ def test_move_fee_and_receipt_and_country_permissions(membership_game):
         execute(membership_game, bob, 'approve_join', application_id=application['id'])
 
 
-def test_country_funding_and_single_application(membership_game):
+def test_an_application_sent_asking_the_treasury_to_pay_is_still_paid_that_way(membership_game):
     tournament, countries, alice, bob, _, _ = membership_game
-    execute(membership_game, alice, 'apply_join', tribe_id=2, payer='tribe')
+    execute(membership_game, alice, 'apply_join', tribe_id=2)
     with pytest.raises(ValidationError, match='existing application'):
         execute(membership_game, alice, 'apply_join', tribe_id=2, payer='personal')
     application = tournament.state['applications'][-1]
+    # Sent before every applicant paid their own fee, when one could ask the treasury to pay
+    application['payer'] = 'tribe'
     with pytest.raises(ValidationError, match='destination treasury'):
         execute(membership_game, bob, 'approve_join', application_id=application['id'])
     countries[1]['treasury'] = 20
@@ -474,15 +476,20 @@ def test_applying_with_too_little_in_the_wallet_is_refused_at_once(membership_ga
     assert tournament.state['applications'] == []
     assert not Activity.objects.filter(tournament=tournament, text__contains='applied').exists()
 
-    # Asking the country to pay stays open: its leader decides
-    execute(membership_game, broke, 'apply_join', tribe_id=2, payer='tribe')
+    # Nor can the country be asked to pay instead: whoever applies pays
+    with pytest.raises(ValidationError, match='pays the fee from their own wallet'):
+        execute(membership_game, broke, 'apply_join', tribe_id=2, payer='tribe')
+    assert tournament.state['applications'] == []
+
+    baker.make('wallets.Wallet', balance=20, currency=tournament.currency, owner=broke)
+    execute(membership_game, broke, 'apply_join', tribe_id=2)
     application = tournament.state['applications'][-1]
-    assert application['payer'] == 'tribe'
+    assert application['payer'] == 'personal'
     assert parse_datetime(application['created_at']) <= timezone.now()
-    assert 'can_pay' not in services._serialize(tournament, bob)['applications'][0]
+    assert services._serialize(tournament, bob)['applications'][0]['can_pay'] is True
 
 
-def test_leader_learns_an_applicant_can_no_longer_pay_and_may_pay_from_the_treasury(membership_game):
+def test_leader_learns_an_applicant_can_no_longer_pay_and_cannot_pay_for_them(membership_game):
     tournament, countries, alice, bob, _, wallet = membership_game
     execute(membership_game, alice, 'apply_join', tribe_id=2, payer='personal')
     application = tournament.state['applications'][-1]
@@ -492,27 +499,24 @@ def test_leader_learns_an_applicant_can_no_longer_pay_and_may_pay_from_the_treas
     assert 'can_pay' not in application
 
     Wallet.objects.filter(pk=wallet.pk).update(balance=5)
+    countries[1]['treasury'] = 30
     assert services._serialize(tournament, bob)['applications'][0]['can_pay'] is False
     before = deepcopy(tournament.state)
     with pytest.raises(ValidationError, match='payer wallet'):
         execute(membership_game, bob, 'approve_join', application_id=application['id'])
-    with pytest.raises(ValidationError, match='destination treasury'):
-        execute(membership_game, bob, 'approve_join', application_id=application['id'], payer='tribe')
-    with pytest.raises(ValidationError, match='valid payer'):
-        execute(membership_game, bob, 'approve_join', application_id=application['id'], payer='personal')
+    # The treasury cannot take the fee on: whoever applied pays it
+    with pytest.raises(ValidationError, match='pays the fee from their own wallet'):
+        execute(membership_game, bob, 'approve_join', application_id=application['id'], payer='tribe', max_fee=20)
     assert tournament.state == before
 
-    countries[1]['treasury'] = 30
-    with pytest.raises(ValidationError, match='now 20 TNB, not 10 TNB'):
-        execute(membership_game, bob, 'approve_join', application_id=application['id'], payer='tribe', max_fee=10)
-    execute(membership_game, bob, 'approve_join', application_id=application['id'], payer='tribe', max_fee=20)
-    assert countries[1]['treasury'] == 10
+    Wallet.objects.filter(pk=wallet.pk).update(balance=25)
+    execute(membership_game, bob, 'approve_join', application_id=application['id'], payer='personal')
+    assert countries[1]['treasury'] == 30
     assert services._tribe(tournament.state, alice.pk)['id'] == 2
-    assert application['payer'] == 'tribe'
+    assert application['payer'] == 'personal'
     wallet.refresh_from_db()
     assert wallet.balance == 5
-    assert not MoneyEntry.objects.filter(tournament=tournament).exists()
-    assert Activity.objects.filter(tournament=tournament, text__contains='The treasury paid the').exists()
+    assert Activity.objects.filter(tournament=tournament, text__contains='paid the 20 TNB immigration fee').exists()
 
 
 def test_invitation_that_named_the_invited_players_wallet_is_paid_by_the_country(membership_game):

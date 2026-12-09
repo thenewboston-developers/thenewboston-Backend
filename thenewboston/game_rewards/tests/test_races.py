@@ -35,7 +35,7 @@ def race(*actions):
 
 
 def test_simultaneous_winners_cannot_overdraw_last_reward(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=bucky_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=bucky_tnb_wallet.owner, amount=100, request_id=uuid4())
     results = race(
         *[
             lambda game=game: settle_computer_reward(
@@ -44,23 +44,23 @@ def test_simultaneous_winners_cannot_overdraw_last_reward(bucky_tnb_wallet, dmit
             for game in ['backgammon', 'battleship', 'connect_five']
         ]
     )
-    assert sorted(result['amount'] for result in results) == [0, 0, 10]
+    assert sorted(result['amount'] for result in results) == [0, 0, 100]
     assert GameFund.objects.get().balance == 0
     assert GameRewardDecision.objects.count() == 3
     dmitry_tnb_wallet.refresh_from_db()
-    assert dmitry_tnb_wallet.balance == 1010
+    assert dmitry_tnb_wallet.balance == 1100
 
 
 def test_same_reward_racing_is_paid_once(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=bucky_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=bucky_tnb_wallet.owner, amount=200, request_id=uuid4())
     results = race(
         *[
             lambda: settle_computer_reward(game='battleship', match_id=1, user_id=dmitry_tnb_wallet.owner_id, won=True)
             for _ in range(2)
         ]
     )
-    assert [result['amount'] for result in results] == [10, 10]
-    assert GameFund.objects.get().balance == 10
+    assert [result['amount'] for result in results] == [100, 100]
+    assert GameFund.objects.get().balance == 100
     assert GameRewardDecision.objects.count() == 1
 
 
@@ -89,12 +89,12 @@ def test_distinct_contributions_cannot_spend_same_coins(bucky_tnb_wallet):
 
 
 def test_contribution_and_reward_on_same_wallet_do_not_deadlock(bucky_tnb_wallet):
-    contribute(user=bucky_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=bucky_tnb_wallet.owner, amount=100, request_id=uuid4())
     race(
-        lambda: contribute(user=bucky_tnb_wallet.owner, amount=10, request_id=uuid4()),
+        lambda: contribute(user=bucky_tnb_wallet.owner, amount=100, request_id=uuid4()),
         lambda: settle_computer_reward(game='backgammon', match_id=1, user_id=bucky_tnb_wallet.owner_id, won=True),
     )
     bucky_tnb_wallet.refresh_from_db()
     fund = GameFund.objects.get()
     assert bucky_tnb_wallet.balance + fund.balance == 1000
-    assert fund.total_deposited - fund.total_paid == fund.balance == 10
+    assert fund.total_deposited - fund.total_paid == fund.balance == 100

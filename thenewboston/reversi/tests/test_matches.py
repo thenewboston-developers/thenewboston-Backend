@@ -503,17 +503,17 @@ def test_computer_turn_is_queued_after_commit_and_survives_a_broker_outage(clien
 
 
 def test_computer_win_pays_the_game_fund_reward_once(client, bucky, bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=25, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=250, request_id=uuid4())
     match = computer_match(client, bucky)
     set_board(match, PASS_BOARD)
     assert move(client, bucky, match, 0, 0).data['computer_reward'] is None
     response = move(client, bucky, match, 7, 5)
     assert response.status_code == 200, response.data
-    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 10, 'currency': 'TNB'}
-    assert client.get(f'{BASE}/{match.id}').data['computer_reward']['amount'] == 10
+    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 100, 'currency': 'TNB'}
+    assert client.get(f'{BASE}/{match.id}').data['computer_reward']['amount'] == 100
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010
-    assert GameFund.objects.get().balance == 15
+    assert bucky_tnb_wallet.balance == 1100
+    assert GameFund.objects.get().balance == 150
     assert GameRewardDecision.objects.get().game == 'reversi'
     assert ReversiLedgerEntry.objects.count() == 0
 
@@ -522,7 +522,7 @@ def test_computer_win_pays_the_game_fund_reward_once(client, bucky, bucky_tnb_wa
 def test_only_a_completed_win_over_the_computer_earns_a_reward(
     client, bucky, bucky_tnb_wallet, dmitry_tnb_wallet, ending
 ):
-    contribute(user=dmitry_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=100, request_id=uuid4())
     match = computer_match(client, bucky)
     if ending == 'resign':
         response = action(client, bucky, match, 'resign')
@@ -543,7 +543,7 @@ def test_only_a_completed_win_over_the_computer_earns_a_reward(
     assert response.data['computer_reward'] == {'status': 'not_eligible', 'amount': 0, 'currency': 'TNB'}
     bucky_tnb_wallet.refresh_from_db()
     assert bucky_tnb_wallet.balance == 1000
-    assert GameFund.objects.get().balance == 10
+    assert GameFund.objects.get().balance == 100
 
 
 def test_win_with_an_empty_fund_is_recorded_without_payment(client, bucky, bucky_tnb_wallet):

@@ -120,7 +120,7 @@ def test_guests_cannot_stake_challenge_members_or_answer_challenges(bucky, dmitr
 @pytest.mark.parametrize('funded', [True, False])
 def test_guest_can_win_without_touching_fund_or_receiving_money(funded, tnb_currency):
     client = guest_client()
-    balance = 100 if funded else 0
+    balance = 1000 if funded else 0
     fund, _ = GameFund.objects.update_or_create(
         pk=1, defaults={'balance': balance, 'total_deposited': balance, 'currency': tnb_currency}
     )
@@ -132,7 +132,7 @@ def test_guest_can_win_without_touching_fund_or_receiving_money(funded, tnb_curr
     assert response.data['winner'] == 'blue'
     assert response.data['computer_reward'] == {
         'status': 'guest' if funded else 'fund_empty',
-        'amount': 10 if funded else 0,
+        'amount': 100 if funded else 0,
         'currency': 'TNB',
     }
     fund.refresh_from_db()

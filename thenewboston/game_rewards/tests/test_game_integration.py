@@ -34,9 +34,9 @@ def client_for(user):
     return client
 
 
-@pytest.mark.parametrize('target,expected', [(1, 10), (3, 0)])
+@pytest.mark.parametrize('target,expected', [(1, 100), (3, 0)])
 def test_backgammon_rewards_whole_match_only(bucky_tnb_wallet, dmitry_tnb_wallet, target, expected):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     client = client_for(bucky_tnb_wallet.owner)
     with patch('thenewboston.backgammon.services.queue_computer'):
         response = client.post(
@@ -61,7 +61,7 @@ def test_backgammon_rewards_whole_match_only(bucky_tnb_wallet, dmitry_tnb_wallet
 
 
 def test_backgammon_computer_declining_cube_can_win_completed_match_reward(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=100, request_id=uuid4())
     with patch('thenewboston.backgammon.services.queue_computer'):
         response = client_for(bucky_tnb_wallet.owner).post(
             '/api/backgammon/matches', {'request_id': str(uuid4()), 'mode': 'computer'}
@@ -77,11 +77,11 @@ def test_backgammon_computer_declining_cube_can_win_completed_match_reward(bucky
     match.refresh_from_db()
     assert match.result_reason == 'double_declined'
     assert match.status == 'finished'
-    assert match.computer_reward['amount'] == 10
+    assert match.computer_reward['amount'] == 100
 
 
 def test_battleship_last_ship_pays_and_returns_receipt(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=100, request_id=uuid4())
     client = client_for(bucky_tnb_wallet.owner)
     with patch('thenewboston.battleship.services.queue_computer'):
         response = client.post('/api/battleship/matches', {'request_id': str(uuid4()), 'mode': 'computer'})
@@ -109,11 +109,11 @@ def test_battleship_last_ship_pays_and_returns_receipt(bucky_tnb_wallet, dmitry_
             {'expected_version': match.version, 'row': row, 'column': column},
         )
     assert response.status_code == 200, response.data
-    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 10, 'currency': 'TNB'}
+    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 100, 'currency': 'TNB'}
     assert response.data['result_reason'] == 'fleet_sunk'
-    assert client.get(f'/api/battleship/matches/{match.pk}').data['computer_reward']['amount'] == 10
+    assert client.get(f'/api/battleship/matches/{match.pk}').data['computer_reward']['amount'] == 100
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010
+    assert bucky_tnb_wallet.balance == 1100
     assert GameFund.objects.get().balance == 0
 
 
@@ -129,24 +129,24 @@ def mancala_match(client, board, active_side='host'):
 
 
 def test_mancala_win_on_stones_pays_and_returns_receipt(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=100, request_id=uuid4())
     client = client_for(bucky_tnb_wallet.owner)
     # The player's last stone ends the game 27 to 21.
     match = mancala_match(client, [0, 0, 0, 0, 0, 1, 26, 1, 2, 3, 0, 0, 0, 15])
     with patch('thenewboston.mancala.services.queue_computer'):
         response = client.post(f'/api/mancala/matches/{match.pk}/move', {'expected_version': match.version, 'pit': 5})
     assert response.status_code == 200, response.data
-    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 10, 'currency': 'TNB'}
+    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 100, 'currency': 'TNB'}
     assert (response.data['winner'], response.data['result_reason']) == ('host', 'stones')
-    assert client.get(f'/api/mancala/matches/{match.pk}').data['computer_reward']['amount'] == 10
+    assert client.get(f'/api/mancala/matches/{match.pk}').data['computer_reward']['amount'] == 100
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010
+    assert bucky_tnb_wallet.balance == 1100
     assert GameFund.objects.get().balance == 0
     assert GameRewardDecision.objects.get().game == 'mancala'
 
 
 def test_mancala_win_decided_by_the_computers_last_move_still_pays(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=100, request_id=uuid4())
     # The computer's only move empties its row, and the player keeps the stones left on their side.
     match = mancala_match(
         client_for(bucky_tnb_wallet.owner), [1, 2, 3, 0, 0, 0, 20, 0, 0, 0, 0, 0, 1, 21], active_side='guest'
@@ -156,9 +156,9 @@ def test_mancala_win_decided_by_the_computers_last_move_still_pays(bucky_tnb_wal
     match.refresh_from_db()
     assert (match.status, match.winner, match.result_reason) == ('finished', 'host', 'stones')
     assert match.board == [0, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 22]
-    assert match.computer_reward == {'status': 'paid', 'amount': 10, 'currency': 'TNB'}
+    assert match.computer_reward == {'status': 'paid', 'amount': 100, 'currency': 'TNB'}
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010
+    assert bucky_tnb_wallet.balance == 1100
 
 
 @pytest.mark.parametrize(
@@ -171,7 +171,7 @@ def test_mancala_win_decided_by_the_computers_last_move_still_pays(bucky_tnb_wal
     ],
 )
 def test_mancala_draw_or_loss_to_computer_earns_nothing(bucky_tnb_wallet, dmitry_tnb_wallet, board, status):
-    contribute(user=dmitry_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=100, request_id=uuid4())
     client = client_for(bucky_tnb_wallet.owner)
     match = mancala_match(client, board)
     with patch('thenewboston.mancala.services.queue_computer'):
@@ -181,7 +181,7 @@ def test_mancala_draw_or_loss_to_computer_earns_nothing(bucky_tnb_wallet, dmitry
     assert response.data['computer_reward'] == {'status': status, 'amount': 0, 'currency': 'TNB'}
     bucky_tnb_wallet.refresh_from_db()
     assert bucky_tnb_wallet.balance == 1000
-    assert GameFund.objects.get().balance == 10
+    assert GameFund.objects.get().balance == 100
 
 
 def test_mancala_win_with_an_empty_fund_is_recorded_and_never_paid_later(bucky_tnb_wallet, dmitry_tnb_wallet):
@@ -199,14 +199,14 @@ def test_mancala_win_with_an_empty_fund_is_recorded_and_never_paid_later(bucky_t
 
 @pytest.mark.parametrize('game', ['backgammon', 'battleship', 'mancala'])
 def test_resigning_to_computer_never_awards_and_old_results_do_not_claim(game, bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=10, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=100, request_id=uuid4())
     client = client_for(bucky_tnb_wallet.owner)
     with patch(f'thenewboston.{game}.services.queue_computer'):
         match = client.post(f'/api/{game}/matches', {'request_id': str(uuid4()), 'mode': 'computer'}).data
         result = client.post(f'/api/{game}/matches/{match["id"]}/resign', {'expected_version': match['version']})
     assert result.status_code == 200
     assert result.data['computer_reward']['status'] == 'not_eligible'
-    assert GameFund.objects.get().balance == 10
+    assert GameFund.objects.get().balance == 100
     model = {'backgammon': BackgammonMatch, 'battleship': BattleshipMatch, 'mancala': MancalaMatch}[game]
     model.objects.filter(pk=match['id']).update(computer_reward=None)
     GameRewardDecision.objects.all().delete()
@@ -215,10 +215,10 @@ def test_resigning_to_computer_never_awards_and_old_results_do_not_claim(game, b
 
 
 def test_stale_admin_pause_does_not_overwrite_paid_reward(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=bucky_tnb_wallet.owner, amount=100, request_id=uuid4())
+    contribute(user=bucky_tnb_wallet.owner, amount=1000, request_id=uuid4())
     stale = GameFund.objects.get()
     settle_computer_reward(game='battleship', match_id=1, user_id=dmitry_tnb_wallet.owner_id, won=True)
     stale.enabled = False
     GameFundAdmin(GameFund, admin.site).save_model(None, stale, None, True)
     fund = GameFund.objects.get()
-    assert (fund.balance, fund.total_paid, fund.enabled) == (90, 10, False)
+    assert (fund.balance, fund.total_paid, fund.enabled) == (900, 100, False)

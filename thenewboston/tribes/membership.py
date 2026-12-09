@@ -302,7 +302,11 @@ def _new_application(tournament, tribe, user, action, data, now):
     else:
         target = _find(state['tribes'], _integer(data, 'tribe_id'), 'Country')
         applicant = user
-        payer = _choice(data, 'payer', ('personal', 'tribe'), default='personal')
+        # A player who applies always pays the fee from their own wallet. A page sent before this rule can still offer
+        # the treasury, so asking for it is refused rather than quietly charging the player.
+        if data.get('payer') not in (None, 'personal'):
+            raise ValidationError('Whoever applies pays the fee from their own wallet.')
+        payer = 'personal'
         inviter_id = None
     if target['leader_id'] is None:
         raise ValidationError('Wait until this country has elected its first leader.')
@@ -317,13 +321,12 @@ def _new_application(tournament, tribe, user, action, data, now):
         raise ValidationError('Cancel or finish the existing application first.')
     fee = immigration_fee(target)
     limit = _fee_limit(data, fee)
-    if action == 'apply_join' and payer == 'personal':
+    if action == 'apply_join':
         # Said now, to the one player who can do something about it, instead of to the leader when they approve
         held = wallet_balances([applicant.pk])[applicant.pk]
         if held < fee:
             raise ValidationError(
-                f'Joining {target["name"]} costs {fee} TNB and your wallet holds {held} TNB. '
-                'Add TNB first, or ask the country to pay.'
+                f'Joining {target["name"]} costs {fee} TNB and your wallet holds {held} TNB. Add TNB to your wallet first.'
             )
     row = {
         'id': _id(state),
@@ -349,15 +352,15 @@ def _new_application(tournament, tribe, user, action, data, now):
 
 
 def _join(tournament, application, target, now, user, data):
-    from .services import _cancel_membership_work, _choice, _log, _pay, _player, _tribe, _wallets
+    from .services import _cancel_membership_work, _log, _pay, _player, _tribe, _wallets
 
     state = tournament.state
     applicant = _active_user(application['user_id'])
     payer = fee_account(application)
-    if application['kind'] == 'application' and data.get('payer') is not None:
-        # The leader approving may take the fee on for the country. It only moves this way: an applicant who asked
-        # the country to pay is never charged instead.
-        payer = _choice(data, 'payer', ('tribe',))
+    if application['kind'] == 'application' and data.get('payer') not in (None, payer):
+        # The applicant pays, so a leader cannot move the fee onto the treasury when approving. An application sent
+        # before this rule that asked the treasury to pay is still paid the way it asked.
+        raise ValidationError('Whoever applied pays the fee from their own wallet.')
     old = _tribe(state, applicant.pk, required=False)
     if old and old['id'] == target['id']:
         raise ValidationError('This player already belongs to that country.')

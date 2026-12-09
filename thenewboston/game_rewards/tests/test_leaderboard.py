@@ -38,7 +38,7 @@ def test_requires_a_supported_game(query):
 
 @pytest.mark.parametrize('game', GAMES)
 def test_each_game_only_counts_its_paid_rewards(bucky_tnb_wallet, dmitry_tnb_wallet, game):
-    contribute(user=bucky_tnb_wallet.owner, amount=200, request_id=uuid4())
+    contribute(user=bucky_tnb_wallet.owner, amount=1000, request_id=uuid4())
     for reward_game in GAMES:
         pay(dmitry_tnb_wallet, game=reward_game)
     pay(dmitry_tnb_wallet, game=game, match_id=2)
@@ -51,14 +51,14 @@ def test_each_game_only_counts_its_paid_rewards(bucky_tnb_wallet, dmitry_tnb_wal
         {
             'rank': 1,
             'user': {'id': dmitry_tnb_wallet.owner_id, 'username': 'dmitry', 'avatar': None},
-            'total_earned': 20,
+            'total_earned': 200,
             'rewarded_wins': 2,
         }
     ]
 
 
 def test_guests_unfunded_and_ineligible_results_never_enter_leaderboard(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=bucky_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=bucky_tnb_wallet.owner, amount=200, request_id=uuid4())
     guest = settle_computer_reward(game='battleship', match_id=1, user_id=None, won=True)
     assert guest['status'] == 'guest'
     settle_computer_reward(game='battleship', match_id=2, user_id=bucky_tnb_wallet.owner_id, won=False)
@@ -69,7 +69,7 @@ def test_guests_unfunded_and_ineligible_results_never_enter_leaderboard(bucky_tn
     before = list(GameRewardDecision.objects.values())
     response = APIClient().get(URL, {'game': 'battleship'})
     assert response.data['count'] == 1
-    assert response.data['results'][0]['total_earned'] == 20
+    assert response.data['results'][0]['total_earned'] == 200
     assert response.data['results'][0]['rewarded_wins'] == 2
     assert list(GameRewardDecision.objects.values()) == before
     assert GameFund.objects.get().balance == 0
@@ -87,7 +87,7 @@ def test_totals_use_recorded_payouts_not_current_wallet_balance_or_reward_rate(b
 
 
 def test_ties_have_shared_global_ranks_and_stable_paginated_order(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=bucky_tnb_wallet.owner, amount=100, request_id=uuid4())
+    contribute(user=bucky_tnb_wallet.owner, amount=1000, request_id=uuid4())
     pay(bucky_tnb_wallet, match_id=1)
     pay(bucky_tnb_wallet, match_id=2)
     pay(dmitry_tnb_wallet, match_id=3)
@@ -103,7 +103,7 @@ def test_ties_have_shared_global_ranks_and_stable_paginated_order(bucky_tnb_wall
         results.extend(response.data['results'])
     assert [entry['rank'] for entry in results] == [1, 1, 3]
     assert [entry['user']['username'] for entry in results] == ['bucky', 'dmitry', 'alice']
-    assert [entry['total_earned'] for entry in results] == [20, 20, 10]
+    assert [entry['total_earned'] for entry in results] == [200, 200, 100]
 
 
 @pytest.mark.parametrize('authenticated', [False, True])
@@ -133,9 +133,9 @@ def test_page_size_is_bounded_and_profiles_do_not_add_queries(bucky_tnb_wallet, 
 
 
 def test_leaderboard_reflects_new_settlements_without_a_backfill(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=bucky_tnb_wallet.owner, amount=30, request_id=uuid4())
+    contribute(user=bucky_tnb_wallet.owner, amount=300, request_id=uuid4())
     client = APIClient()
     pay(dmitry_tnb_wallet)
-    assert client.get(URL, {'game': 'battleship'}).data['results'][0]['total_earned'] == 10
+    assert client.get(URL, {'game': 'battleship'}).data['results'][0]['total_earned'] == 100
     pay(dmitry_tnb_wallet, match_id=2)
-    assert client.get(URL, {'game': 'battleship'}).data['results'][0]['total_earned'] == 20
+    assert client.get(URL, {'game': 'battleship'}).data['results'][0]['total_earned'] == 200

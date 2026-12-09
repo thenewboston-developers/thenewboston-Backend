@@ -284,23 +284,23 @@ def test_rematch_preserves_terms_and_requires_acceptance(client, bucky, dmitry, 
 
 
 def test_computer_win_reward_paid_once(client, bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = create(client, bucky_tnb_wallet.owner)
     match = CheckersMatch.objects.get(pk=response.data['id'])
     match.board = board_with({42: 1, 35: -1})
     match.save()
     response = action(client, bucky_tnb_wallet.owner, match, 'move', path=[42, 28])
-    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 10, 'currency': 'TNB'}
+    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 100, 'currency': 'TNB'}
     sweep_checkers_matches()
     assert action(client, bucky_tnb_wallet.owner, match, 'move', path=[42, 28]).status_code == 409
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010 and GameFund.objects.get().balance == 10
+    assert bucky_tnb_wallet.balance == 1100 and GameFund.objects.get().balance == 100
     assert GameRewardDecision.objects.filter(game='checkers', match_id=match.id).count() == 1
 
 
 @pytest.mark.parametrize('result', ['draw', 'resign', 'computer_timeout'])
 def test_computer_nonwins_never_receive_rewards(client, bucky_tnb_wallet, dmitry_tnb_wallet, result):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = create(client, bucky_tnb_wallet.owner)
     match = CheckersMatch.objects.get(pk=response.data['id'])
     if result == 'draw':
@@ -318,7 +318,7 @@ def test_computer_nonwins_never_receive_rewards(client, bucky_tnb_wallet, dmitry
     assert response.data['computer_reward']['status'] == 'not_eligible'
     assert response.data['computer_reward']['amount'] == 0
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1000 and GameFund.objects.get().balance == 20
+    assert bucky_tnb_wallet.balance == 1000 and GameFund.objects.get().balance == 200
 
 
 def test_clock_expiring_during_validation_cannot_accept_a_late_move(client, bucky, dmitry):
