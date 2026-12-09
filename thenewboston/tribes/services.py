@@ -44,6 +44,7 @@ from .models import (
     DiplomacyReadReceipt,
     MessageImage,
     MoneyEntry,
+    PlotState,
     Tournament,
     TournamentParticipant,
 )
@@ -655,19 +656,40 @@ def _leader(tribe, user_id):
 def _world_rows(tournament):
     if not hasattr(tournament, '_world_rows'):
         tournament._world_rows = {r.plot_id: r for r in tournament.plot_states.all()}
+        tournament._world_saved = {plot_id: _contents(row) for plot_id, row in tournament._world_rows.items()}
     return tournament._world_rows
+
+
+def _contents(row):
+    """A copy of what a plot row holds, to tell later whether it changed."""
+    return copy.deepcopy((row.supplies, row.buildings))
 
 
 def _plot_row(tournament, plot_id):
     rows = _world_rows(tournament)
     if plot_id not in rows:
         rows[plot_id] = world.contents(tournament, plot_id)
+        tournament._world_saved[plot_id] = _contents(rows[plot_id])
     return rows[plot_id]
 
 
 def _save_world(tournament):
-    for row in _world_rows(tournament).values():
-        row.save()
+    """Write the plot rows that changed since they were read or last written, all in one statement.
+
+    Every request catches the tournament up, and most plots do not change in that time: writing each of them back
+    cost a query per plot on every page load.
+    """
+    rows = _world_rows(tournament)
+    saved = tournament._world_saved
+    changed = [row for plot_id, row in rows.items() if saved.get(plot_id) != _contents(row)]
+    if not changed:
+        return
+    now = timezone.now()
+    for row in changed:
+        row.updated_at = now
+    PlotState.objects.bulk_update(changed, ['supplies', 'buildings', 'updated_at'])
+    for row in changed:
+        saved[row.plot_id] = _contents(row)
 
 
 def _owned_plot(state, tribe_id, plot_id):
