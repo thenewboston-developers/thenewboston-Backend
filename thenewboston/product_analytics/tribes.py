@@ -9,9 +9,13 @@ from uuid import uuid4
 from django.utils.dateparse import parse_datetime
 
 from thenewboston.tribes.models import ActionReceipt
+from thenewboston.tribes.rules import ITEMS
 
 from .events import enqueue_event
 from .game_context import remember_identity, saved_identity
+
+WORK_KINDS = {'gather', 'craft', 'build', 'upgrade', 'settle'}
+WORK_ITEMS = {*ITEMS, 'land'}
 
 PRODUCTIVE_ACTIONS = {
     'queue_job',
@@ -149,13 +153,26 @@ def record_action(tournament, receipt):
 def record_completed_work(tournament, completed):
     terminal_jobs = {}
     for job in completed:
+        # A cancellation can also empty the queue, but is never a completion.
+        if job['status'] != 'completed':
+            continue
         identity = saved_identity(queue_key(tournament.pk, job['id']), background=True)
         end = parse_datetime(job['end_at'])
+        duration = max(0, (end - parse_datetime(job['start_at'])).total_seconds())
         enqueue_event(
             f'tribes_work_completed:{tournament.pk}:{job["id"]}',
             'tribes_work_completed',
             identity,
-            {**properties(tournament, 'background'), 'job_id': job['id'], 'work_kind': job['kind']},
+            {
+                **properties(tournament, 'background'),
+                'job_id': job['id'],
+                'work_kind': job['kind'] if job['kind'] in WORK_KINDS else 'unknown',
+                'completion_outcome': 'pack_full' if job.get('stopped') == 'pack_full' else 'finished',
+                'item': job['item'] if job['item'] in WORK_ITEMS else 'unknown',
+                'quantity_produced': job['completed'],
+                'planned_duration_seconds': job.get('planned_duration_seconds', duration),
+                'actual_duration_seconds': duration,
+            },
             end,
         )
         previous = terminal_jobs.get(job['user_id'])

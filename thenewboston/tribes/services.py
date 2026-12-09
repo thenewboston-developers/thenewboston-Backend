@@ -1266,6 +1266,11 @@ def _stop_full_gathers(tournament, at):
         tribe = _find(tournament.state['tribes'], job['tribe_id'], 'Country')
         if _gather_room(tournament, tribe, job) > 1e-8:
             continue
+        # Preserve the original work duration for jobs already live before this field existed.
+        job.setdefault(
+            'planned_duration_seconds',
+            (parse_datetime(job['end_at']) - parse_datetime(job['start_at'])).total_seconds(),
+        )
         job.update(status='completed', stopped='pack_full', end_at=at.isoformat(), fraction=0)
         _log(tournament, tribe['id'], job['user_id'], wording.stopped(job), 'work')
         _pull_forward(tournament, job['user_id'], at)
@@ -1596,6 +1601,7 @@ def _queue(tournament, tribe, user, data, now):
         'item': item,
         'quantity': quantity,
         'completed': 0,
+        'planned_duration_seconds': seconds,
         'plot_id': plot['id'] if plot else None,
         'start_at': start.isoformat(),
         'end_at': end.isoformat(),
@@ -1824,6 +1830,7 @@ def _settle(tournament, tribe, user, data, now):
             'item': 'land',
             'quantity': 1,
             'completed': 0,
+            'planned_duration_seconds': rules['settlement_seconds'],
             'plot_id': plot['id'],
             'start_at': start.isoformat(),
             'end_at': end.isoformat(),
@@ -1882,11 +1889,14 @@ def _manage_building(tournament, tribe, user, action, data, now):
         wallets = _wallets(tournament, [user.pk]) if account == 'personal' else {}
         _pay(tournament, tribe, user.pk, account, price, wallets, 'construction_speed_up')
         tournament.system_revenue += price
+        job.setdefault(
+            'planned_duration_seconds',
+            (parse_datetime(job['end_at']) - parse_datetime(job['start_at'])).total_seconds(),
+        )
         job['end_at'] = now.isoformat()
         _complete_job(tournament, tribe, job)
         # Any citizen may pay, but the time that is freed belongs to the builder's queue
         _pull_forward(tournament, job['user_id'], now)
-        safely_record(record_completed_work, tournament, [job])
         work = wording.job(job, _plot(tournament, job.get('plot_id')))
         paid = f'{wording.tnb(price)} from {wording.purse(account)}'
         _log(tournament, tribe['id'], user.pk, f'paid {paid} to finish {work} at once.', 'work')
@@ -2787,6 +2797,7 @@ def _perform_action(user, data, request=None):
                     raise ValidationError('This tournament has ended.')
                 tribe = _tribe(tournament.state, user.pk, required=False)
                 watch = Watch(tournament)
+                previous_completed = {j['id'] for j in tournament.state['jobs'] if j['status'] == 'completed'}
                 notice = _execute_action(tournament, tribe, user, action, data, now, request)
                 _refresh_hunger(tournament)
                 watch.report(now, actor=user, action=action, request=request)
@@ -2797,6 +2808,15 @@ def _perform_action(user, data, request=None):
                     tournament=tournament, actor=user, request_id=request_id, fingerprint=fingerprint, action=action
                 )
                 safely_record(record_action, tournament, receipt)
+                # An action may fill a pack, start gathering with an already-full pack, or finish construction.
+                # Record after the receipt establishes the new job's owner identity, in the same transaction.
+                completed = [
+                    j
+                    for j in tournament.state['jobs']
+                    if j['status'] == 'completed' and j['id'] not in previous_completed
+                ]
+                if completed:
+                    safely_record(record_completed_work, tournament, completed)
         except APIException as exc:
             rejection = exc
         if rejection is None:
