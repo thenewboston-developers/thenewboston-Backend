@@ -13,11 +13,12 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from thenewboston.product_analytics.context import current_request
 from thenewboston.product_analytics.models import AnalyticsEvent, GameAnalyticsContext
-from thenewboston.product_analytics.tribes import queue_key, rejection_reason
+from thenewboston.product_analytics.tribes import queue_key, record_completed_work, rejection_reason
 from thenewboston.tribes.models import ActionReceipt
 from thenewboston.tribes.rules import distance
 from thenewboston.tribes.services import add_participant, advance_tournament, assign_participant, perform_action
 
+from .test_country_economy import act, fresh, land, resource_plot, seed_goods
 from .test_integrity import action, snapshot
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -98,6 +99,14 @@ def test_completed_jobs_and_idle_queue_are_background_and_do_not_borrow_spectato
         advance_tournament(game['tournament'].pk)
     completed = AnalyticsEvent.objects.filter(event='tribes_work_completed')
     assert completed.count() == 2
+    for event in completed:
+        assert event.properties['tournament_id'] == game['tournament'].pk
+        assert event.properties['work_kind'] == 'gather'
+        assert event.properties['completion_outcome'] == 'finished'
+        assert event.properties['item'] == 'wheat'
+        assert event.properties['quantity_produced'] == 10
+        assert event.properties['planned_duration_seconds'] == 3600
+        assert event.properties['actual_duration_seconds'] == 3600
     assert AnalyticsEvent.objects.filter(event='tribes_queue_idle').count() == 1
     for event in list(completed) + list(AnalyticsEvent.objects.filter(event='tribes_queue_idle')):
         assert event.distinct_id == str(game['alice_wallet'].owner_id)
@@ -378,3 +387,141 @@ def test_analytics_disabled_does_not_change_actions(active_game, settings):
     queue_work(active_game)
     assert not AnalyticsEvent.objects.exists()
     assert not GameAnalyticsContext.objects.exists()
+
+
+@pytest.mark.parametrize('legacy_job', [False, True])
+def test_pack_full_completion_keeps_actual_output_and_original_duration_once(country_game, legacy_job):
+    game = country_game
+    plot, _ = resource_plot(game, 'timber')
+    seed_goods(game, inventory={'timber': 10}, personal={'stone': 90})
+    with freeze_time(game['start']), actor_request(game['alice']):
+        gather = act(game, 'queue_job', kind='gather', item='timber', hours=2, plot_id=plot['id'])['jobs'][-1]
+        craft = act(game, 'queue_job', kind='craft', item='lumber', quantity=5)['jobs'][-1]
+    if legacy_job:
+        tournament = fresh(game)
+        for job in tournament.state['jobs']:
+            job.pop('planned_duration_seconds', None)
+        tournament.save(update_fields=['state'])
+    with freeze_time(game['start'] + timedelta(hours=3)):
+        advance_tournament(game['tournament'].pk)
+        advance_tournament(game['tournament'].pk)
+        tournament = fresh(game)
+        record_completed_work(tournament, tournament.state['jobs'])
+    events = AnalyticsEvent.objects.filter(event='tribes_work_completed')
+    assert events.count() == 2
+    stopped = events.get(properties__job_id=gather['id'])
+    assert stopped.properties['completion_outcome'] == 'pack_full'
+    assert stopped.properties['item'] == 'timber'
+    assert stopped.properties['quantity_produced'] == 10
+    assert stopped.properties['planned_duration_seconds'] == 7200
+    assert stopped.properties['actual_duration_seconds'] == 3600
+    assert stopped.occurred_at == game['start'] + timedelta(hours=1)
+    assert stopped.properties['activity_type'] == 'background'
+    assert '$session_id' not in stopped.properties
+    finished = events.get(properties__job_id=craft['id'])
+    assert finished.properties['completion_outcome'] == 'finished'
+    assert finished.properties['quantity_produced'] == 5
+    assert finished.properties['planned_duration_seconds'] == finished.properties['actual_duration_seconds'] == 600
+
+
+def test_gather_queued_with_full_pack_records_zero_output_once_after_identity_exists(country_game):
+    game = country_game
+    plot, _ = resource_plot(game, 'timber')
+    seed_goods(game, personal={'stone': 100})
+    request_id = uuid4()
+    with freeze_time(game['start']), actor_request(game['alice']):
+        for _ in range(2):
+            state = act(
+                game, 'queue_job', kind='gather', item='timber', hours=2, plot_id=plot['id'], request_id=request_id
+            )
+    event = AnalyticsEvent.objects.get(event='tribes_work_completed')
+    assert event.properties['completion_outcome'] == 'pack_full'
+    assert event.properties['job_id'] == state['jobs'][-1]['id']
+    assert event.properties['quantity_produced'] == 0
+    assert event.properties['planned_duration_seconds'] == 7200
+    assert event.properties['actual_duration_seconds'] == 0
+    assert event.distinct_id == str(game['alice'].pk)
+    assert AnalyticsEvent.objects.filter(event='tribes_work_queued').count() == 1
+
+
+def test_action_that_fills_pack_records_partial_gather_completion(country_game):
+    game = country_game
+    plot, _ = resource_plot(game, 'timber')
+    seed_goods(game, inventory={'stone': 5}, personal={'stone': 90})
+    with freeze_time(game['start']), actor_request(game['alice']):
+        act(game, 'queue_job', kind='gather', item='timber', hours=2, plot_id=plot['id'])
+    with freeze_time(game['start'] + timedelta(minutes=30)), actor_request(game['alice']):
+        act(game, 'transfer_items', item='stone', quantity=5, source='tribe', destination='personal')
+        advance_tournament(game['tournament'].pk)
+    event = AnalyticsEvent.objects.get(event='tribes_work_completed')
+    assert event.properties['completion_outcome'] == 'pack_full'
+    assert event.properties['quantity_produced'] == 5
+    assert event.properties['planned_duration_seconds'] == 7200
+    assert event.properties['actual_duration_seconds'] == 1800
+
+
+@pytest.mark.parametrize('waiting', [False, True])
+@pytest.mark.parametrize('legacy_job', [False, True])
+def test_speed_up_preserves_planned_duration_without_counting_queue_wait(country_game, waiting, legacy_job):
+    game = country_game
+    seed_goods(game, inventory={'timber': 20, 'stone': 20})
+    plot = land(game)
+    with freeze_time(game['start']), actor_request(game['alice']):
+        if waiting:
+            act(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=plot['id'])
+        build = act(game, 'queue_job', kind='build', item='farm', plot_id=plot['id'], tile_x=0, tile_y=0)['jobs'][-1]
+    if legacy_job:
+        tournament = fresh(game)
+        tournament.state['jobs'][-1].pop('planned_duration_seconds')
+        tournament.save(update_fields=['state'])
+    request_id = uuid4()
+    with freeze_time(game['start'] + timedelta(minutes=10)), actor_request(game['alice']):
+        act(game, 'speed_up', job_id=build['id'], request_id=request_id)
+        act(game, 'speed_up', job_id=build['id'], request_id=request_id)
+        advance_tournament(game['tournament'].pk)
+    event = AnalyticsEvent.objects.get(event='tribes_work_completed')
+    assert event.properties['completion_outcome'] == 'finished'
+    assert event.properties['item'] == 'farm'
+    assert event.properties['quantity_produced'] == 1
+    assert event.properties['planned_duration_seconds'] == 3600
+    assert event.properties['actual_duration_seconds'] == (0 if waiting else 600)
+    assert event.properties['activity_type'] == 'background'
+
+
+def test_direct_completion_recorder_excludes_cancelled_jobs_and_raw_job_fields(active_game):
+    game = active_game
+    track(game['alice'])
+    state = queue_work(game)
+    job = state['jobs'][-1]
+    action(game['alice'], game['tournament'], 'cancel_job', job_id=job['id'])
+    game['tournament'].refresh_from_db()
+    record_completed_work(game['tournament'], game['tournament'].state['jobs'])
+    assert not AnalyticsEvent.objects.filter(event='tribes_work_completed').exists()
+    secret = 'Private free text'
+    record_completed_work(
+        game['tournament'],
+        [{**job, 'status': 'completed', 'completed': 3, 'item': secret, 'kind': secret, 'message': secret}],
+    )
+    event = AnalyticsEvent.objects.get(event='tribes_work_completed')
+    assert event.properties['item'] == event.properties['work_kind'] == 'unknown'
+    assert secret not in str(event.properties)
+    assert set(event.properties) == {
+        'game',
+        'tournament_id',
+        'tournament_phase',
+        'activity_type',
+        'job_id',
+        'work_kind',
+        'completion_outcome',
+        'item',
+        'quantity_produced',
+        'planned_duration_seconds',
+        'actual_duration_seconds',
+        'analytics_version',
+        'event_source',
+        'internal_traffic',
+        'auth_state',
+        'user_id',
+        'profile_url',
+        '$set',
+    }
