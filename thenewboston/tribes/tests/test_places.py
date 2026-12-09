@@ -628,6 +628,45 @@ def test_collect_from_all_buildings_takes_the_fullest_first_and_leaves_what_does
     ]
 
 
+def test_collect_everything_fills_both_stores_in_one_go_and_names_the_one_that_ran_out_of_room(country_game):
+    game = country_game
+    production(game, [('lumber_camp', 100), ('quarry', 40), ('farm', 30), ('dock', 20)])
+    with freeze_time(game['start']):
+        state = services.get_state(game['alice'], game['tournament'].pk)
+        room = own(state)['storage']['materials']
+        seed_goods(game, inventory={'coal': room['capacity'] - room['used'] - 50})
+        # No store named: every building is collected from, each into the store it feeds
+        state = act(game, 'collect_all')
+        assert state['notice'] == (
+            'Collected 50 timber, 30 wheat and 20 fish into the warehouse and the food store. '
+            '50 timber and 40 stone stayed in the buildings: the warehouse is full.'
+        )
+        assert (own(state)['inventory']['wheat'], own(state)['inventory']['fish']) == (30, 20)
+        waiting = {row['item']: row['stored'] for row in own(state)['output']}
+        assert waiting == {'lumber_camp': 50, 'quarry': 40, 'farm': 0, 'dock': 0}
+        # Only the warehouse's buildings still hold anything, and it has no room
+        state = act(game, 'collect_all')
+        assert state['notice'] == (
+            'Nothing was collected: the warehouse is full. 50 timber and 40 stone stayed in the buildings.'
+        )
+        seed_goods(game, inventory={'coal': 0})
+        state = act(game, 'collect_all')
+        assert state['notice'] == 'Collected 50 timber and 40 stone into the warehouse.'
+        with pytest.raises(ValidationError, match='No building has anything waiting to be collected'):
+            act(game, 'collect_all')
+    texts = list(
+        Activity.objects.filter(tournament=game['tournament'], tribe_id=1, topic='work')
+        .order_by('pk')
+        .values_list('text', flat=True)
+    )[-3:]
+    assert texts == [
+        'collected 50 timber, 30 wheat and 20 fish from 3 buildings into the warehouse and the food store. '
+        '50 timber and 40 stone stayed in the buildings: the warehouse is full.',
+        'found no room in the warehouse for the 50 timber and 40 stone waiting in their buildings.',
+        'collected 50 timber and 40 stone from 2 buildings into the warehouse.',
+    ]
+
+
 def test_a_full_building_stops_and_a_single_collection_says_what_stayed(country_game):
     game = country_game
     made = production(game, [('lumber_camp', 99)])
