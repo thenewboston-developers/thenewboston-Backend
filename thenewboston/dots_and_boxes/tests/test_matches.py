@@ -375,7 +375,7 @@ def test_cpu_keeps_drawing_while_it_completes_boxes_and_records_every_line(clien
 
 
 def test_cpu_can_finish_the_game_in_one_turn(client, bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = create(client, bucky_tnb_wallet.owner, board_size=3)
     match = DotsAndBoxesMatch.objects.get(pk=response.data['id'])
     one_line_left(match, blue=4, red=4, active='red')
@@ -383,7 +383,7 @@ def test_cpu_can_finish_the_game_in_one_turn(client, bucky_tnb_wallet, dmitry_tn
     match.refresh_from_db()
     assert match.status == 'finished' and match.winner == 'red' and match.score_red == 5
     assert match.computer_reward == {'status': 'not_eligible', 'amount': 0, 'currency': 'TNB'}
-    assert GameFund.objects.get().balance == 20
+    assert GameFund.objects.get().balance == 200
 
 
 def test_cpu_queue_recovers_after_broker_failure(client, bucky):
@@ -424,23 +424,23 @@ def test_rematch_preserves_terms_and_requires_acceptance(client, bucky, dmitry, 
 
 
 def test_computer_win_reward_paid_once(client, bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = create(client, bucky_tnb_wallet.owner, board_size=3)
     match = DotsAndBoxesMatch.objects.get(pk=response.data['id'])
     last = one_line_left(match, blue=4, red=4)
     response = action(client, bucky_tnb_wallet.owner, match, 'move', line=last)
     assert response.data['winner'] == 'blue'
-    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 10, 'currency': 'TNB'}
+    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 100, 'currency': 'TNB'}
     sweep_dots_and_boxes_matches()
     assert action(client, bucky_tnb_wallet.owner, match, 'move', line=last).status_code == 409
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010 and GameFund.objects.get().balance == 10
+    assert bucky_tnb_wallet.balance == 1100 and GameFund.objects.get().balance == 100
     assert GameRewardDecision.objects.filter(game='dots_and_boxes', match_id=match.id).count() == 1
 
 
 @pytest.mark.parametrize('result', ['loss', 'draw', 'resign', 'computer_timeout'])
 def test_computer_nonwins_never_receive_rewards(client, bucky_tnb_wallet, dmitry_tnb_wallet, result):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = create(client, bucky_tnb_wallet.owner, board_size=4 if result == 'draw' else 3)
     match = DotsAndBoxesMatch.objects.get(pk=response.data['id'])
     if result == 'loss':
@@ -462,7 +462,7 @@ def test_computer_nonwins_never_receive_rewards(client, bucky_tnb_wallet, dmitry
     assert response.data['computer_reward']['status'] == 'not_eligible'
     assert response.data['computer_reward']['amount'] == 0
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1000 and GameFund.objects.get().balance == 20
+    assert bucky_tnb_wallet.balance == 1000 and GameFund.objects.get().balance == 200
 
 
 def test_clock_expiring_while_the_line_is_checked_cannot_accept_a_late_move(client, bucky, dmitry):

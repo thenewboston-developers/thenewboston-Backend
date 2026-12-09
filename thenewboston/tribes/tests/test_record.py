@@ -291,9 +291,10 @@ def test_membership_entries_name_each_player_once(membership_game):  # noqa: F81
     execute(membership_game, bob, 'remove_member', user_id=newcomer.pk)
     execute(membership_game, carol, 'invite', user_id=drifter.pk)
     execute(membership_game, drifter, 'decline_invite', application_id=tournament.state['applications'][-1]['id'])
-    execute(membership_game, newcomer, 'apply_join', tribe_id=1, payer='tribe')
+    baker.make('wallets.Wallet', balance=100, currency=tournament.currency, owner=newcomer)
+    execute(membership_game, newcomer, 'apply_join', tribe_id=1)
     execute(membership_game, carol, 'reject_join', application_id=tournament.state['applications'][-1]['id'])
-    execute(membership_game, newcomer, 'apply_join', tribe_id=1, payer='tribe')
+    execute(membership_game, newcomer, 'apply_join', tribe_id=1)
     execute(membership_game, newcomer, 'cancel_application', application_id=tournament.state['applications'][-1]['id'])
 
     assert [(who, text) for who, text, _ in record(tournament, 2)] == [

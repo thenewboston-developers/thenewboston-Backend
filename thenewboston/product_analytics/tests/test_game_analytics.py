@@ -156,23 +156,23 @@ def test_guest_win_is_offer_not_paid_and_snapshot_survives_guest_cleanup(tnb_cur
 
 def test_deposit_and_reward_retry_are_once_and_rollback_discards_outbox(bucky_tnb_wallet, dmitry_tnb_wallet):
     client, _, _ = tracked_client(bucky_tnb_wallet.owner)
-    data = {'amount': 20, 'request_id': str(uuid4())}
+    data = {'amount': 200, 'request_id': str(uuid4())}
     for _ in range(2):
         assert client.post('/api/game-fund/deposits', data).status_code == 201
     deposit = AnalyticsEvent.objects.get(event='game_fund_deposited')
-    assert deposit.properties['amount'] == 20
+    assert deposit.properties['amount'] == 200
     assert deposit.properties['donor_id'] == bucky_tnb_wallet.owner_id
     assert deposit.properties['$set']['username'] == bucky_tnb_wallet.owner.username
     for _ in range(2):
         settle_computer_reward(game='checkers', match_id=100, user_id=dmitry_tnb_wallet.owner_id, won=True)
     paid = AnalyticsEvent.objects.get(event='game_reward_paid')
-    assert paid.properties['amount'] == 10
+    assert paid.properties['amount'] == 100
     assert paid.properties['recipient_id'] == dmitry_tnb_wallet.owner_id
     with pytest.raises(RuntimeError), transaction.atomic():
         settle_computer_reward(game='checkers', match_id=101, user_id=dmitry_tnb_wallet.owner_id, won=True)
         raise RuntimeError('rollback')
     assert AnalyticsEvent.objects.filter(event='game_reward_paid').count() == 1
-    assert GameFund.objects.get().balance == 10
+    assert GameFund.objects.get().balance == 100
 
 
 def test_analytics_write_failure_does_not_break_financial_transaction(bucky_tnb_wallet):

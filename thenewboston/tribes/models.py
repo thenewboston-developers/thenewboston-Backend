@@ -94,7 +94,8 @@ class TournamentParticipant(models.Model):
 
 
 class DiplomacyReadReceipt(models.Model):
-    """A player's read position in one tribe-to-tribe conversation."""
+    """How far a player has read in one conversation: the letters `from_tribe_id` sent to their country `tribe_id`,
+    or their country's own chat when both are their country."""
 
     tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='diplomacy_reads')
     user = models.ForeignKey('users.User', on_delete=models.CASCADE)

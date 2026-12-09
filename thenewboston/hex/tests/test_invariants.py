@@ -220,7 +220,7 @@ def test_simultaneous_rematches_create_one_challenge(bucky_tnb_wallet, dmitry_tn
 
 
 def test_duplicate_winning_moves_pay_computer_reward_once(bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = post_as(
         bucky_tnb_wallet.owner, BASE, {'mode': 'computer', 'board_size': SIZE, 'request_id': str(uuid4())}
     )
@@ -232,5 +232,5 @@ def test_duplicate_winning_moves_pay_computer_reward_once(bucky_tnb_wallet, dmit
     responses = concurrent(*[lambda: act(match, bucky_tnb_wallet.owner, 'move', cell=cell) for _ in range(2)])
     assert sorted(response.status_code for response in responses) == [200, 409]
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010 and GameFund.objects.get().balance == 10
+    assert bucky_tnb_wallet.balance == 1100 and GameFund.objects.get().balance == 100
     assert GameRewardDecision.objects.filter(game='hex', match_id=match.id).count() == 1

@@ -201,20 +201,20 @@ def test_stale_moves_cannot_play_again_after_cpu_turn(client, bucky):
     )
 
 
-def test_computer_win_pays_ten_once_without_ranked_stats(client, bucky, bucky_tnb_wallet, tnb_currency):
+def test_computer_win_pays_the_reward_once_without_ranked_stats(client, bucky, bucky_tnb_wallet, tnb_currency):
     stats = ConnectFiveStats.objects.create(user=bucky, elo=1765, matches_played=7, wins=4, losses=3)
-    fund = GameFund.objects.create(currency=tnb_currency, balance=20, total_deposited=20)
+    fund = GameFund.objects.create(currency=tnb_currency, balance=200, total_deposited=200)
     match = winning_match(client, bucky)
     response = act(client, bucky, match, move_type='SINGLE', x=4, y=0)
     assert response.status_code == 200
     assert response.data['status'] == MatchStatus.FINISHED_CONNECT5
     assert response.data['winner_side'] == 'a' and response.data['winner'] == bucky.id
-    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 10, 'currency': 'TNB'}
+    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 100, 'currency': 'TNB'}
     assert response.data['player_a_elo_after'] is None
     bucky_tnb_wallet.refresh_from_db()
     fund.refresh_from_db()
     stats.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010 and fund.balance == 10 and fund.total_paid == 10
+    assert bucky_tnb_wallet.balance == 1100 and fund.balance == 100 and fund.total_paid == 100
     assert (stats.elo, stats.matches_played, stats.wins, stats.losses) == (1765, 7, 4, 3)
     assert not ConnectFiveEscrow.objects.exists() and not ConnectFiveLedgerEntry.objects.exists()
     assert act(client, bucky, match, move_type='SINGLE', x=4, y=0).status_code == 409
@@ -240,7 +240,7 @@ def test_empty_fund_win_is_final_and_not_paid_after_later_topup(client, bucky, b
 
 @pytest.mark.parametrize('result', ['resign', 'player_timeout', 'cpu_timeout', 'cpu_win', 'full_board'])
 def test_non_board_human_wins_and_losses_do_not_receive_rewards(client, bucky, bucky_tnb_wallet, tnb_currency, result):
-    fund = GameFund.objects.create(currency=tnb_currency, balance=20, total_deposited=20)
+    fund = GameFund.objects.create(currency=tnb_currency, balance=200, total_deposited=200)
     match = new_match(client, bucky)
     if result == 'resign':
         response = act(client, bucky, match, 'resign')
@@ -274,7 +274,7 @@ def test_non_board_human_wins_and_losses_do_not_receive_rewards(client, bucky, b
     assert response.data['computer_reward'] == {'status': 'not_eligible', 'amount': 0, 'currency': 'TNB'}
     bucky_tnb_wallet.refresh_from_db()
     fund.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1000 and fund.balance == 20
+    assert bucky_tnb_wallet.balance == 1000 and fund.balance == 200
 
 
 def test_cpu_task_is_legal_and_duplicate_delivery_is_noop(client, bucky):

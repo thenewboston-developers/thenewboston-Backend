@@ -61,7 +61,7 @@ def test_duplicate_computer_create_does_not_create_two_games(bucky):
 
 
 def test_two_winning_move_requests_pay_only_once(bucky, bucky_tnb_wallet, tnb_currency):
-    fund = GameFund.objects.create(currency=tnb_currency, balance=10, total_deposited=10)
+    fund = GameFund.objects.create(currency=tnb_currency, balance=100, total_deposited=100)
     match = create(bucky)
     match.board_state[0][:4] = [1, 1, 1, 1]
     match.save()
@@ -72,7 +72,7 @@ def test_two_winning_move_requests_pay_only_once(bucky, bucky_tnb_wallet, tnb_cu
     fund.refresh_from_db()
     bucky_tnb_wallet.refresh_from_db()
     assert match.status == MatchStatus.FINISHED_CONNECT5
-    assert fund.balance == 0 and fund.total_paid == 10 and bucky_tnb_wallet.balance == 1010
+    assert fund.balance == 0 and fund.total_paid == 100 and bucky_tnb_wallet.balance == 1100
     assert GameRewardDecision.objects.filter(game='connect_five', match_id=match.id).count() == 1
     assert match.events.filter(event_type='move').count() == 1
 

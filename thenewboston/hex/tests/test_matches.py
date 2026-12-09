@@ -416,17 +416,17 @@ def test_rematch_preserves_terms_and_requires_acceptance(client, bucky, dmitry, 
 
 
 def test_computer_win_reward_paid_once(client, bucky_tnb_wallet, dmitry_tnb_wallet):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = create(client, bucky_tnb_wallet.owner, board_size=7)
     match = HexMatch.objects.get(pk=response.data['id'])
     cell = one_stone_from_winning(match)
     response = action(client, bucky_tnb_wallet.owner, match, 'move', cell=cell)
-    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 10, 'currency': 'TNB'}
+    assert response.data['computer_reward'] == {'status': 'paid', 'amount': 100, 'currency': 'TNB'}
     assert response.data['winner'] == 'red' and response.data['result_reason'] == 'connection'
     sweep_hex_matches()
     assert action(client, bucky_tnb_wallet.owner, match, 'move', cell=cell).status_code == 409
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010 and GameFund.objects.get().balance == 10
+    assert bucky_tnb_wallet.balance == 1100 and GameFund.objects.get().balance == 100
     assert GameRewardDecision.objects.filter(game='hex', match_id=match.id).count() == 1
     assert not match.ledger_entries.exists()
 
@@ -444,7 +444,7 @@ def test_computer_win_with_an_empty_fund_is_recorded_and_never_paid_later(client
 
 @pytest.mark.parametrize('result', ['computer_connects', 'resign', 'computer_timeout', 'player_timeout'])
 def test_computer_nonwins_never_receive_rewards(client, bucky_tnb_wallet, dmitry_tnb_wallet, result):
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = create(client, bucky_tnb_wallet.owner, board_size=7)
     match = HexMatch.objects.get(pk=response.data['id'])
     if result == 'computer_connects':
@@ -464,7 +464,7 @@ def test_computer_nonwins_never_receive_rewards(client, bucky_tnb_wallet, dmitry
     assert response.data['status'] == 'finished'
     assert response.data['computer_reward'] == {'status': 'not_eligible', 'amount': 0, 'currency': 'TNB'}
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1000 and GameFund.objects.get().balance == 20
+    assert bucky_tnb_wallet.balance == 1000 and GameFund.objects.get().balance == 200
 
 
 def test_clock_expiring_during_validation_cannot_accept_a_late_move(client, bucky, dmitry):

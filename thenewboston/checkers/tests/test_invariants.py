@@ -186,7 +186,7 @@ def test_duplicate_winning_moves_pay_computer_reward_once(bucky_tnb_wallet, dmit
     from thenewboston.game_rewards.models import GameFund, GameRewardDecision
     from thenewboston.game_rewards.services import contribute
 
-    contribute(user=dmitry_tnb_wallet.owner, amount=20, request_id=uuid4())
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
     response = post_as(bucky_tnb_wallet.owner, BASE, {'mode': 'computer', 'request_id': str(uuid4())})
     match = CheckersMatch.objects.get(pk=response.data['id'])
     match.board = board_with({42: 1, 35: -1})
@@ -206,5 +206,5 @@ def test_duplicate_winning_moves_pay_computer_reward_once(bucky_tnb_wallet, dmit
     )
     assert sorted(response.status_code for response in responses) == [200, 409]
     bucky_tnb_wallet.refresh_from_db()
-    assert bucky_tnb_wallet.balance == 1010 and GameFund.objects.get().balance == 10
+    assert bucky_tnb_wallet.balance == 1100 and GameFund.objects.get().balance == 100
     assert GameRewardDecision.objects.filter(game='checkers', match_id=match.id).count() == 1
