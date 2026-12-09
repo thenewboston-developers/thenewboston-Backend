@@ -12,6 +12,7 @@ from PIL import Image
 
 from thenewboston.tribes.models import Activity
 from thenewboston.tribes.services import add_participant, assign_participant
+from thenewboston.wallets.models import Wallet
 
 from .test_integrity import action, client_for, snapshot
 
@@ -139,7 +140,7 @@ def test_unknown_tournament_is_reported(tribes_game):
     assert response.status_code == 404
 
 
-def test_players_carry_their_current_avatar(tribes_game):
+def test_players_carry_their_current_avatar_and_tnb(tribes_game):
     game = tribes_game
     alice, bob = game['alice_wallet'].owner, game['bob_wallet'].owner
     alice.avatar = 'images/alice.png'
@@ -150,8 +151,13 @@ def test_players_carry_their_current_avatar(tribes_game):
     state = snapshot(game['alice'], game['tournament'])
 
     own, rival = tribe_of(state, game['alice_tribe']), tribe_of(state, game['bob_tribe'])
-    assert own['members'] == [{'id': alice.pk, 'username': 'bucky', 'avatar': f'{MEDIA}images/alice.png'}]
-    assert rival['members'] == [{'id': bob.pk, 'username': 'dmitry', 'avatar': None}]
+    for wallet in (game['alice_wallet'], game['bob_wallet']):
+        wallet.refresh_from_db()
+    held = {wallet.owner_id: wallet.balance for wallet in (game['alice_wallet'], game['bob_wallet'])}
+    assert own['members'] == [
+        {'id': alice.pk, 'username': 'bucky', 'avatar': f'{MEDIA}images/alice.png', 'wallet_balance': held[alice.pk]}
+    ]
+    assert rival['members'] == [{'id': bob.pk, 'username': 'dmitry', 'avatar': None, 'wallet_balance': held[bob.pk]}]
     assert state['viewer']['avatar'] == f'{MEDIA}images/alice.png'
     assert [(m['username'], m['avatar']) for m in state['messages']] == [
         ('bucky', f'{MEDIA}images/alice.png'),
@@ -192,3 +198,13 @@ def test_older_messages_and_activity_carry_avatars(tribes_game):
     # Rivals read the same correspondence with the sender's avatar
     messages = game['bob'].get('/api/tribes/messages', parameters)
     assert [m['avatar'] for m in messages.data['results']] == [f'{MEDIA}images/alice.png']
+
+
+def test_every_roster_shows_what_each_citizen_holds_now(tribes_game):
+    game = tribes_game
+    Wallet.objects.filter(pk=game['bob_wallet'].pk).update(balance=4321)
+
+    # Another country's citizen and a signed-out visitor both read it, fresh from the wallet
+    for viewer in (game['alice'], client_for(None)):
+        state = snapshot(viewer, game['tournament'])
+        assert tribe_of(state, game['bob_tribe'])['members'][0]['wallet_balance'] == 4321

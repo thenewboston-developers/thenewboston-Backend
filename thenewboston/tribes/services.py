@@ -2409,8 +2409,11 @@ def _serialize(tournament, user, request=None):
     gathering = _gathering(tournament, own, user_id, timezone.now()) if own else {}
     people = [m for t in state['tribes'] for m in t['members']]
     avatars = _avatars([m['id'] for m in people] + [user_id], request)
+    # What each citizen holds in TNB is public on their profile already, so every country's roster shows it
+    balances = wallet_balances([m['id'] for m in people])
     for member in people:
         member['avatar'] = avatars.get(member['id'])
+        member['wallet_balance'] = balances[member['id']]
     for tribe in state['tribes']:
         tribe['elections'] = public_elections(tribe, user_id)
         tribe['food'] = sum(tribe['inventory'].get(i, 0) for i in MEALS)
