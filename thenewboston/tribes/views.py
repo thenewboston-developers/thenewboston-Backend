@@ -22,6 +22,7 @@ from .services import (
     set_emblem,
     sweep_tournaments,
     tournament_summary,
+    trades_page,
     upload_message_image,
 )
 
@@ -140,6 +141,20 @@ class ActivityView(APIView):
         if 'before' in request.query_params:
             before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
         return Response(activity_page(request.user, tournament_id, before, request))
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class TradesView(APIView):
+    """The public log of a tournament's market: every filled listing, newest first."""
+
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        before = None
+        if 'before' in request.query_params:
+            before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
+        return Response(trades_page(tournament_id, before, request))
 
 
 class MessagesView(APIView):
