@@ -1933,22 +1933,26 @@ def _collect(tournament, tribe, user_id, entity):
 
 
 def _collect_all(tournament, tribe, user, data):
-    """Collect what fits from every building that feeds the warehouse, or the food store.
+    """Collect what fits from every building that feeds the warehouse, or the food store, or both when no store is
+    named.
 
     The fullest building goes first, so buildings that have stopped for lack of room start producing again first.
     Answers what to tell the citizen who collected: what moved, and what stayed behind and why.
     """
-    store = _choice(data, 'store', tuple(STORE_ROOM))
+    if data.get('store') is None:
+        stores = tuple(STORE_ROOM)
+    else:
+        stores = (_choice(data, 'store', tuple(STORE_ROOM)),)
     waiting = [
         entity
         for _, _, entity in _entities(tournament, tribe['id'])
-        if entity['stored'] and _feeds(entity) == store and entity['status'] != 'constructing'
+        if entity['stored'] and _feeds(entity) in stores and entity['status'] != 'constructing'
     ]
-    name = f'the {_name(store)}'
     if not waiting:
-        raise ValidationError(f'No building has anything waiting for {name}.')
+        where = f'for the {_name(stores[0])}' if len(stores) == 1 else 'to be collected'
+        raise ValidationError(f'No building has anything waiting {where}.')
     waiting.sort(key=lambda entity: (-entity['stored'] / (100 * entity['level']), -entity['stored'], entity['id']))
-    collected, emptied, left = {}, 0, {}
+    collected, emptied, left, full = {}, 0, {}, set()
     for entity in waiting:
         resource = BUILDINGS[entity['item']]['resource']
         amount = _collect(tournament, tribe, user.pk, entity)
@@ -1957,16 +1961,28 @@ def _collect_all(tournament, tribe, user, data):
             emptied += 1
         if entity['stored']:
             left[resource] = left.get(resource, 0) + entity['stored']
+            full.add(_feeds(entity))
+    # One store asked for is named whatever happened. Asked for both, the record names only the stores goods went
+    # into, and the ones that ran out of room.
+    if len(stores) == 1:
+        into = filled = f'the {_name(stores[0])}'
+    else:
+        into = _named([store for store in stores if any(store_for(item) == store for item in collected)] or stores)
+        filled = _named([store for store in stores if store in full] or stores)
     buildings = 'a building' if emptied == 1 else f'{emptied:,} buildings'
+    is_full = 'is full' if len(stores) == 1 or len(full) == 1 else 'are full'
     if collected:
-        text = f'collected {wording.goods(collected)} from {buildings} into {name}.'
-        notice = f'Collected {wording.goods(collected)} into {name}.'
+        text = f'collected {wording.goods(collected)} from {buildings} into {into}.'
+        notice = f'Collected {wording.goods(collected)} into {into}.'
         if left:
-            stayed = f' {wording.goods(left).capitalize()} stayed in the buildings: {name} is full.'
+            stayed = f' {wording.goods(left).capitalize()} stayed in the buildings: {filled} {is_full}.'
             text, notice = text + stayed, notice + stayed
     else:
-        text = f'found no room in {name} for the {wording.goods(left)} waiting in its buildings.'
-        notice = f'Nothing was collected: {name} is full. {wording.goods(left).capitalize()} stayed in the buildings.'
+        owner = 'its' if len(stores) == 1 else 'their'
+        text = f'found no room in {filled} for the {wording.goods(left)} waiting in {owner} buildings.'
+        notice = (
+            f'Nothing was collected: {filled} {is_full}. {wording.goods(left).capitalize()} stayed in the buildings.'
+        )
     _log(tournament, tribe['id'], user.pk, text, 'work')
     return notice
 
