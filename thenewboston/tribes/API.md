@@ -6,19 +6,19 @@ The replacement is local development only until the explicit [cutover procedure]
 
 ## Setup and geography
 
-Administrators create a tournament with title, cover, starts_at, ends_at (default seven days), max_players and balance_settings. They add reusable country templates and enroll/assign users to their real country before kickoff. Starting assignments are free. At kickoff every country gets its town on its capital plot: a finished house for every starting citizen, one warehouse, one food store, one treasury, one shipping depot, one marketplace and one town hall. The capital is chosen then, as the home land plot nearest the middle of the home land that has clear ground for the six country buildings, and never changes; each country carries it as `capital_id`. The town stands clear of mineral veins, and what the capital has no ground for stands on the rest of the home land. A tournament already under way when a town building is added to the rules gives each country that building the next time it advances: on its capital while that has clear ground for it, and on the rest of its home land otherwise. Administrators cannot appoint leaders. Once anyone has voted, starts_at, ends_at, election_count and election_seconds are locked; other settings stay editable until kickoff. A country with no players at kickoff is left out of the tournament. The country templates currently cover US, IN, PH, DE, NG, CN, GB, BR, CA and VE.
+Administrators create a tournament with title, cover, starts_at, ends_at (default seven days), max_players and balance_settings. They add reusable country templates and enroll/assign users to their real country before kickoff. Starting assignments are free. At kickoff every country gets its town on its capital plot: a finished house for every starting citizen, one warehouse, one food store, one treasury, one shipping depot, one marketplace and one town hall. The capital is chosen then, as the home land plot nearest the middle of the home land that has clear ground for the six country buildings, and never changes; each country carries it as `capital_id`. The town stands clear of mineral veins, and what the capital has no ground for stands on the rest of the home land. A tournament already under way when a town building is added to the rules gives each country that building the next time it advances: on its capital while that has clear ground for it, and on the rest of its home land otherwise. Administrators cannot appoint leaders. Once anyone has voted, starts_at, ends_at, election_count and election_seconds are locked; other settings stay editable until kickoff. A country with no players at kickoff is left out of the tournament. The 21 country templates cover US, IN, PH, DE, NG, CN, GB, BR, CA, VE, RU, UA, IL, PS, EG, CL, CD (DR Congo), GN, NE (Niger), KZ and AU.
 
 `countries.py` contains each country's coarse geographic polygon, starting size, terrain shares, richness and deposit capacities. The connected 72×36 world uses five-degree plots and schematic coastlines, not surveyed political boundaries. Nonparticipating countries remain unclaimed land. Island countries include intervening sea and nearby unclaimed islands; fish-fed countries start with coastal fishing grounds. Combat uses Chebyshev distance in **plots**, across both land and sea. Land cannot be captured.
 
-A plot contains 16×16 tiles generated from its private immutable tournament seed and template. `PlotState` stores only mutable deposit balances and placed/reserved buildings; tile arrays never enter the tournament JSON. Terrain is public; the seed is private. Citizens can inspect every deposit in their own country's land: what it holds, what it began with, how fast it grows back and what draws on it. The deposits of other countries and of unclaimed land stay private. A construction reservation does not disclose yield. Completed mines expose output and approximate remaining lifetime.
+A plot contains 16×16 tiles generated from its private immutable tournament seed and template. `PlotState` stores only mutable deposit balances and placed/reserved buildings; tile arrays never enter the tournament JSON. Terrain is public; the seed is private. Citizens can inspect every deposit in their own country's land: what it holds, what it began with, how fast it grows back and what draws on it. Resource types are public on all plots, including unclaimed land; remaining quantities and competing gatherers remain private to the holder. A construction reservation does not disclose yield. Completed mines expose output and approximate remaining lifetime.
 
-Suggested values remain subject to local playtesting. The stronger defense chosen for the bombard is a 400-point fortress. Weapon ranges are 1–3 plots; footprints are 2×2 or 3×3 tiles. The catalog's `defense_sizes` gives each defense's footprint: a barricade and a stone wall each cover a single tile, so ones of a kind on neighbouring tiles form one line, while a fortress covers 2×2. Country area, travel time and trade balance need larger human playtests before launch.
+Suggested values remain subject to local playtesting. The stronger defense chosen for the bombard is a 400-point fortress. Weapon ranges are 1–10 plots, with unlimited range for the nuclear missile; footprints are 2×2 or 3×3 tiles. The catalog's `defense_sizes` gives each defense's footprint: a barricade and a stone wall each cover a single tile, so ones of a kind on neighbouring tiles form one line, while a fortress covers 2×2. Country area, travel time and trade balance need larger human playtests before launch.
 
 ## Read endpoints
 
 - `GET /catalog`: rules without selecting or creating a tournament.
 - `GET /tournaments?before=<id>`: up to 100 non-retired tournament summaries.
-- `GET /state?tournament_id=<id>`: current public world plus the viewer's private country/pack data. Each plot of the viewer's own country also carries `resources`, the number of its tiles holding each resource (`{timber: 48, wheat: 32, ...}`, 256 tiles in all), and `gathering`, a comparison of available supply, competition and estimated yield by resource (see below). Neither field is supplied for other countries or to spectators.
+- `GET /state?tournament_id=<id>`: current public world plus the viewer's private country/pack data. Each plot carries `resources`, the number of its tiles holding each resource (`{timber: 48, wheat: 32, ...}`, 256 tiles in all). The viewer's own plots additionally carry `gathering`, a comparison of available supply, competition and estimated yield by resource (see below). Gathering previews are not supplied for other countries or to spectators.
 - `GET /plots/<plot_id>?tournament_id=<id>`: `{plot,tile_size,tiles:[{x,y,terrain}],buildings:[...],deposits}`. `deposits` is null unless the viewer is a citizen of the country that holds the plot (see Plot deposits below).
 - `GET /activity?tournament_id=<id>&before=<id>`: private country activity, `{results,next_before}`. Each entry is `{id,tribe_id,user_id,username,avatar,text,topic,created_at}`. An entry a player caused has their `user_id`, and its `text` is what they did, starting with a verb in lower case, to be shown after their name (`queued a barricade on Land (17, 11).`). An entry nobody caused has a null `user_id` and a `text` that is a sentence of its own. `topic` is `work`, `stores`, `market`, `land` or `tribe` (the country itself), so the record can be narrowed without reading its words. Texts name plots as the map does (`Land (17, 11)`, counted from 1) and countries by name, never by ID.
 - `GET /trades?tournament_id=<id>&before=<id>`: the public log of the market, open to everyone, signed in or not. Fifty trades a page, newest first: `{results,next_before,count,volume}`, where `count` is the number of trades in the whole tournament and `volume` the TNB they moved. Each trade is `{id,item,quantity,price,total,buyer,seller,created_at}`: `price` is the TNB paid for each one and `total` for all of them. `buyer` and `seller` are each `{user_id,username,avatar,tribe_id,account}`; `account` is `personal` when the player's own pack and wallet took part and `tribe` when their country's warehouse or food store and its treasury did, and `tribe_id` is the country the player traded for or belonged to when they listed. `seller` is null for the opening market. A country's side names the citizen who filled or listed it, except in trades made before the log existed, which were read back from the country records: those name no citizen behind a country's own listing (`user_id` null).
@@ -177,3 +177,62 @@ Run `scripts/tribes-local -m pytest thenewboston/tribes/tests thenewboston/game_
 `tribes_work_completed` is written to the existing analytics outbox once per `(tournament_id, job_id)`, both when background production advances and when a command ends work. It retains the worker's identity and `activity_type: background`, without borrowing a polling player's identity or browser session. Cancellation stays a `tribes_action_succeeded` event with `action: cancel_job`; it never becomes a completion.
 
 Completion properties are `tournament_id`, `job_id`, `work_kind` (`gather`, `craft`, `build`, `upgrade`, `settle`), `completion_outcome` (`finished`, `pack_full`), `item` (a catalog identifier, or `land`), `quantity_produced` (actual completed units), `planned_duration_seconds` and `actual_duration_seconds`. Durations measure work time and exclude the queue wait. Planned duration is preserved when a full pack or paid finish ends work early; paid completion of unstarted work has zero actual duration. Existing live jobs keep their original scheduled duration before an early finish rewrites it. Unknown work/item categories use `unknown`; raw jobs, messages and command payloads are never analytics properties. Repeated polling, command retries and outbox delivery retries keep the same event identity.
+
+
+## Research and weapon eras (#506)
+
+New tournaments begin with Start recipes. Each country can build one school, upgrade through School 1–3 and
+University 1–3 (one `school` entity with levels 1–6), and keep learned recipes for the rest of the tournament.
+The school cannot be demolished or attacked. `queue_job` with `kind: research`, `item`, and `source: tribe|personal`
+reserves one prototype's recipe ingredients. Any citizen can queue it; one queued or working research job is allowed
+per country. The school level and knowledge of every crafted ingredient are checked when queuing. Research uses
+the citizen's existing queue, can be cancelled with unused materials refunded, and completes through the existing
+transactional sweep. Completion announces the new recipe in every country's record. It cannot be hurried with TNB.
+
+`tribe.known_recipes` lists public recipe knowledge. `tribe.research` reports the school and level, the owner’s current
+research job, and each recipe’s missing prerequisites and research eligibility. Every recipe carries `research_level` (0 means Start; 1–6 follow the school levels).
+`catalog.research_levels` supplies display labels. `balance_settings.research_seconds` sets six research durations,
+and `school_costs` maps string levels `1`–`6` to construction/upgrade ingredients. Defaults are 1, 2, 4, 6, 8 and
+12 hours. Construction and crafting reject unknown recipes. Repairing or rearming existing equipment remains possible.
+
+A researched factory is an upgrade of the existing workshop (`queue_job`, `kind: upgrade`, `item: factory`,
+`building_id`, `plot_id`). The factory continues to provide workshop recipes. Industrial recipes require the
+catalog's named facility, and shipyards need coastal land. Every five fuel produced across batches yields one sulfur;
+the country retains the fractional progress. `nuclear_projects` publicly lists unfinished nuclear warhead and weapon
+jobs with their country, item, start and completion times, without exposing their inputs or owner inventories.
+
+Every weapon has `category`, `fire`, `nuclear` and `unlimited_range`. `catalog.defense_categories` lists what each
+defense stops; `burns` lists wooden defenses and `fallout_shelters` lists nuclear-only protection. Mixed attacks resolve
+Ground, Artillery, Sea, Air, then Missile, with stable weapon IDs within each category. Matching defenses lose health
+weakest first; fire ignores wooden defenses. Fallout shelters absorb nuclear damage only, after category defenses.
+The remaining nuclear damage hits every finished weapon and raw-resource production building on the target plot.
+It does not spread to neighboring plots. Schools, houses, town buildings and industrial crafting facilities remain
+untargetable. `forecast.targets` lists each affected entity's health, damage and remaining health. `landed` and `score`
+are total actual target damage and can exceed `sent` for an area attack. Forecasts and landing share one resolver.
+The existing two-hours-per-plot travel time also applies to Air and Missile; unlimited range removes the range check,
+not the tournament deadline.
+
+## Restricted deposits and uranium
+
+`catalog.resource_origins` defines the selective game origins, independent of which countries participate.
+Flint and clay are widespread; scarce resources appear only in the specified regions. Exactly eight uranium patches
+exist: two in Canada and one each in Germany, Russia, Ukraine, Niger, Kazakhstan and Australia. An omitted country
+retains its deposits on unclaimed land. Nuclear recipes require at least four geographic origins (including tin for
+school progression); the tests exhaustively check this invariant. These are fictional balance allocations inspired
+by geography, not a complete inventory of real-world deposits.
+
+Uranium never uses ordinary continuous gathering rates. Hand searches roll once per accumulated working hour at
+5%; mines roll at 10% at level 1, increasing five percentage points per level through 30%. Each unsuccessful hour
+adds one percentage point, capped at 100%, and a find resets it. Hand search progress persists per citizen and plot
+across jobs; mine progress persists on the building. Full packs, full mines, exhausted deposits and knocked-out mines
+do not roll. A find consumes one ore from the shared plot supply, records the discovery, and increments the country's
+`uranium_finds` counter for the client discovery sound. Private-seed deterministic rolls make frequent polling and
+lazy catch-up agree. Previews do not draw rolls.
+
+Gathering, mine and supply previews include `chance_based`, `chance_per_hour`, `base_chance_per_hour`, `empty_hours`
+and `expected_hours` (the reciprocal of the base chance, before bad-luck protection). Chance values are fractions,
+for example `0.05`, not percentages. The UI shows the chance instead of a guaranteed hourly yield.
+
+New tournaments set `resource_geography: 1`. Already-running tournaments keep their original terrain and deposits,
+so existing mines remain on their resource. They retain knowledge of all recipes available before this feature;
+newly created tournaments use the complete progression and geography. No destructive data migration is required.

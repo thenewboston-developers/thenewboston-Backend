@@ -2,6 +2,19 @@
 
 import math
 
+from .progression import (
+    BURNS,
+    CATEGORIES,
+    DEFENSE_CATEGORIES,
+    FALLOUT_SHELTERS,
+    INDUSTRIAL_BUILDINGS,
+    RESEARCH_LEVELS,
+    RESOURCE_ORIGINS,
+    RESOURCE_RESEARCH_LEVELS,
+    URANIUM_PATCHES,
+    extend_catalog,
+)
+
 QUEUE_SECONDS = 86400
 TILE_SIZE = 16
 # What a pack holds at level one. A citizen makes their own pack bigger with leather: each level after the first adds
@@ -17,7 +30,9 @@ FOOD_PER_MEMBER_DAY = 3
 IMMIGRATION_PER_MEMBER = 20
 STARTING_FOOD_DAYS = 3
 FINITE = {'iron_ore', 'coal', 'stone', 'oil'}
-RESOURCES = ('timber', 'stone', 'iron_ore', 'coal', 'wheat', 'animal_hide', 'fish', 'oil')
+BASE_RESOURCES = ('timber', 'stone', 'iron_ore', 'coal', 'wheat', 'animal_hide', 'fish', 'oil')
+RESOURCES = (*BASE_RESOURCES, *RESOURCE_RESEARCH_LEVELS)
+FINITE |= set(RESOURCE_RESEARCH_LEVELS) - {'latex'}
 LAND = {
     'forest': {'resource': 'timber', 'price': 100},
     'rock': {'resource': 'stone', 'price': 100},
@@ -29,6 +44,9 @@ LAND = {
     'oil_field': {'resource': 'oil', 'price': 100},
     'frozen': {'resource': 'animal_hide', 'price': 100},
 }
+for _resource in RESOURCE_RESEARCH_LEVELS:
+    LAND[f'{_resource}_deposit' if _resource != 'latex' else 'rubber_grove'] = {'resource': _resource, 'price': 100}
+
 UNITS = {
     'battering_ram': {'damage': 8, 'range': 1, 'size': 2, 'sea': False},
     'scorpion': {'damage': 12, 'range': 2, 'size': 2, 'sea': False},
@@ -105,6 +123,10 @@ RECIPES = {
 }
 for _building in BUILDINGS:
     RECIPES[_building] = {'inputs': {'timber': 20, 'stone': 20}, 'seconds': 3600, 'facility': None}
+LEGACY_RECIPES = frozenset(RECIPES)
+extend_catalog(BUILDINGS, RECIPES, UNITS, DEFENSES, DEFENSE_SIZES)
+FACILITIES = (*FACILITIES, *INDUSTRIAL_BUILDINGS, 'school')
+FASTER_BY_LEVEL = (*FASTER_BY_LEVEL, *INDUSTRIAL_BUILDINGS)
 # What stands on a tile is built on that tile. Everything else a recipe makes is goods, crafted into a pack or store.
 PLACED = (*BUILDINGS, *UNITS, *DEFENSES)
 CRAFTED = [item for item in RECIPES if item not in PLACED]
@@ -114,7 +136,9 @@ REACTIONS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉', '
 # A message can show this many pictures, and a conversation can keep this many of its messages pinned
 MAX_MESSAGE_IMAGES = 10
 MAX_PINNED_MESSAGES = 10
-OPENING_STOCK = {item: (100, 2 if item not in ('oil', 'iron_ore') else 4) for item in RESOURCES}
+OPENING_STOCK = {
+    item: (100, 2 if item not in ('oil', 'iron_ore') else 4) for item in (*BASE_RESOURCES, 'flint', 'clay')
+}
 
 
 def distance(a, b):
@@ -159,6 +183,14 @@ def catalog(balance=None):
         'units': UNITS,
         'defenses': DEFENSES,
         'defense_sizes': DEFENSE_SIZES,
+        'defense_categories': DEFENSE_CATEGORIES,
+        'burns': sorted(BURNS),
+        'fallout_shelters': sorted(FALLOUT_SHELTERS),
+        'categories': list(CATEGORIES),
+        'research_levels': list(RESEARCH_LEVELS),
+        'resource_research_levels': {item: RESOURCE_RESEARCH_LEVELS.get(item, 0) for item in RESOURCES},
+        'resource_origins': RESOURCE_ORIGINS,
+        'uranium_patches': URANIUM_PATCHES,
         'buildings': BUILDINGS,
         'facilities': list(FACILITIES),
         'faster_by_level': list(FASTER_BY_LEVEL),

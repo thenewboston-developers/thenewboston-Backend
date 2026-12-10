@@ -3,14 +3,16 @@
 import hashlib
 import math
 import random
+from functools import lru_cache
 from types import MappingProxyType, SimpleNamespace
 
 from rest_framework.exceptions import ValidationError
 
 from . import combat, wording
-from .countries import COUNTRIES
+from .countries import COUNTRIES, world_plots
 from .models import PlotState
-from .rules import BUILDINGS, DEFENSE_SIZES, FINITE, LAND, RESOURCES, TILE_SIZE, TOWN, UNITS
+from .progression import RESOURCE_ORIGINS, URANIUM_PATCHES
+from .rules import BASE_RESOURCES, BUILDINGS, DEFENSE_SIZES, FINITE, LAND, TILE_SIZE, TOWN, UNITS
 
 # Ground named like water rather than like a field: "on rock", never "on a rock"
 UNCOUNTED = {'forest', 'rock', 'grass', 'wilderness', 'water'}
@@ -23,7 +25,13 @@ def layout(tournament, plot):
     """
     if not hasattr(tournament, '_tile_layouts'):
         tournament._tile_layouts = {}
-    key = (tournament.state['world_seed'], plot['id'], plot.get('country_code'), plot['terrain'])
+    key = (
+        tournament.state['world_seed'],
+        plot['id'],
+        plot.get('country_code'),
+        plot['terrain'],
+        tournament.state.get('resource_geography', 0),
+    )
     if key not in tournament._tile_layouts:
         tiles, supplies = _generate_layout(tournament, plot)
         tournament._tile_layouts[key] = (
@@ -33,38 +41,84 @@ def layout(tournament, plot):
     return tournament._tile_layouts[key]
 
 
-def patches(tournament, plot):
-    """The sixteen patches of four by four tiles a plot's ground is laid out in, as (column, row, resource, richness,
-    amount), in the order they are drawn from the plot's seed.
+@lru_cache(maxsize=64)
+def geographic_deposits(seed):
+    """Guaranteed deposits on geographic land, independent of participating countries.
 
-    A patch only says where a resource lies. What the plot holds of a resource is one supply, shared by all of that
-    resource's patches.
+    Uranium is drawn only here, exactly eight separate patches. Other scarce
+    resources additionally use their country's normal random patch distribution.
+    The first habitation cells and the two widespread-resource cells stay clear.
+    """
+    plots = world_plots([])
+    deposits = {}
+    for code, template in COUNTRIES.items():
+        homes = [p['id'] for p in plots if p['country_code'] == code and p['terrain'] == 'land']
+        reserved = {0, 14, 15} | ({1, 4, 5} if template['starting_size'] == 1 else set())
+        locations = [(plot_id, index) for plot_id in homes for index in range(16) if index not in reserved]
+        rng = random.Random(hashlib.sha256(f'{seed}:deposits:{code}'.encode()).hexdigest())
+        rng.shuffle(locations)
+        resources = [
+            resource for resource, origins in RESOURCE_ORIGINS.items() if code in origins and resource != 'uranium_ore'
+        ]
+        resources.extend(['uranium_ore'] * URANIUM_PATCHES.get(code, 0))
+        uranium_plots = set()
+        for resource in resources:
+            # Canada gets two independently usable plot supplies, never two patches
+            # collapsed into the same plot's shared uranium supply.
+            location = next(
+                i
+                for i, (plot_id, _) in enumerate(locations)
+                if resource != 'uranium_ore' or plot_id not in uranium_plots
+            )
+            plot_id, index = locations.pop(location)
+            deposits.setdefault(plot_id, {})[index] = resource
+            if resource == 'uranium_ore':
+                uranium_plots.add(plot_id)
+    return deposits
+
+
+def patches(tournament, plot):
+    """Sixteen four-by-four patches, with one shared supply per plot/resource.
+
+    Older tournaments retain their original deterministic terrain. New tournaments
+    opt into the expanded geography at creation, so standing mines never move.
     """
     seed = int(hashlib.sha256(f'{tournament.state["world_seed"]}:{plot["id"]}'.encode()).hexdigest()[:16], 16)
     rng = random.Random(seed)
-    template = COUNTRIES.get(plot.get('country_code'))
+    code = plot.get('country_code')
+    template = COUNTRIES.get(code)
     if template is None:
         template = {
-            'terrain_shares': {r: 1 for r in RESOURCES if r != 'fish'},
-            'richness': {r: [0.2, 1.2] for r in RESOURCES},
-            'deposit_capacity': {r: 3000 for r in RESOURCES},
+            'terrain_shares': {r: 1 for r in BASE_RESOURCES if r != 'fish'},
+            'richness': {r: [0.2, 1.2] for r in BASE_RESOURCES},
+            'deposit_capacity': {r: 3000 for r in BASE_RESOURCES},
             'food': 'wheat',
         }
+    expanded = tournament.state.get('resource_geography', 0) >= 1
+    choices = [r for r in BASE_RESOURCES if r != 'fish']
+    weights = [template['terrain_shares'][r] for r in choices]
+    deposits = {}
+    if expanded and plot['terrain'] != 'sea':
+        scarce = [
+            resource for resource, origins in RESOURCE_ORIGINS.items() if code in origins and resource != 'uranium_ore'
+        ]
+        choices.extend(scarce)
+        weights.extend([0.04] * len(scarce))
+        deposits = geographic_deposits(tournament.state['world_seed']).get(plot['id'], {})
     drawn = []
     for cy in range(4):
         for cx in range(4):
             if plot['terrain'] == 'sea':
                 resource = 'fish'
             else:
-                choices = [r for r in RESOURCES if r != 'fish']
-                weights = [template['terrain_shares'][r] for r in choices]
                 resource = rng.choices(choices, weights)[0]
+                if expanded:
+                    resource = {14: 'flint', 15: 'clay', **deposits}.get(cy * 4 + cx, resource)
                 if cx == cy == 0 or (template.get('starting_size') == 1 and cx < 2 and cy < 2):
-                    # Every land plot has renewable terrain suitable for homes. A one-plot country also needs
-                    # three clear patches for its town and a fourth for its first houses.
                     resource = 'wheat' if template.get('food') == 'wheat' else 'animal_hide'
-            richness = rng.uniform(*template['richness'][resource])
-            drawn.append((cx, cy, resource, richness, int(template['deposit_capacity'][resource] * richness)))
+            richness = rng.uniform(*template['richness'].get(resource, [0.2, 1.2]))
+            capacity = template['deposit_capacity'].get(resource, 3000)
+            drawn.append((cx, cy, resource, richness, int(capacity * richness)))
     return drawn
 
 
@@ -110,12 +164,29 @@ def _generate_layout(tournament, plot):
     return tiles, supplies
 
 
-def resources(tournament, plot):
-    """Count a plot's tiles by the resource they hold. Terrain is public; supplies are told to the holder alone."""
+@lru_cache(maxsize=16384)
+def _resource_counts(seed, geography, plot_id, code, terrain):
+    # World previews need sixteen patch draws, not 256 tile dictionaries per plot.
+    # Cache only immutable inputs/results; callers receive their own small dict.
+    tournament = SimpleNamespace(state={'world_seed': seed, 'resource_geography': geography})
+    plot = {'id': plot_id, 'country_code': code, 'terrain': terrain}
     counts = {}
-    for tile in layout(tournament, plot)[0]:
-        counts[tile['resource']] = counts.get(tile['resource'], 0) + 1
-    return counts
+    for _, _, resource, _, _ in patches(tournament, plot):
+        counts[resource] = counts.get(resource, 0) + 16
+    return tuple(counts.items())
+
+
+def resources(tournament, plot):
+    """Public terrain counts without constructing tiles or revealing supply amounts."""
+    return dict(
+        _resource_counts(
+            tournament.state['world_seed'],
+            tournament.state.get('resource_geography', 0),
+            plot['id'],
+            plot.get('country_code'),
+            plot['terrain'],
+        )
+    )
 
 
 def supply(tournament, plot, resource):
@@ -138,9 +209,16 @@ def validate_placement(tournament, plot, item, x, y, row, excluding=None):
     size = footprint(item)
     if type(x) is not int or type(y) is not int or not (0 <= x <= TILE_SIZE - size and 0 <= y <= TILE_SIZE - size):
         raise ValidationError('Choose tiles inside this plot.')
-    sea = item == 'war_galley' or item == 'dock'
+    sea = UNITS.get(item, {}).get('sea', False) or item in ('dock', 'sea_mines')
     if sea != (plot['terrain'] == 'sea'):
-        raise ValidationError('Docks and war galleys need sea. Every other building, weapon and defense needs land.')
+        raise ValidationError(
+            'Ships, docks and sea mines need sea. Every other building, weapon and defense needs land.'
+        )
+    if BUILDINGS.get(item, {}).get('coast_only') and not any(
+        p['terrain'] == 'sea' and max(abs(p['x'] - plot['x']), abs(p['y'] - plot['y'])) == 1
+        for p in tournament.state.get('plots', [])
+    ):
+        raise ValidationError('A shipyard needs a coastal land plot.')
     for entity in row.buildings:
         if entity['id'] == excluding:
             continue
@@ -246,6 +324,12 @@ def public_building(tournament, plot, entity, row, own):
     if tribe and tribe['hungry'] and source and source['resource'] not in ('wheat', 'fish'):
         rate *= 0.5
     result.update(rate=round(rate, 2), capacity=100 * entity['level'])
+    if entity['item'] == 'uranium_mine':
+        from . import uranium
+
+        result.update(uranium.odds(entity, level=entity['level']))
+        rate = 0
+        result['rate'] = 0
     result['remaining_seconds'] = (
         round(row.supplies.get(source['resource'], source['capacity']) / rate * 3600)
         if source and not source['renewable'] and rate

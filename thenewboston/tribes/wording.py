@@ -7,7 +7,48 @@ barricade."). An entry nobody caused is a sentence of its own ("The tournament b
 from .rules import BUILDINGS, DEFENSES, FOOD, UNITS
 
 # Goods counted like water rather than like apples: "10 lumber", never "10 lumbers"
-MASS = {'bread', 'coal', 'fish', 'iron_ore', 'leather', 'lumber', 'oil', 'smoked_fish', 'stone', 'timber', 'wheat'}
+MASS = {
+    'bread',
+    'coal',
+    'fish',
+    'iron_ore',
+    'leather',
+    'lumber',
+    'oil',
+    'smoked_fish',
+    'stone',
+    'timber',
+    'wheat',
+    'flint',
+    'clay',
+    'copper',
+    'tin',
+    'saltpeter',
+    'sulfur',
+    'latex',
+    'bauxite',
+    'rare_earths',
+    'tantalum',
+    'beryllium',
+    'uranium_ore',
+    'pitch',
+    'bronze',
+    'charcoal',
+    'gunpowder',
+    'iron_shot',
+    'steel',
+    'aluminum',
+    'cement',
+    'concrete',
+    'fuel',
+    'rubber',
+    'copper_wire',
+    'barbed_wire',
+    'plastic',
+    'rocket_fuel',
+    'yellowcake',
+    'enriched_uranium',
+}
 # What an entry is about. The record can be narrowed to one of these.
 TOPICS = ('work', 'stores', 'market', 'land', 'tribe')
 HUNGRY = (
@@ -81,10 +122,15 @@ def goods(amounts):
 def job(work, plot=None, level=None):
     """What a job is, as the thing that was queued, cancelled or paid for."""
     item, kind = work['item'], work['kind']
+    if kind == 'gather' and item == 'uranium_ore':
+        hours = work.get('planned_duration_seconds', work['quantity'] * 360) / 3600
+        return f'searching for uranium ore for {hours:g} {"hour" if hours == 1 else "hours"}'
     if kind == 'gather':
         return f'gathering {amount(item, work.get("expected_amount", work["quantity"]))}'
     if kind == 'settle':
         return f'the claim on {plot_name(plot)}' if plot else 'a land claim'
+    if kind == 'research':
+        return f'research into {name(item)}'
     # Only what stands on a tile is somewhere: goods made by hand have no place, and the country has one furnace
     # and one workshop
     where = f' on {plot_name(plot)}' if plot else ''
@@ -103,6 +149,8 @@ def finished(work, plot=None, level=None):
     where = f' on {plot_name(plot)}' if plot else ''
     if kind == 'settle':
         return f'settled {plot_name(plot)}. It now belongs to the country.' if plot else 'settled new land.'
+    if kind == 'research':
+        return f'finished researching {name(item)}. The whole country now knows the recipe.'
     if kind in ('repair', 'rearm'):
         return f'{"repaired" if kind == "repair" else "re-armed"} the {name(item)}{where}.'
     if kind == 'upgrade':
@@ -111,7 +159,9 @@ def finished(work, plot=None, level=None):
         return f'built {a(item)}{where}.'
     if work['completed']:
         return f'{"gathered" if kind == "gather" else "crafted"} {amount(item, work["completed"])}.'
-    # Only a gather can end with nothing: the ground it worked had run dry
+    if item == 'uranium_ore':
+        return 'finished searching for uranium ore without a find.'
+    # Only an ordinary gather can end with nothing because the ground it worked had run dry
     return f'finished gathering {plural(item)}. There {"was" if item in MASS else "were"} none left to gather.'
 
 

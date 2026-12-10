@@ -34,7 +34,7 @@ from thenewboston.product_analytics.tribes import (
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
-from . import awards, combat, unread, wording, world
+from . import awards, combat, research, unread, uranium, wording, world
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
 from .images import prepare_cover_image, prepare_message_image
@@ -57,6 +57,7 @@ from .rules import (
     FACILITIES,
     FOOD,
     FOOD_PER_MEMBER_DAY,
+    LEGACY_RECIPES,
     MAX_BUILDING_LEVEL,
     MAX_MESSAGE_IMAGES,
     MAX_PACK_LEVEL,
@@ -675,6 +676,8 @@ def mark_messages_read(user, tournament_id, tribe_id, message_id, request=None):
 
 def new_state():
     return {
+        'resource_geography': 1,
+        'research_version': 1,
         'world_seed': secrets.token_hex(32),
         'next_id': 1,
         'tribes': [],
@@ -766,7 +769,8 @@ def _site(tournament, tribe, item):
         (
             (plot, entity)
             for plot, _, entity in _entities(tournament, tribe['id'])
-            if entity['item'] == item and entity['status'] != 'constructing'
+            if (entity['item'] == item or (item == 'workshop' and entity['item'] == 'factory'))
+            and entity['status'] != 'constructing'
         ),
         (None, None),
     )
@@ -927,6 +931,7 @@ def create_country(tournament_id, *, country_code, actor):
         'shelter': 0,
         'hungry': False,
         'starting_population': 0,
+        'known_recipes': [],
         'emblem': country_code,
         'emblem_image': None,
         'description': '',
@@ -1209,6 +1214,8 @@ def _harvest_groups(tournament, start, *, read_only=False):
         if room <= 1e-8:
             continue
         resource = supply['resource']
+        if resource == 'uranium_ore':
+            continue
         hunger = 0.5 if countries[plot['tribe_id']]['hungry'] and resource not in ('wheat', 'fish') else 1
         group(plot['id'], resource)['consumers'].append(
             {
@@ -1225,6 +1232,8 @@ def _harvest_groups(tournament, start, *, read_only=False):
             continue
         room = _gather_room(tournament, countries[job['tribe_id']], job)
         if room <= 1e-8:
+            continue
+        if job['item'] == 'uranium_ore':
             continue
         inventory = tournament.state['players'][str(job['user_id'])]['inventory']
         group(job['plot_id'], job['item'])['consumers'].append(
@@ -1256,12 +1265,98 @@ def _share_groups(groups, seconds):
     }
 
 
+def _uranium_consumers(tournament, start, *, read_only=False):
+    consumers = []
+    for plot, row, entity in _entities(tournament):
+        if entity['item'] != 'uranium_mine' or entity['status'] == 'constructing' or not combat.health(entity):
+            continue
+        supply = world.supply_for(tournament, plot, entity)
+        if not supply or entity['stored'] >= 100 * entity['level']:
+            continue
+        if row.supplies.get('uranium_ore', supply['capacity']) < 1:
+            continue
+        consumers.append(
+            {
+                'plot': plot,
+                'row': row,
+                'tracker': entity,
+                'entity': entity,
+                'identity': f'mine:{entity["id"]}',
+                'level': entity['level'],
+            }
+        )
+    for job in tournament.state['jobs']:
+        if job['kind'] != 'gather' or job['item'] != 'uranium_ore' or job['status'] not in ('queued', 'working'):
+            continue
+        if not parse_datetime(job['start_at']) <= start < parse_datetime(job['end_at']):
+            continue
+        tribe = _find(tournament.state['tribes'], job['tribe_id'], 'Country')
+        if _gather_room(tournament, tribe, job) < 1:
+            continue
+        plot = _plot(tournament, job['plot_id'])
+        supply = world.supply(tournament, plot, 'uranium_ore')
+        row = _world_rows(tournament).get(plot['id']) if read_only else _plot_row(tournament, plot['id'])
+        if not supply or (row.supplies.get('uranium_ore', supply['capacity']) if row else supply['capacity']) < 1:
+            continue
+        player = tournament.state['players'][str(job['user_id'])]
+        tracker = (
+            player.get('uranium_searches', {}).get(str(plot['id']), {})
+            if read_only
+            else player.setdefault('uranium_searches', {}).setdefault(str(plot['id']), {})
+        )
+        consumers.append(
+            {
+                'plot': plot,
+                'row': row,
+                'tracker': tracker,
+                'job': job,
+                'identity': f'gather:{job["user_id"]}:{plot["id"]}',
+                'level': None,
+            }
+        )
+    return consumers
+
+
+def _produce_uranium(tournament, consumers, seconds):
+    for consumer in sorted(consumers, key=lambda c: c['identity']):
+        plot, row = consumer['plot'], consumer['row']
+        supply = world.supply(tournament, plot, 'uranium_ore')
+        remaining = row.supplies.get('uranium_ore', supply['capacity'])
+        if remaining < 1:
+            continue
+        if not uranium.advance(
+            consumer['tracker'],
+            seconds,
+            seed=tournament.state['world_seed'],
+            identity=consumer['identity'],
+            level=consumer['level'],
+        ):
+            continue
+        row.supplies['uranium_ore'] = remaining - 1
+        tribe = _find(tournament.state['tribes'], plot['tribe_id'], 'Country')
+        tribe['uranium_finds'] = tribe.get('uranium_finds', 0) + 1
+        if 'entity' in consumer:
+            consumer['entity']['stored'] += 1
+            user_id = None
+        else:
+            job = consumer['job']
+            user_id = job['user_id']
+            player = tournament.state['players'][str(user_id)]
+            _items(player['inventory'], 'uranium_ore', 1)
+            _items(player['production'], 'uranium_ore', 1)
+            job['completed'] += 1
+        _log(tournament, tribe['id'], user_id, f'found 1 uranium ore on {wording.plot_name(plot)}.', 'work')
+
+
 def _produce_harvest(tournament, start, end):
     """Harvest from `start` until `end`, or until a gatherer's pack fills if that comes first. Answers when it stopped.
 
     A gather ends the moment its pack is full, and the gatherer's next work starts then. Stopping the clock at that
     moment keeps the outcome the same however often the tournament is caught up.
     """
+    uranium_consumers = _uranium_consumers(tournament, start)
+    if uranium_consumers:
+        end = min(end, start + timedelta(seconds=min(uranium.seconds_to_roll(c['tracker']) for c in uranium_consumers)))
     groups = _harvest_groups(tournament, start)
     seconds = (end - start).total_seconds()
     left = _share_groups(groups, seconds)
@@ -1292,6 +1387,7 @@ def _produce_harvest(tournament, start, end):
                 _items(player['inventory'], entry['item'], amount)
                 entry['completed'] += amount
                 _items(player['production'], entry['item'], amount)
+    _produce_uranium(tournament, uranium_consumers, (end - start).total_seconds())
     return end
 
 
@@ -1321,7 +1417,11 @@ def _stop_full_gathers(tournament, at):
 
 def _complete_job(tournament, tribe, job):
     level = None
-    if job['kind'] == 'settle':
+    if job['kind'] == 'research':
+        tribe['known_recipes'] = sorted(research.known_recipes(tribe) | {job['item']})
+        for country in tournament.state['tribes']:
+            _log(tournament, country['id'], None, f'{tribe["name"]} can now make {_name(job["item"])}.', 'work')
+    elif job['kind'] == 'settle':
         plot = _find(tournament.state['plots'], job['plot_id'], 'Plot')
         plot['tribe_id'] = tribe['id']
         tournament.system_revenue += job['reserved_tnb']
@@ -1332,7 +1432,11 @@ def _complete_job(tournament, tribe, job):
         entity = _find(row.buildings, job['building_id'], 'Building')
         if job['kind'] == 'upgrade':
             before = combat.health(entity)
-            entity['level'] += 1
+            if job.get('upgrade_to'):
+                entity['item'] = job['upgrade_to']
+                entity['level'] = 1
+            else:
+                entity['level'] += 1
             level = entity['level']
             if before is not None:
                 entity['health'] = before + 50 if before else 0
@@ -1350,7 +1454,7 @@ def _complete_job(tournament, tribe, job):
             entity['armed'] = True
     if job['kind'] not in ('gather', 'craft'):
         job['completed'] = job['quantity']
-        if job['kind'] not in ('settle', 'repair', 'rearm'):
+        if job['kind'] not in ('settle', 'repair', 'rearm', 'research'):
             _items(tournament.state['players'][str(job['user_id'])]['production'], job['item'], 1)
     job['status'] = 'completed'
     job['reserved'] = {}
@@ -1391,6 +1495,13 @@ def _produce_jobs(tournament, start, end):
                 _items(_inventory(tournament.state, tribe, job['user_id'], job['source']), job['item'], delta)
                 job['completed'] = produced
                 _items(tournament.state['players'][str(job['user_id'])]['production'], job['item'], delta)
+                if job['item'] == 'fuel':
+                    # Count across batches and citizens; splitting five fuel into five jobs never loses the sulfur.
+                    total = tribe.get('refinery_fuel_remainder', 0) + delta
+                    sulfur, tribe['refinery_fuel_remainder'] = divmod(total, 5)
+                    if sulfur:
+                        _items(_inventory(tournament.state, tribe, job['user_id'], job['source']), 'sulfur', sulfur)
+                        _items(tournament.state['players'][str(job['user_id'])]['production'], 'sulfur', sulfur)
         if end >= finishes:
             _complete_job(tournament, tribe, job)
 
@@ -1544,6 +1655,11 @@ def _advance(tournament, now):
         return
     if tournament.status == 'finished' or tournament.gameplay_retired_at:
         return
+    if not tournament.state.get('research_version'):
+        # Existing tournaments keep the recipes they could already make; new tournaments begin at the Start tier.
+        for tribe in tournament.state['tribes']:
+            tribe['known_recipes'] = sorted(research.known_recipes(tribe) | set(LEGACY_RECIPES))
+        tournament.state['research_version'] = 1
     watch = Watch(tournament)
     starting = tournament.status == 'upcoming' and now >= tournament.starts_at
     if starting:
@@ -1591,6 +1707,57 @@ def sweep_tournaments():
     return {'processed': processed, 'failed': failed}
 
 
+def _queue_research(tournament, tribe, user, data, now):
+    item = _choice(data, 'item', RECIPES)
+    if item in research.known_recipes(tribe):
+        raise ValidationError('Your country already knows this recipe.')
+    plot, school = _site(tournament, tribe, 'school')
+    level = RECIPES[item].get('research_level', 0)
+    if school is None or school['level'] < level:
+        raise ValidationError(f'This recipe requires {research.level_name(level)}.')
+    missing = research.missing_prerequisites(tribe, item)
+    if missing:
+        raise ValidationError(f'Research the ingredients first: {", ".join(map(_name, missing))}.')
+    if any(
+        job['tribe_id'] == tribe['id'] and job['kind'] == 'research' and job['status'] in ('queued', 'working')
+        for job in tournament.state['jobs']
+    ):
+        raise ValidationError('Your country can research only one recipe at a time.')
+    source = _choice(data, 'source', ('personal', 'tribe'), 'tribe')
+    seconds = balance_for(tournament)['research_seconds'][level - 1]
+    waiting = [j for j in tournament.state['jobs'] if j['user_id'] == user.pk and j['status'] in ('queued', 'working')]
+    start = max([now, *[parse_datetime(j['end_at']) for j in waiting]])
+    end = start + timedelta(seconds=seconds)
+    if end > tournament.ends_at or (end - now).total_seconds() > QUEUE_SECONDS:
+        raise ValidationError('Research must finish before the tournament ends and within a 24-hour queue.')
+    inputs = RECIPES[item]['inputs'].copy()
+    inventory = _inventory(tournament.state, tribe, user.pk, source)
+    for ingredient, amount in inputs.items():
+        _items(inventory, ingredient, -amount, wording.store(source, ingredient, owner='your'))
+    job = {
+        'id': _id(tournament.state),
+        'user_id': user.pk,
+        'tribe_id': tribe['id'],
+        'kind': 'research',
+        'item': item,
+        'quantity': 1,
+        'completed': 0,
+        'planned_duration_seconds': seconds,
+        'plot_id': plot['id'],
+        'facility_id': school['id'],
+        'start_at': start.isoformat(),
+        'end_at': end.isoformat(),
+        'status': 'working' if start == now else 'queued',
+        'source': source,
+        'destination': None,
+        'reserved': inputs,
+        'reserved_tnb': 0,
+        'fraction': 0,
+    }
+    tournament.state['jobs'].append(job)
+    _log(tournament, tribe['id'], user.pk, f'queued research into {_name(item)}.', 'work')
+
+
 def _queue(tournament, tribe, user, data, now):
     """Queue gathering, crafting, building or an upgrade.
 
@@ -1598,7 +1765,9 @@ def _queue(tournament, tribe, user, data, now):
     weapon) is built on that tile. Gathered goods go into the gatherer's pack, and crafted goods back to the place
     their materials came from, so no work chooses where its output is delivered.
     """
-    kind = _choice(data, 'kind', ('gather', 'craft', 'build', 'upgrade', 'repair', 'rearm'))
+    kind = _choice(data, 'kind', ('gather', 'craft', 'build', 'upgrade', 'repair', 'rearm', 'research'))
+    if kind == 'research':
+        return _queue_research(tournament, tribe, user, data, now)
     if kind in ('repair', 'rearm'):
         return _queue_recovery(tournament, tribe, user, data, now)
     item = _choice(data, 'item', RESOURCES if kind == 'gather' else RECIPES) if kind != 'upgrade' else None
@@ -1615,21 +1784,34 @@ def _queue(tournament, tribe, user, data, now):
     entity = facility = None
     if kind == 'upgrade':
         entity = _find(row.buildings, _integer(data, 'building_id'), 'Building')
+        factory_conversion = entity['item'] == 'workshop' and data.get('item') == 'factory'
+        maximum_level = BUILDINGS.get(entity['item'], {}).get('max_level', MAX_BUILDING_LEVEL)
         if (
             entity['item'] not in BUILDINGS
             or entity['item'] in ('house', *UNLEVELLED)
             or entity['status'] != 'ready'
-            or entity['level'] >= MAX_BUILDING_LEVEL
+            or (entity['level'] >= maximum_level and not factory_conversion)
             or combat.health(entity) == 0
             or entity.get('recovery_job_id')
         ):
             raise ValidationError(
-                f'Choose a finished building below level five. Houses, {_named(UNLEVELLED)} do not upgrade.'
+                f'Choose a finished building below its maximum level. Houses, {_named(UNLEVELLED)} do not upgrade.'
             )
         item = entity['item']
         quantity = 1
         seconds = 3600 * entity['level']
         inputs = {key: value * entity['level'] for key, value in RECIPES[item]['inputs'].items()}
+        if item == 'school':
+            upgrade = research.school_upgrade(balance_for(tournament), entity['level'])
+            inputs, seconds = upgrade['inputs'].copy(), upgrade['seconds']
+            missing = sorted(key for key in inputs if key in RECIPES and key not in research.known_recipes(tribe))
+            if missing:
+                raise ValidationError(f'Research the upgrade ingredients first: {", ".join(map(_name, missing))}.')
+        elif factory_conversion:
+            if 'factory' not in research.known_recipes(tribe):
+                raise ValidationError('Research the factory before upgrading the workshop.')
+            item = 'factory'
+            inputs, seconds = RECIPES[item]['inputs'].copy(), RECIPES[item]['seconds']
     elif kind == 'gather':
         quantity = _integer(data, 'hours', maximum=24, default=1) * 10 if 'hours' in data else quantity
         seconds = quantity * 360
@@ -1641,6 +1823,14 @@ def _queue(tournament, tribe, user, data, now):
             raise ValidationError(
                 f'Every country has one {_name(item)}, on its capital since kickoff. Another cannot be built.'
             )
+        if item not in research.known_recipes(tribe):
+            raise ValidationError(
+                f'Research {_name(item)} at {research.level_name(RECIPES[item]["research_level"])} first.'
+            )
+        if item == 'factory':
+            raise ValidationError('Upgrade the workshop into a factory instead of building a separate factory.')
+        if item == 'workshop' and any(e['item'] == 'factory' for _, _, e in _entities(tournament, tribe['id'])):
+            raise ValidationError('Your factory already includes the country’s workshop.')
         if item in FACILITIES and any(e['item'] == item for _, _, e in _entities(tournament, tribe['id'])):
             raise ValidationError(f'Your country already has a {_name(item)}. It can have only one.')
         recipe = RECIPES[item]
@@ -1660,6 +1850,8 @@ def _queue(tournament, tribe, user, data, now):
         each = work_seconds(item, level)
         seconds = each * quantity
         inputs = {key: value * quantity for key, value in recipe['inputs'].items()}
+        if item == 'school':
+            inputs = balance_for(tournament)['school_costs']['1'].copy()
     waiting = [j for j in tournament.state['jobs'] if j['user_id'] == user.pk and j['status'] in ('queued', 'working')]
     start = max([now, *[parse_datetime(j['end_at']) for j in waiting]])
     end = start + timedelta(seconds=seconds)
@@ -1691,10 +1883,15 @@ def _queue(tournament, tribe, user, data, now):
             raise ValidationError('Choose a resource present on this plot.')
         carried = tournament.state['players'][str(user.pk)]['inventory']
         tool = 'axe' if item == 'timber' else 'pickaxe' if item in ('stone', 'iron_ore', 'coal') else None
-        job['expected_amount'] = quantity * (2 if tool and carried.get(tool, 0) else 1)
+        if item == 'uranium_ore':
+            job['chance_based'] = True
+        else:
+            job['expected_amount'] = quantity * (2 if tool and carried.get(tool, 0) else 1)
     elif kind == 'upgrade':
         entity['status'] = 'upgrading'
         job['building_id'] = entity['id']
+        if factory_conversion:
+            job['upgrade_to'] = 'factory'
     elif kind == 'build':
         x, y = _integer(data, 'tile_x', minimum=0, maximum=15), _integer(data, 'tile_y', minimum=0, maximum=15)
         world.validate_placement(tournament, plot, item, x, y, row)
@@ -1979,8 +2176,8 @@ def _manage_building(tournament, tribe, user, action, data, now):
     if action == 'demolish_building':
         _leader(tribe, user.pk)
         _movable(tournament, entity)
-        if entity['item'] in ('house', *TOWN):
-            raise ValidationError(f'Houses, {_named(TOWN)} cannot be demolished.')
+        if entity['item'] in ('house', 'school', *TOWN):
+            raise ValidationError(f'Houses, the school, {_named(TOWN)} cannot be demolished.')
         if entity['status'] != 'ready' or entity.get('listing_id'):
             raise ValidationError('Only what is finished and not listed for sale can be demolished.')
         if entity['item'] in FACILITIES and any(
@@ -2185,7 +2382,7 @@ def _attack_selection(tournament, tribe, user, data, now):
         ):
             raise ValidationError('Every weapon must be finished, armed, working, unlisted and owned by your country.')
         steps = distance(plot, target_plot)
-        if steps > UNITS[entity['item']]['range']:
+        if not UNITS[entity['item']].get('unlimited_range') and steps > UNITS[entity['item']]['range']:
             raise ValidationError('The target plot is outside a selected weapon’s range.')
         furthest = max(furthest, steps)
         weapons.append(
@@ -2209,7 +2406,7 @@ def _attack_selection(tournament, tribe, user, data, now):
         'distance': furthest,
         'lands_at': lands_at.isoformat(),
         'ammunition': ammunition,
-        **combat.forecast(sum(w['damage'] for w in weapons), target, target_row.buildings),
+        **combat.forecast(sum(w['damage'] for w in weapons), target, target_row.buildings, weapons=weapons),
     }
     return result, weapons
 
@@ -2267,7 +2464,7 @@ def _attack_forecast(tournament, attack):
                 'ammunition',
             )
         },
-        **combat.forecast(attack['sent'], target, row.buildings),
+        **combat.forecast(attack['sent'], target, row.buildings, weapons=attack['weapons']),
     }
 
 
@@ -2292,7 +2489,8 @@ def _land_attacks(tournament, until):
         row = _plot_row(tournament, attack['target_plot_id'])
         for hit in result['defenses']:
             _find(row.buildings, hit['id'], 'Defense')['health'] = hit['remaining']
-        _find(row.buildings, attack['target_id'], 'Target')['health'] = result['target_remaining']
+        for hit in result['targets']:
+            _find(row.buildings, hit['id'], 'Target')['health'] = hit['remaining']
         attack.update(status='landed', result=result)
         attacker = _find(tournament.state['tribes'], attack['attacker_id'], 'Country')
         target = _find(tournament.state['tribes'], attack['target_tribe_id'], 'Country')
@@ -2395,7 +2593,7 @@ def _trade(tournament, tribe, user, action, data):
             _leader(tribe, user.pk)
             if kind != 'sell' or account != 'tribe' or quantity != 1:
                 raise ValidationError('Weapons are sold by the country, one at a time.')
-            plot, row, entity = _unit(tournament, _integer(data, 'unit_id'))
+            plot, _row, entity = _unit(tournament, _integer(data, 'unit_id'))
             if (
                 plot['tribe_id'] != tribe['id']
                 or entity['item'] != item
@@ -2487,7 +2685,7 @@ def _fill(tournament, tribe, user, listing, quantity, account, data, wallets):
             _leader(tribe, user.pk)
             if account != 'tribe' or quantity != 1:
                 raise ValidationError('Weapons must be bought for the country.')
-            old_plot, old_row, entity = _unit(tournament, listing['unit_id'])
+            _old_plot, old_row, entity = _unit(tournament, listing['unit_id'])
             plot = _owned_plot(state, tribe['id'], _integer(data, 'plot_id'))
             row = _plot_row(tournament, plot['id'])
             x, y = _integer(data, 'tile_x', minimum=0, maximum=15), _integer(data, 'tile_y', minimum=0, maximum=15)
@@ -2639,7 +2837,8 @@ def _upgrade_pack(tournament, tribe, user, data):
         tournament,
         tribe['id'],
         user.pk,
-        f'upgraded their pack to level {level + 1} with {wording.goods(cost)} from {wording.store(source, list(cost))}. '
+        f'upgraded their pack to level {level + 1} with {wording.goods(cost)} '
+        f'from {wording.store(source, list(cost))}. '
         f'It now holds {holds}.',
         'stores',
     )
@@ -2712,6 +2911,23 @@ def _gathering(tournament, tribe, user_id, now):
         row = rows.get(plot['id'])
         for item, supply in world.layout(tournament, plot)[1].items():
             remaining = row.supplies.get(item, supply['capacity']) if row else supply['capacity']
+            if item == 'uranium_ore':
+                tracker = tournament.state['players'][str(user_id)].get('uranium_searches', {}).get(str(plot['id']), {})
+                odds = uranium.odds(tracker)
+                consumers = [
+                    c for c in _uranium_consumers(tournament, now, read_only=True) if c['plot']['id'] == plot['id']
+                ]
+                resources[item] = {
+                    'remaining': round(max(0, remaining), 3),
+                    'renewable': False,
+                    'workers': sum('job' in c for c in consumers),
+                    'buildings': sum('entity' in c for c in consumers),
+                    'estimated_hour_yield': odds['chance_per_hour']
+                    if remaining >= 1 and room >= 1 and seconds >= uranium.seconds_to_roll(tracker)
+                    else 0,
+                    **odds,
+                }
+                continue
             others = [
                 consumer
                 for consumer in groups.get((plot['id'], item), {}).get('consumers', [])
@@ -2770,6 +2986,9 @@ def _serialize(tournament, user, request=None):
         member['avatar'] = avatars.get(member['id'])
         member['wallet_balance'] = balances[member['id']]
     for tribe in state['tribes']:
+        tribe['known_recipes'] = sorted(research.known_recipes(tribe))
+        tribe['research'] = _research_state(tournament, tribe, tribe['id'] == own_id)
+        tribe.pop('refinery_fuel_remainder', None)
         tribe['elections'] = public_elections(tribe, user_id)
         # A vote to replace the leader is the business of the country's own citizens. Nobody else is sent it.
         tribe['overthrows'] = public_overthrows(tribe, user_id) if tribe['id'] == own_id else None
@@ -2793,9 +3012,9 @@ def _serialize(tournament, user, request=None):
         plot['claim_costs'] = {k: v for k, v in balance_for(tournament)['land_costs'].items() if k != 'tnb'}
         plot['price'] = balance_for(tournament)['land_costs']['tnb']
         plot['settlement_seconds'] = balance_for(tournament)['settlement_seconds']
+        # Terrain and geographic resource types are public, including unclaimed producer regions.
+        plot['resources'] = world.resources(tournament, plot)
         if own_id is not None and plot['tribe_id'] == own_id:
-            # Citizens choose where to gather by what their own land holds. Tile terrain is already public.
-            plot['resources'] = world.resources(tournament, plot)
             plot['gathering'] = gathering[plot['id']]
     for plot, row, entity in _entities(tournament):
         plots[plot['id']]['buildings'].append(entity['item'])
@@ -2877,6 +3096,17 @@ def _serialize(tournament, user, request=None):
         'tribes': state['tribes'],
         'plots': list(plots.values()),
         'jobs': jobs[-500:],
+        'nuclear_projects': [
+            {key: job[key] for key in ('id', 'tribe_id', 'item', 'plot_id', 'start_at', 'end_at', 'status')}
+            for job in tournament.state['jobs']
+            if (
+                job['kind'] == 'build'
+                and UNITS.get(job['item'], {}).get('nuclear')
+                or job['kind'] == 'craft'
+                and job['item'] == 'nuclear_warhead'
+            )
+            and job['status'] in ('queued', 'working')
+        ],
         'units': units,
         'attacks': [_public_attack(tournament, attack) for attack in state.get('attacks', [])],
         'standings': (state.get('battle') or {}).get('standings', [])
@@ -2893,6 +3123,50 @@ def _serialize(tournament, user, request=None):
         'battle': state['battle'],
         # Awards are revealed at the tournament deadline.
         'awards': awards.board(tournament.state, user_id) if tournament.status == 'finished' else [],
+    }
+
+
+def _research_state(tournament, tribe, own):
+    plot, school = next(
+        ((plot, entity) for plot, _, entity in _entities(tournament, tribe['id']) if entity['item'] == 'school'),
+        (None, None),
+    )
+    school_level = school['level'] if school and school['status'] != 'constructing' else 0
+    known = research.known_recipes(tribe)
+    job = next(
+        (
+            job
+            for job in tournament.state['jobs']
+            if job['tribe_id'] == tribe['id'] and job['kind'] == 'research' and job['status'] in ('queued', 'working')
+        ),
+        None,
+    )
+    requirements = {
+        item: {
+            'level': recipe.get('research_level', 0),
+            'ingredients_known': not research.missing_prerequisites(tribe, item),
+            'missing_prerequisites': research.missing_prerequisites(tribe, item),
+        }
+        for item, recipe in RECIPES.items()
+        if item not in known
+    }
+    return {
+        'school': None
+        if school is None
+        else {
+            'id': school['id'],
+            'plot_id': plot['id'],
+            'level': school['level'],
+            'status': school['status'],
+        },
+        'job': {key: value for key, value in job.items() if key not in PRIVATE_JOB_KEYS} if own and job else None,
+        'available': sorted(
+            item
+            for item, requirement in requirements.items()
+            if requirement['level'] <= school_level and requirement['ingredients_known']
+        ),
+        'requirements': requirements,
+        'next_upgrade': research.school_upgrade(balance_for(tournament), school_level) if school_level else None,
     }
 
 
@@ -2991,9 +3265,15 @@ def _supplies(tournament, plot, now):
         remaining = max(0, row.supplies.get(resource, supply['capacity']) if row else supply['capacity'])
         regrowth = supply['regrowth'] if supply['renewable'] else 0
         demand = sum(consumer['rate'] for consumer in consumers) * 3600
+        if resource == 'uranium_ore':
+            consumers = [
+                c for c in _uranium_consumers(tournament, now, read_only=True) if c['plot']['id'] == plot['id']
+            ]
+            demand = sum(uranium.odds(c['tracker'], level=c['level'])['chance_per_hour'] for c in consumers)
         supplies.append(
             {
                 'resource': resource,
+                **(uranium.odds({}) if resource == 'uranium_ore' else {}),
                 'remaining': round(remaining, 3),
                 # What the ground began with, which is also the most it can hold
                 'capacity': supply['capacity'],

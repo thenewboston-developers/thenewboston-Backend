@@ -1,10 +1,19 @@
-"""Deterministic health and single-target combat, independent of HTTP and persistence.
+"""Deterministic health, category counters and nuclear area combat, independent of HTTP and persistence.
 
-All damage passes through one resolver, so a public forecast is the same calculation as a landing. Future weapon
-categories can filter this defense list without changing travel, health, or score accounting.
+All damage passes through one resolver, so a public forecast is the same calculation as a landing.
 """
 
-from .rules import BUILDINGS, DEFENSES, RECIPES, UNITS, work_seconds
+from .rules import (
+    BUILDINGS,
+    BURNS,
+    CATEGORIES,
+    DEFENSE_CATEGORIES,
+    DEFENSES,
+    FALLOUT_SHELTERS,
+    RECIPES,
+    UNITS,
+    work_seconds,
+)
 
 TRAVEL_SECONDS_PER_PLOT = 7200
 
@@ -83,36 +92,90 @@ def public_health(tournament, entity, *, facility_level=1):
     }
 
 
-def forecast(sent, target, defenses):
-    """Wear down the weakest finished defenses first, then one target. Never spend more health than exists."""
-    left = sent
-    hits = []
-    for defense in sorted(
-        (e for e in defenses if e['item'] in DEFENSES and health(e)), key=lambda e: (health(e), e['id'])
+def forecast(sent, target, defenses, *, weapons=None):
+    """Resolve each weapon against its counters, sharing defense health across the entire volley.
+
+    Fire bypasses wooden defenses. A nuclear payload meets category defenses, then fallout shelters, before its
+    remaining damage is applied independently to every weapon and production building on the plot. Stable weapon
+    IDs break ties within the counter-table category order, independent of request ordering. This calculation never
+    mutates persisted entities.
+    """
+    remaining = {e['id']: health(e) or 0 for e in defenses}
+    remaining.setdefault(target['id'], health(target) or 0)
+    initial = dict(remaining)
+    defense_hits, target_hits = {}, {}
+    stopped = wasted = 0
+    nuclear = False
+    # The scalar interface remains useful for old stored forecasts and generic Ground calculations.
+    volley = weapons if weapons is not None else [{'id': 0, 'damage': sent, 'category': 'ground'}]
+    for weapon in sorted(
+        volley, key=lambda w: (CATEGORIES.index(UNITS.get(w.get('item'), w).get('category', 'ground')), w['id'])
     ):
-        before = health(defense)
-        damage = min(left, before)
-        hits.append(
+        spec = UNITS.get(weapon.get('item'), weapon)
+        category = spec.get('category', 'ground')
+        is_nuclear = bool(spec.get('nuclear'))
+        nuclear |= is_nuclear
+        left = weapon['damage']
+        counters = [
+            e
+            for e in defenses
+            if e['item'] in DEFENSES
+            and remaining[e['id']]
+            and category in DEFENSE_CATEGORIES.get(e['item'], [])
+            and not (spec.get('fire') and e['item'] in BURNS)
+        ]
+        counters.sort(key=lambda e: (remaining[e['id']], e['id']))
+        if is_nuclear:
+            counters.extend(
+                sorted(
+                    (e for e in defenses if e['item'] in FALLOUT_SHELTERS and remaining[e['id']]),
+                    key=lambda e: (remaining[e['id']], e['id']),
+                )
+            )
+        for defense in counters:
+            if not left:
+                break
+            damage = min(left, remaining[defense['id']])
+            remaining[defense['id']] -= damage
+            defense_hits[defense['id']] = defense
+            stopped += damage
+            left -= damage
+        targets = sorted((e for e in defenses if targetable(e)), key=lambda e: e['id']) if is_nuclear else [target]
+        if is_nuclear and targetable(target) and not any(e['id'] == target['id'] for e in targets):
+            targets.append(target)
+        if not targets:
+            wasted += left
+        for victim in targets:
+            damage = min(left, remaining[victim['id']])
+            remaining[victim['id']] -= damage
+            target_hits[victim['id']] = victim
+            wasted += left - damage
+
+    def hits(entities):
+        return [
             {
-                'id': defense['id'],
-                'item': defense['item'],
-                'health': before,
-                'damage': damage,
-                'remaining': before - damage,
+                'id': key,
+                'item': entity['item'],
+                'health': initial[key],
+                'damage': initial[key] - remaining[key],
+                'remaining': remaining[key],
             }
-        )
-        left -= damage
-    target_health = health(target) or 0
-    landed = min(left, target_health)
+            for key, entity in entities.items()
+        ]
+
+    targets = hits(target_hits)
+    landed = sum(hit['damage'] for hit in targets)
     return {
         'sent': sent,
-        'stopped': sent - left,
+        'stopped': stopped,
         'landed': landed,
-        'wasted': left - landed,
+        'wasted': wasted,
         'score': landed,
-        'defenses': hits,
-        'target_health': target_health,
-        'target_remaining': target_health - landed,
+        'defenses': hits(defense_hits),
+        'targets': targets,
+        'nuclear': nuclear,
+        'target_health': initial[target['id']],
+        'target_remaining': remaining[target['id']],
     }
 
 

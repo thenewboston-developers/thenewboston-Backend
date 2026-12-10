@@ -83,7 +83,7 @@ def test_attacks_at_the_same_instant_land_in_launch_order_without_repeated_damag
     first = place(game, 'trebuchet')
     second = place(game, 'catapult')
     target = place(game, 'trebuchet', enemy=True)
-    wall = place(game, 'barricade', enemy=True)
+    wall = place(game, 'fortress', enemy=True, health=30)
     with freeze_time(game['start']):
         launch(game, target, first)
         state = launch(game, target, second)
@@ -219,7 +219,7 @@ def test_preview_is_exact_read_only_and_requires_the_attacking_leader(attack_gam
     game = attack_game
     weapon = place(game, 'catapult')
     target = place(game, 'lumber_camp', enemy=True)
-    place(game, 'barricade', enemy=True)
+    place(game, 'fortress', enemy=True, health=30)
     data = {'tournament_id': game['tournament'].pk, 'target_id': target, 'unit_ids': [weapon]}
     with freeze_time(game['start']):
         before = view(game)
@@ -294,21 +294,21 @@ def test_attack_notifications_reach_all_citizens_once_and_replace_incoming_at_la
 
 def test_repairs_during_flight_update_both_forecasts_and_landing_uses_repaired_defense(attack_game):
     game = attack_game
-    weapon = place(game, 'catapult')
+    weapon = place(game, 'siege_tower')
     target = place(game, 'catapult', enemy=True)
-    wall = place(game, 'barricade', enemy=True, health=0)
+    wall = place(game, 'stone_wall', enemy=True, health=0)
     with freeze_time(game['start']):
         state = launch(game, target, weapon)
         assert state['attacks'][0]['forecast']['landed'] == 80
         state = act(game, 'queue_job', user=game['bob'], kind='repair', plot_id=game['target_plot'], building_id=wall)
         completion = parse_datetime(state['jobs'][-1]['end_at'])
-        assert completion == game['start'] + timedelta(minutes=20)
+        assert completion == game['start'] + timedelta(hours=1)
         assert state['attacks'][0]['forecast']['stopped'] == 0
     with freeze_time(completion):
         attacker = view(game)['attacks'][0]['forecast']
         defender = view(game, user=game['bob'])['attacks'][0]['forecast']
         assert attacker == defender
-        assert (attacker['stopped'], attacker['landed'], attacker['target_remaining']) == (30, 50, 30)
+        assert (attacker['stopped'], attacker['landed'], attacker['target_remaining']) == (100, 50, 30)
     with freeze_time(game['start'] + timedelta(hours=2)):
         state = view(game)
         assert state['attacks'][0]['result'] == attacker

@@ -17,7 +17,9 @@ from thenewboston.tribes.rules import (
     BUILDINGS,
     CRAFTED,
     DEFENSES,
+    FACILITIES,
     FOOD,
+    LEGACY_RECIPES,
     PLACED,
     RECIPES,
     STORE_ROOM,
@@ -109,8 +111,8 @@ def test_every_country_starts_with_its_town_on_a_capital_that_never_changes(coun
         country['capital_id'] for country in tournament.state['tribes']
     ]
     sites = own(state)['sites']
-    assert set(sites) == {*TOWN, 'furnace', 'workshop'}
-    assert sites['furnace'] is sites['workshop'] is None
+    assert set(sites) == {*TOWN, *FACILITIES}
+    assert all(sites[item] is None for item in FACILITIES)
     for item in TOWN:
         assert sites[item]['plot_id'] == capital['id'] and (sites[item]['level'], sites[item]['status']) == (1, 'ready')
     assert own(state, 2)['sites'] is None and own(state, 2)['output'] is None
@@ -137,13 +139,18 @@ def test_the_capital_is_the_plot_nearest_the_middle_that_has_ground_for_the_town
     assert country['capital_id'] == nearest['id']
 
 
-def test_a_larger_country_starts_with_its_town_and_houses_together_and_clear_of_minerals(db):
+def test_a_larger_country_fills_its_capital_before_housing_elsewhere_clear_of_minerals(db):
     tournament = crowded_game('US', 7)
     country = tournament.state['tribes'][0]
     assert_town(tournament, country)
     homes = houses(tournament, 1)
     assert country['shelter'] == len(country['members']) == len(homes) == 7
-    assert {plot['id'] for plot, _ in homes} == {country['capital_id']}
+    if any(plot['id'] != country['capital_id'] for plot, _ in homes):
+        # Additional mineral deposits can fill the capital. Houses spread to the
+        # next home plot only after every habitable capital site has been used.
+        capital = next(plot for plot in tournament.state['plots'] if plot['id'] == country['capital_id'])
+        row = PlotState.objects.get(tournament=tournament, plot_id=capital['id'])
+        assert world.town_sites(tournament, capital, row, 2) == []
     assert len({house['id'] for _, house in homes}) == 7
 
 
@@ -280,7 +287,7 @@ def test_all_of_a_countrys_room_comes_from_the_levels_of_its_two_stores(country_
         row.save()
         state = services.get_state(game['alice'], game['tournament'].pk)
         assert own(state)['storage']['materials']['capacity'] == 50_000
-        with pytest.raises(ValidationError, match='below level five'):
+        with pytest.raises(ValidationError, match='below its maximum level'):
             site = sites['warehouse']
             act(game, 'queue_job', kind='upgrade', plot_id=site['plot_id'], building_id=site['id'])
 
@@ -336,7 +343,8 @@ def test_a_country_has_at_most_one_furnace_and_one_workshop(country_game):
             assert own(state)['sites'][item]['id'] == job['building_id']
             with pytest.raises(ValidationError, match='can have only one'):
                 build(game, item, plot, x, 8)
-    assert catalog()['facilities'] == ['furnace', 'workshop']
+    assert catalog()['facilities'][:2] == ['furnace', 'workshop']
+    assert set(catalog()['facilities']) == set(FACILITIES)
 
 
 # Gathering
@@ -448,14 +456,29 @@ def test_goods_set_aside_or_listed_from_the_pack_still_take_its_room(country_gam
 # Crafting
 
 
-def test_every_recipe_for_goods_uses_more_than_it_makes_in_the_same_kind_of_store():
-    """Why crafting never runs out of room: every finished item takes the place of at least two it used up."""
+def test_every_recipe_for_goods_never_expands_its_store_even_with_byproducts():
+    """Finished goods and any simultaneous byproduct fit into the room their inputs reserved."""
     assert set(CRAFTED) == set(RECIPES) - set(PLACED)
-    assert set(CRAFTED) == {'lumber', 'iron_ingot', 'leather', 'stone_block', 'pickaxe', 'axe', 'bread', 'smoked_fish'}
+    assert set(CRAFTED) & LEGACY_RECIPES == {
+        'lumber',
+        'iron_ingot',
+        'leather',
+        'stone_block',
+        'pickaxe',
+        'axe',
+        'bread',
+        'smoked_fish',
+    }
+    assert len(CRAFTED) == 43
     for item in CRAFTED:
         inputs = RECIPES[item]['inputs']
-        # One item comes out of every batch of inputs
-        assert sum(inputs.values()) >= 2, item
+        # Barbed wire swaps one steel for one good; a fifth fuel also yields sulfur.
+        byproduct = RECIPES[item].get('byproduct')
+        outputs = 1 + (byproduct['amount'] if byproduct else 0)
+        assert sum(inputs.values()) >= outputs, item
+        if byproduct:
+            assert byproduct['per'] > 0
+            assert store_for(byproduct['item']) == store_for(item)
         # Food is only ever made of food and materials of materials, so the item goes back to the same store
         assert {store_for(used) for used in inputs} == {store_for(item)}, item
     # What is built on a tile is made of materials alone and takes no room in any store
@@ -684,8 +707,10 @@ def test_collect_from_all_buildings_takes_the_fullest_first_and_leaves_what_does
         .values_list('text', flat=True)
     )[-3:]
     assert texts == [
-        'collected 50 timber from a building into the warehouse. '
-        '50 timber and 40 stone stayed in the buildings: the warehouse is full.',
+        (
+            'collected 50 timber from a building into the warehouse. '
+            '50 timber and 40 stone stayed in the buildings: the warehouse is full.'
+        ),
         'collected 30 wheat and 20 fish from 2 buildings into the food store.',
         'found no room in the warehouse for the 50 timber and 40 stone waiting in its buildings.',
     ]
@@ -723,8 +748,10 @@ def test_collect_everything_fills_both_stores_in_one_go_and_names_the_one_that_r
         .values_list('text', flat=True)
     )[-3:]
     assert texts == [
-        'collected 50 timber, 30 wheat and 20 fish from 3 buildings into the warehouse and the food store. '
-        '50 timber and 40 stone stayed in the buildings: the warehouse is full.',
+        (
+            'collected 50 timber, 30 wheat and 20 fish from 3 buildings into the warehouse and the food store. '
+            '50 timber and 40 stone stayed in the buildings: the warehouse is full.'
+        ),
         'found no room in the warehouse for the 50 timber and 40 stone waiting in their buildings.',
         'collected 50 timber and 40 stone from 2 buildings into the warehouse.',
     ]
@@ -850,7 +877,7 @@ def test_a_workshop_weapon_needs_the_workshop_and_stands_on_its_own_tile(country
         with pytest.raises(ValidationError, match='finished workshop'):
             build(game, 'catapult', plot, 0, 0)
         workshop = facility(game, 'workshop')
-        state, job = build(game, 'catapult', plot, 0, 0)
+        _state, job = build(game, 'catapult', plot, 0, 0)
         assert job['plot_id'] == plot['id'] and 'facility_id' not in job
         # Building it is no work at the workshop, so the workshop is free to go
         act(game, 'demolish_building', plot_id=plot['id'], building_id=workshop)

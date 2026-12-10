@@ -46,7 +46,9 @@ def test_every_health_point_is_conserved_for_varied_hits():
         for defense_health in range(0, 31, 3):
             for sent in range(0, 151, 7):
                 result = combat.forecast(
-                    sent, placed('catapult', health=target_health), [placed('barricade', health=defense_health)]
+                    sent,
+                    placed('catapult', health=target_health),
+                    [placed('barricade', entity_id=2, health=defense_health)],
                 )
                 assert sum(result[k] for k in ('stopped', 'landed', 'wasted')) == sent
                 assert 0 <= result['landed'] <= target_health

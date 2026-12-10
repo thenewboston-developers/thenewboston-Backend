@@ -14,6 +14,7 @@ from thenewboston.tribes import services, world
 from thenewboston.tribes.accounting import verify_accounting
 from thenewboston.tribes.accounting_models import TournamentRevenueTransfer, TribesControl
 from thenewboston.tribes.models import ActionReceipt, PlotState
+from thenewboston.tribes.rules import LEGACY_RECIPES
 from thenewboston.wallets.models import Wallet
 
 
@@ -35,6 +36,11 @@ def country_game(bucky_tnb_wallet, dmitry_tnb_wallet, monkeypatch):
     with freeze_time(start):
         services.advance_tournament(tournament.pk)
     tournament.refresh_from_db()
+    # These tests exercise the established economy after its original recipes have been learned.
+    # Research tests clear this knowledge and exercise the real Start-to-University progression.
+    for tribe in tournament.state['tribes']:
+        tribe['known_recipes'] = sorted(LEGACY_RECIPES)
+    tournament.save(update_fields=['state'])
     return {
         'tournament': tournament,
         'alice': alice,
@@ -97,21 +103,25 @@ def test_world_tiles_are_repeatable_and_secret_while_state_stays_small(country_g
     assert len(first['tiles']) == 256
     assert all(set(tile) == {'x', 'y', 'terrain'} for tile in first['tiles'])
     assert all('tiles' not in p for p in tournament.state['plots'])
-    # Only the two capitals are stored, for their founding houses. Reading a plot stores nothing.
-    assert PlotState.objects.filter(tournament=tournament).count() == stored == 2
+    # Founding buildings may spill beyond the capitals when minerals occupy the remaining ground.
+    # Reading a plot must not persist any additional rows.
+    assert PlotState.objects.filter(tournament=tournament).count() == stored
+    assert stored >= 2
+    assert all(row.buildings for row in PlotState.objects.filter(tournament=tournament))
     response = services.get_state(game['alice'], tournament.pk)
     assert 'world_seed' not in response
     assert len(response['plots']) == 72 * 36
     assert any(p['country_code'] == 'CA' and p['tribe_id'] is None for p in response['plots'])
 
 
-def test_state_tells_citizens_which_resources_their_own_plots_hold(country_game):
+def test_state_exposes_resource_geography_but_keeps_gathering_private(country_game):
     game = country_game
     tournament = fresh(game)
     state = services.get_state(game['alice'], tournament.pk)
     own = [plot for plot in state['plots'] if plot['tribe_id'] == 1]
     assert own and all(sum(plot['resources'].values()) == 256 for plot in own)
-    assert all('resources' not in plot for plot in state['plots'] if plot['tribe_id'] != 1)
+    assert all(sum(plot['resources'].values()) == 256 for plot in state['plots'])
+    assert all('gathering' not in plot for plot in state['plots'] if plot['tribe_id'] != 1)
     # The counts say no more than the plot's own tiles, which anyone may read
     plot = land(game)
     counts = next(entry for entry in state['plots'] if entry['id'] == plot['id'])['resources']
@@ -127,7 +137,8 @@ def test_state_tells_citizens_which_resources_their_own_plots_hold(country_game)
             act(game, 'queue_job', kind='gather', item='fish', hours=1, plot_id=plot['id'])
     # A signed-out reader belongs to no country and learns nothing extra
     public = services.get_state(None, tournament.pk)
-    assert all('resources' not in entry for entry in public['plots'])
+    assert all(sum(entry['resources'].values()) == 256 for entry in public['plots'])
+    assert all('gathering' not in entry for entry in public['plots'])
 
 
 def test_personal_sell_escrow_and_reservations_keep_pack_full(country_game):
@@ -172,7 +183,7 @@ def test_buyer_space_checked_without_charging_wallet(country_game):
 
 def test_tool_bonus_uses_carried_tool_each_elapsed_stretch(country_game):
     game = country_game
-    plot, tile = resource_plot(game, 'timber')
+    plot, _ = resource_plot(game, 'timber')
     seed_goods(game, personal={'axe': 1})
     with freeze_time(game['start']):
         result = act(game, 'queue_job', kind='gather', item='timber', hours=2, plot_id=plot['id'])

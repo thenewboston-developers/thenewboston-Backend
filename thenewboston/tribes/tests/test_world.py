@@ -5,7 +5,7 @@ from rest_framework.exceptions import ValidationError
 
 from thenewboston.tribes import world
 from thenewboston.tribes.countries import COUNTRIES, HEIGHT, WIDTH, world_plots
-from thenewboston.tribes.rules import BUILDINGS, DEFENSE_SIZES, DEFENSES, FINITE, TOWN, catalog
+from thenewboston.tribes.rules import BASE_RESOURCES, BUILDINGS, DEFENSE_SIZES, DEFENSES, FINITE, TOWN, catalog
 from thenewboston.tribes.world import (
     founding_plots,
     layout,
@@ -149,7 +149,9 @@ def test_one_supply_of_each_resource_adds_up_every_patch_of_it():
             assert supply['renewable'] == (resource not in FINITE)
 
 
-@pytest.mark.parametrize('item', [item for item, building in BUILDINGS.items() if building['resource']])
+@pytest.mark.parametrize(
+    'item', [item for item, building in BUILDINGS.items() if building['resource'] in BASE_RESOURCES]
+)
 def test_a_production_building_stands_on_the_ground_it_works(item):
     resource, size = BUILDINGS[item]['resource'], BUILDINGS[item]['size']
     plot = (
@@ -231,7 +233,11 @@ def test_building_reservations_and_land_sea_rules():
 
 def test_barricade_and_stone_wall_cover_one_tile_and_the_fortress_keeps_two():
     assert set(DEFENSE_SIZES) == set(DEFENSES)
-    assert catalog()['defense_sizes'] == {'barricade': 1, 'stone_wall': 1, 'fortress': 2}
+    assert {item: catalog()['defense_sizes'][item] for item in ('barricade', 'stone_wall', 'fortress')} == {
+        'barricade': 1,
+        'stone_wall': 1,
+        'fortress': 2,
+    }
     plot = {'id': 1, 'terrain': 'land', 'country_code': 'US'}
     row = SimpleNamespace(buildings=[{'id': 1, 'x': 4, 'y': 4, 'size': 1}])
     for item in ('barricade', 'stone_wall'):

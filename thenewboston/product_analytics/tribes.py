@@ -14,7 +14,7 @@ from thenewboston.tribes.rules import ITEMS
 from .events import enqueue_event
 from .game_context import remember_identity, saved_identity
 
-WORK_KINDS = {'gather', 'craft', 'build', 'upgrade', 'settle', 'repair', 'rearm'}
+WORK_KINDS = {'gather', 'craft', 'build', 'upgrade', 'settle', 'repair', 'rearm', 'research'}
 WORK_ITEMS = {*ITEMS, 'land'}
 
 PRODUCTIVE_ACTIONS = {
@@ -68,6 +68,9 @@ BLOCK_REASONS = {
     # Current work errors combine the 24-hour limit and tournament cutoff. Keep
     # one coarse queue category rather than guessing which boundary was hit.
     'Work must finish before the tournament ends and within a 24-hour queue.': 'queue_full',
+    'Research must finish before the tournament ends and within a 24-hour queue.': 'queue_full',
+    'Your country can research only one recipe at a time.': 'research_busy',
+    'Your country already knows this recipe.': 'recipe_known',
     'Reordered work must finish within 24 hours and before tournament end.': 'queue_full',
     'Claim must finish within your queue and before the tournament ends.': 'queue_full',
     'This country needs a free house before accepting another citizen.': 'shelter_full',
