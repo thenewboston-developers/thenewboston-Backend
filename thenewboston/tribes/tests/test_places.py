@@ -147,13 +147,14 @@ def test_a_larger_country_starts_with_its_town_and_houses_together_and_clear_of_
     assert len({house['id'] for _, house in homes}) == 7
 
 
-@pytest.mark.parametrize('code', ['RU', 'UA', 'IL', 'PS', 'EG'])
+@pytest.mark.parametrize('code', ['RU', 'UA', 'IL', 'PS', 'EG', 'CL', 'CD', 'GN', 'NE', 'KZ', 'AU'])
 def test_added_countries_start_with_town_housing_and_food(code, db):
     tournament = crowded_game(code, 1)
     country = tournament.state['tribes'][0]
     assert_town(tournament, country)
     assert country['shelter'] == len(houses(tournament, country['id'])) == 1
-    assert country['inventory']['bread'] == 9
+    food = 'smoked_fish' if code == 'CL' else 'bread'
+    assert country['inventory'][food] == 9
     assert country['capital_id'] is not None
 
 
