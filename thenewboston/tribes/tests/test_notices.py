@@ -201,8 +201,8 @@ def test_the_result_of_an_election_takes_the_place_of_the_call_to_vote(election_
         # Bob is alone in India and did not vote, so the draw could only pick him
         assert told(game['bob'])[-1].payload['outcome'] == 'no_votes'
 
-    # A tournament of six hours is too short for a warning a day before its battle
-    assert not Notification.objects.filter(payload__notification_type='TRIBES_BATTLE_SOON').exists()
+    # A tournament of six hours is too short for a warning a day before it ends
+    assert not Notification.objects.filter(payload__notification_type='TRIBES_TOURNAMENT_ENDING').exists()
 
 
 # Requests to join
@@ -563,22 +563,24 @@ def test_whoever_takes_the_last_meals_is_not_told_what_they_did(country_game):
     assert told(game['alice'], 'COUNTRY_HUNGRY') == []
 
 
-# The final battle
+# The tournament ending
 
 
-def test_every_citizen_is_told_a_day_before_the_final_battle_and_then_how_it_ended(country_game, withdrawn):
+def test_every_citizen_is_told_a_day_before_the_tournament_ends_and_then_how_it_ended(country_game, withdrawn):
     game = country_game
     tournament, alice, bob = game['tournament'], game['alice'], game['bob']
     with freeze_time(tournament.ends_at - timedelta(hours=25)):
         work(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=land(game)['id'])
         services.advance_tournament(tournament.pk)
-        assert told(alice, 'BATTLE_SOON') == []
+        assert told(alice, 'TOURNAMENT_ENDING') == []
     with freeze_time(tournament.ends_at - timedelta(hours=24)):
         services.advance_tournament(tournament.pk)
         services.advance_tournament(tournament.pk)
-        [warning] = told(alice, 'BATTLE_SOON')
-        assert warning.payload == payload(game, 'BATTLE_SOON', UNITED_STATES, ends_at=tournament.ends_at.isoformat())
-        assert told(bob, 'BATTLE_SOON')[0].payload['tribe'] == INDIA
+        [warning] = told(alice, 'TOURNAMENT_ENDING')
+        assert warning.payload == payload(
+            game, 'TOURNAMENT_ENDING', UNITED_STATES, ends_at=tournament.ends_at.isoformat()
+        )
+        assert told(bob, 'TOURNAMENT_ENDING')[0].payload['tribe'] == INDIA
         assert told(alice, 'QUEUE_EMPTY') != []
     with freeze_time(tournament.ends_at):
         services.advance_tournament(tournament.pk)
@@ -592,5 +594,5 @@ def test_every_citizen_is_told_a_day_before_the_final_battle_and_then_how_it_end
     assert other.payload == payload(game, 'TOURNAMENT_FINISHED', INDIA, **outcome)
     # What asked for something that can no longer be done is gone
     for user in (alice, bob):
-        assert told(user, 'BATTLE_SOON', 'QUEUE_EMPTY', 'ELECTION_OPENED', 'FOOD_LOW', 'COUNTRY_HUNGRY') == []
+        assert told(user, 'TOURNAMENT_ENDING', 'QUEUE_EMPTY', 'ELECTION_OPENED', 'FOOD_LOW', 'COUNTRY_HUNGRY') == []
     assert (alice.pk, warning.pk) in withdrawn

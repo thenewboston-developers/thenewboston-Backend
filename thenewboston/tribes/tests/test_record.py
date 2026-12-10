@@ -253,12 +253,10 @@ def test_land_and_weapons_are_recorded_by_plot_name_and_country(country_game):
         unit = services.get_state(game['alice'], game['tournament'].pk)['units'][0]
         place = {'unit_id': unit['id'], 'plot_id': plot['id'], 'tile_x': 0, 'tile_y': 0}
         act(game, 'deploy', **place)
-        act(game, 'deploy', **place, target_id=2)
-        act(game, 'deploy', **place, target_id=2)
         act(game, 'deploy', **{**place, 'tile_x': 4})
-        act(game, 'deploy', **{**place, 'tile_x': 4}, target_id=None)
-        act(game, 'deploy', **place, target_id=2)
-        # India's nearest land is out of a scorpion's reach from the capital, so the aim does not survive the move
+        act(game, 'deploy', **{**place, 'tile_x': 4})
+        act(game, 'deploy', **place)
+        # Movement is recorded only when the weapon changes tiles or plots
         fields = [home for home in homes if home['terrain'] == 'land']
         far = max(fields, key=lambda home: (services.distance(home, neighbour), -home['id']))
         act(game, 'deploy', unit_id=unit['id'], plot_id=far['id'], tile_x=12, tile_y=12)
@@ -268,15 +266,9 @@ def test_land_and_weapons_are_recorded_by_plot_name_and_country(country_game):
         (alice, f'queued a scorpion on {where}.', 'work'),
         (alice, f'settled {wording.plot_name(near)}. It now belongs to the country.', 'land'),
         (alice, f'built a scorpion on {where}.', 'work'),
-        (alice, f'aimed the scorpion on {where} at India.', 'land'),
-        (alice, f'moved a scorpion to {where}, aimed at India.', 'land'),
-        (alice, f'took the scorpion on {where} off its target.', 'land'),
-        (alice, f'moved a scorpion to {where}, aimed at India.', 'land'),
-        (
-            alice,
-            f'moved a scorpion to {wording.plot_name(far)}. India is out of range from there, so it has no target.',
-            'land',
-        ),
+        (alice, f'moved a scorpion to {where}.', 'land'),
+        (alice, f'moved a scorpion to {where}.', 'land'),
+        (alice, f'moved a scorpion to {wording.plot_name(far)}.', 'land'),
     ]
 
 

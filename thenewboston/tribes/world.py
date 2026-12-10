@@ -7,7 +7,7 @@ from types import MappingProxyType, SimpleNamespace
 
 from rest_framework.exceptions import ValidationError
 
-from . import wording
+from . import combat, wording
 from .countries import COUNTRIES
 from .models import PlotState
 from .rules import BUILDINGS, DEFENSE_SIZES, FINITE, LAND, RESOURCES, TILE_SIZE, TOWN, UNITS
@@ -230,7 +230,10 @@ def supply_for(tournament, plot, entity):
 
 
 def public_building(tournament, plot, entity, row, own):
-    result = {k: v for k, v in entity.items() if k not in ('fraction', 'last_at')}
+    from .services import _public_health
+
+    result = {k: v for k, v in entity.items() if k not in ('fraction', 'last_at', 'target_id')}
+    result.update(_public_health(tournament, entity, plot['tribe_id']))
     if entity['status'] == 'constructing':
         result.update(rate=0, capacity=100 * entity['level'], remaining_seconds=None)
         if not own:
@@ -238,7 +241,7 @@ def public_building(tournament, plot, entity, row, own):
             result.pop('target_id', None)
         return result
     source = supply_for(tournament, plot, entity)
-    rate = 20 * entity['level'] * source['richness'] if source else 0
+    rate = 20 * entity['level'] * source['richness'] if source and combat.health(entity) != 0 else 0
     tribe = next((t for t in tournament.state['tribes'] if t['id'] == plot['tribe_id']), None)
     if tribe and tribe['hungry'] and source and source['resource'] not in ('wheat', 'fish'):
         rate *= 0.5

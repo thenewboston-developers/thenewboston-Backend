@@ -3,7 +3,7 @@
 A country tournament lasts days and is played in short visits, so the game says when something needs a player or
 has changed for them: a request to join and its answer, a removal, a work queue that ran empty, a gather that
 stopped because the pack was full, an election opening and its result, a vote to replace the leader and how it
-ended, food running low or out, the final battle a day away, and the results.
+ended, food running low or out, incoming attacks and their results, the last day, and the standings.
 
 No part of the game announces its own events. A `Watch` notes how a tournament stands before it changes, and its
 `report` compares that with how the tournament stands afterwards. Every way the same thing can happen is covered
@@ -34,8 +34,8 @@ from .rules import FOOD_PER_MEMBER_DAY, MEALS
 
 logger = logging.getLogger(__name__)
 
-# The final battle is announced this long before it is fought. A shorter tournament has no such warning.
-BATTLE_WARNING = timedelta(hours=24)
+# The tournament ending is announced this far ahead. A shorter tournament has no such warning.
+END_WARNING = timedelta(hours=24)
 # A country whose food comes and goes is not announced as short of food, or as hungry, more often than this
 FOOD_NOTICE_GAP = timedelta(hours=6)
 # How a request ends when the one who was asked answers it. Any other ending is the sender taking it back.
@@ -47,6 +47,8 @@ RECEIVED = {
 # What asks a player to do something in a tournament. None of it can be done once the tournament is over.
 CALLS_TO_ACT = (
     NotificationType.TRIBES_BATTLE_SOON,
+    NotificationType.TRIBES_TOURNAMENT_ENDING,
+    NotificationType.TRIBES_ATTACK_INCOMING,
     NotificationType.TRIBES_COUNTRY_HUNGRY,
     NotificationType.TRIBES_ELECTION_OPENED,
     NotificationType.TRIBES_FOOD_LOW,
@@ -118,6 +120,7 @@ class Watch:
             if _active(job):
                 working.setdefault(job['user_id'], []).append(job['id'])
         return {
+            'attacks': {row['id']: row['status'] for row in state.get('attacks', [])},
             'applications': {row['id']: row['status'] for row in state.get('applications', [])},
             'countries': {
                 tribe['id']: {
@@ -156,10 +159,11 @@ class Watch:
         self._members()
         self._elections()
         self._overthrows()
+        self._attacks()
         if self.tournament.status == 'active' and now < self.tournament.ends_at:
             self._food()
             self._queues()
-            self._battle_soon()
+            self._ending_soon()
         if self.tournament.status == 'finished' and self.before['status'] != 'finished':
             self._finished()
 
@@ -547,24 +551,63 @@ class Watch:
             # The player has put work in an empty queue, which is all the reminder asked for
             self._settle(self._sent(NotificationType.TRIBES_QUEUE_EMPTY).filter(owner_id=actor_id), done=True)
 
-    # The final battle
+    # Attacks and the end of the tournament
 
-    def _battle_soon(self):
+    def _attack_payload(self, kind, tribe, attack):
+        attacker = self.tribes[attack['attacker_id']]
+        defender = self.tribes[attack['target_tribe_id']]
+        return self._payload(
+            kind,
+            tribe,
+            attack_id=attack['id'],
+            attacker={key: attacker[key] for key in ('id', 'name', 'country_code')},
+            defender={key: defender[key] for key in ('id', 'name', 'country_code')},
+            target_id=attack['target_id'],
+            target_item=attack['target_item'],
+            target_plot_id=attack['target_plot_id'],
+            lands_at=attack['lands_at'],
+            sent=attack['sent'],
+            weapons=attack['weapons'],
+            **({'result': attack['result']} if kind == NotificationType.TRIBES_ATTACK_LANDED else {}),
+        )
+
+    def _attacks(self):
+        for attack in self.state.get('attacks', []):
+            before = self.before['attacks'].get(attack['id'])
+            if before == attack['status']:
+                continue
+            defender = self.tribes.get(attack['target_tribe_id'])
+            attacker = self.tribes.get(attack['attacker_id'])
+            if defender is None or attacker is None:
+                continue
+            if attack['status'] == 'in_flight' and before is None:
+                payload = self._attack_payload(NotificationType.TRIBES_ATTACK_INCOMING, defender, attack)
+                self._send([member['id'] for member in defender['members']], payload)
+            elif attack['status'] == 'landed':
+                self._remove(self._sent(NotificationType.TRIBES_ATTACK_INCOMING, attack_id=attack['id']))
+                for tribe in (attacker, defender):
+                    payload = self._attack_payload(NotificationType.TRIBES_ATTACK_LANDED, tribe, attack)
+                    self._send([member['id'] for member in tribe['members']], payload)
+
+    def _ending_soon(self):
         tournament = self.tournament
         if (
-            self.state.get('notified', {}).get('battle_soon')
-            or tournament.ends_at - tournament.starts_at <= BATTLE_WARNING
-            or tournament.ends_at - self.now > BATTLE_WARNING
+            self.state.get('notified', {}).get('tournament_ending')
+            or self.state.get('notified', {}).get('battle_soon')
+            or tournament.ends_at - tournament.starts_at <= END_WARNING
+            or tournament.ends_at - self.now > END_WARNING
         ):
             return
         for tribe in self.tribes.values():
-            payload = self._payload(NotificationType.TRIBES_BATTLE_SOON, tribe, ends_at=tournament.ends_at.isoformat())
+            payload = self._payload(
+                NotificationType.TRIBES_TOURNAMENT_ENDING, tribe, ends_at=tournament.ends_at.isoformat()
+            )
             self._send([member['id'] for member in tribe['members']], payload)
-        self.state.setdefault('notified', {})['battle_soon'] = True
+        self.state.setdefault('notified', {})['tournament_ending'] = True
 
     def _finished(self):
         self._remove(self._sent(*CALLS_TO_ACT))
-        standings = (self.state.get('battle') or {}).get('standings', [])
+        standings = self.state.get('standings', (self.state.get('battle') or {}).get('standings', []))
         awarded = winners(self.state)
         for standing in standings:
             tribe = self.tribes.get(standing['tribe_id'])

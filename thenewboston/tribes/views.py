@@ -12,6 +12,7 @@ from .models import Tournament
 from .rules import catalog
 from .services import (
     activity_page,
+    check_attack,
     check_removal,
     check_transfer,
     get_plot,
@@ -80,6 +81,16 @@ class ActionView(APIView):
             # session with an unknown financial result.
             return Response({'detail': str(exc.detail), 'code': 'tribes_action_forbidden'}, status=403)
         return Response(state)
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class AttackCheckView(APIView):
+    """The exact result of a proposed attack against the plot as it stands now."""
+
+    permission_classes = (IsAuthenticated,)
+
+    def post(self, request):
+        return Response(check_attack(request.user, request.data))
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')

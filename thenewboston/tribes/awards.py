@@ -1,6 +1,6 @@
 """Who a tournament recognizes when it ends.
 
-The final battle ranks countries. The awards name the citizens behind them: one award for each kind of work a country
+The running war score ranks countries. The awards name the citizens behind them: one award for each kind of work a country
 lives on, given to whoever did the most of it over the whole tournament, in any country. Each is counted from what
 the tournament already keeps about a player, so nothing is judged and nothing can be claimed.
 
@@ -8,7 +8,7 @@ Only citizens are counted: a player who belongs to no country when the tournamen
 share a place, as equal scores do in the standings, so an award can have several winners.
 
 Nothing of it is told while the tournament is played: what another country gathers, builds or arms is its own
-business until the battle is over.
+business until the tournament is over.
 """
 
 from .rules import BUILDINGS, CRAFTED, DEFENSES, RESOURCES, UNITS

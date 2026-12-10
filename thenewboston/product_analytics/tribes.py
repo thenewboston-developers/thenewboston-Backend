@@ -14,7 +14,7 @@ from thenewboston.tribes.rules import ITEMS
 from .events import enqueue_event
 from .game_context import remember_identity, saved_identity
 
-WORK_KINDS = {'gather', 'craft', 'build', 'upgrade', 'settle'}
+WORK_KINDS = {'gather', 'craft', 'build', 'upgrade', 'settle', 'repair', 'rearm'}
 WORK_ITEMS = {*ITEMS, 'land'}
 
 PRODUCTIVE_ACTIONS = {
@@ -28,6 +28,7 @@ PRODUCTIVE_ACTIONS = {
     'fill_listings',
     'transfer_items',
     'deploy',
+    'launch_attack',
     'treasury_deposit',
     'treasury_withdraw',
     'upgrade_pack',

@@ -88,6 +88,8 @@ def job(work, plot=None, level=None):
     # Only what stands on a tile is somewhere: goods made by hand have no place, and the country has one furnace
     # and one workshop
     where = f' on {plot_name(plot)}' if plot else ''
+    if kind in ('repair', 'rearm'):
+        return f'{"repairs to" if kind == "repair" else "ammunition for"} the {name(item)}{where}'
     if kind == 'upgrade':
         return f'an upgrade of the {name(item)}{where}{f" to level {level}" if level else ""}'
     if placed(item):
@@ -101,6 +103,8 @@ def finished(work, plot=None, level=None):
     where = f' on {plot_name(plot)}' if plot else ''
     if kind == 'settle':
         return f'settled {plot_name(plot)}. It now belongs to the country.' if plot else 'settled new land.'
+    if kind in ('repair', 'rearm'):
+        return f'{"repaired" if kind == "repair" else "re-armed"} the {name(item)}{where}.'
     if kind == 'upgrade':
         return f'upgraded the {name(item)}{where}{f" to level {level}" if level else ""}.'
     if placed(item):

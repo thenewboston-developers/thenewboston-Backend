@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     ActionView,
     ActivityView,
+    AttackCheckView,
     CatalogView,
     EmblemView,
     InviteCandidatesView,
@@ -27,6 +28,7 @@ urlpatterns = [
     path('tribes/state', StateView.as_view(), name='tribes-state'),
     path('tribes/plots/<int:plot_id>', PlotView.as_view(), name='tribes-plot'),
     path('tribes/tournaments', TournamentsView.as_view(), name='tribes-tournaments'),
+    path('tribes/attacks/check', AttackCheckView.as_view(), name='tribes-attacks-check'),
     path('tribes/actions', ActionView.as_view(), name='tribes-actions'),
     path('tribes/transfers/check', TransferCheckView.as_view(), name='tribes-transfers-check'),
     path('tribes/removals/check', RemovalCheckView.as_view(), name='tribes-removals-check'),

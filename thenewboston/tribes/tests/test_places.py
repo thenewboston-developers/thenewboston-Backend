@@ -783,7 +783,7 @@ def test_weapons_and_defenses_are_built_on_their_tile_by_any_citizen_and_belong_
         with pytest.raises(ValidationError, match='occupied'):
             build(game, 'farm', plot, 1, 1)
         # Their work can be bought like a building's: the weapon takes twenty minutes, and the wall waits behind it
-        assert (weapon['speed_up_price'], wall['speed_up_price']) == (20, 35)
+        assert (weapon['speed_up_price'], wall['speed_up_price']) == (20, 60)
         # Cancelling gives the materials back to where they came from and frees the tiles
         state = act(game, 'cancel_job', user=citizen, job_id=wall['id'])
         assert state['viewer']['inventory']['lumber'] == 5
@@ -795,7 +795,7 @@ def test_weapons_and_defenses_are_built_on_their_tile_by_any_citizen_and_belong_
         assert (units['scorpion']['plot_id'], units['scorpion']['x'], units['scorpion']['y']) == (plot['id'], 0, 0)
         assert (units['barricade']['plot_id'], units['barricade']['x'], units['barricade']['y']) == (plot['id'], 4, 0)
         assert all(unit['tribe_id'] == 1 and unit['controller_id'] == game['alice'].pk for unit in units.values())
-        assert units['scorpion']['target_id'] is None
+        assert 'target_id' not in units['scorpion']
     assert 'armory' not in fresh(game).state
 
 
@@ -816,10 +816,10 @@ def test_tnb_finishes_a_weapon_or_a_defense_at_once_like_a_building(country_game
             act(game, 'speed_up', job_id=gather['id'])
         # The barricade still waits behind the scorpion, so its price covers that wait. Any citizen may pay, here
         # the leader from the treasury, and never more than the price they were shown.
-        with pytest.raises(ValidationError, match='costs 30 TNB, more than the 29 TNB you agreed to'):
-            act(game, 'speed_up', job_id=wall['id'], account='tribe', max_price=29)
-        state = act(game, 'speed_up', job_id=wall['id'], account='tribe', max_price=30)
-        assert own(state)['treasury'] == 70
+        with pytest.raises(ValidationError, match='costs 55 TNB, more than the 54 TNB you agreed to'):
+            act(game, 'speed_up', job_id=wall['id'], account='tribe', max_price=54)
+        state = act(game, 'speed_up', job_id=wall['id'], account='tribe', max_price=55)
+        assert own(state)['treasury'] == 45
         units = {unit['item']: unit for unit in state['units']}
         assert (units['barricade']['plot_id'], units['barricade']['x'], units['barricade']['y']) == (plot['id'], 4, 0)
         assert 'scorpion' not in units
@@ -834,10 +834,10 @@ def test_tnb_finishes_a_weapon_or_a_defense_at_once_like_a_building(country_game
         assert [(e['item'], e['status']) for e in raised] == [('scorpion', 'ready'), ('barricade', 'ready')]
         with pytest.raises(ValidationError, match='already finished'):
             act(game, 'speed_up', job_id=weapon['id'])
-    assert fresh(game).system_revenue == 45
+    assert fresh(game).system_revenue == 70
     assert Activity.objects.filter(
         tournament=game['tournament'],
-        text=f'paid 30 TNB from the treasury to finish a barricade on {services.wording.plot_name(plot)} at once.',
+        text=f'paid 55 TNB from the treasury to finish a barricade on {services.wording.plot_name(plot)} at once.',
     ).exists()
     verify_accounting(fresh(game))
 
@@ -859,17 +859,18 @@ def test_a_workshop_weapon_needs_the_workshop_and_stands_on_its_own_tile(country
         assert (unit['item'], unit['x'], unit['y']) == ('catapult', 0, 0)
 
 
-def test_a_defense_never_moves_or_sells_and_counts_the_same_wherever_it_stands(country_game):
+def test_a_defense_never_moves_or_sells_and_retains_its_own_health(country_game):
     game = country_game
     seed_goods(game, inventory={'lumber': 10})
     capital = next(p for p in fresh(game).state['plots'] if p['id'] == fresh(game).state['tribes'][0]['capital_id'])
     with freeze_time(game['start']):
         build(game, 'barricade', land(game), 15, 15)
         build(game, 'barricade', capital, 15, 15)
-    with freeze_time(game['start'] + timedelta(hours=1)):
+    with freeze_time(game['start'] + timedelta(hours=2)):
         state = services.get_state(game['alice'], game['tournament'].pk)
         first, second = state['units']
-        assert first['valid_target_ids'] == second['valid_target_ids'] == []
+        assert first['health'] == second['health'] == DEFENSES['barricade']
+        assert not first['targetable'] and not second['targetable']
         with pytest.raises(ValidationError, match='stays where it was built'):
             act(game, 'deploy', unit_id=first['id'], plot_id=capital['id'], tile_x=0, tile_y=15)
         with pytest.raises(ValidationError):
@@ -891,8 +892,9 @@ def test_a_defense_never_moves_or_sells_and_counts_the_same_wherever_it_stands(c
             act(game, 'demolish_building', user=citizen, plot_id=first['plot_id'], building_id=first['id'])
     with freeze_time(game['tournament'].ends_at):
         battle = services.get_state(game['alice'], game['tournament'].pk)['battle']
-        # One total for the whole country: two barricades on two plots are worth twice one
-        assert next(row for row in battle['standings'] if row['tribe_id'] == 1)['defense'] == 2 * DEFENSES['barricade']
+        # Defenses protect their own plots; merely building them never changes the score.
+        assert all(row['score'] == 0 for row in battle['standings'])
+        assert battle['attacks'] == []
 
 
 def border(game):
@@ -908,7 +910,7 @@ def border(game):
     return plot, far
 
 
-def test_only_the_leader_moves_aims_and_sells_weapons_and_a_move_out_of_range_clears_the_target(country_game):
+def test_only_the_leader_moves_and_sells_weapons_and_standing_aims_are_rejected(country_game):
     game = country_game
     citizen = add_citizen(game, 'gunner')
     seed_goods(game, inventory={'lumber': 4, 'leather': 2})
@@ -917,35 +919,24 @@ def test_only_the_leader_moves_aims_and_sells_weapons_and_a_move_out_of_range_cl
         build(game, 'scorpion', plot, 0, 0, user=citizen)
     with freeze_time(game['start'] + timedelta(minutes=20)):
         [unit] = services.get_state(citizen, game['tournament'].pk)['units']
-        assert unit['valid_target_ids'] == [2]
-        aim = {'unit_id': unit['id'], 'target_id': 2}
+        assert 'target_id' not in unit and 'valid_target_ids' not in unit
         sale = {'kind': 'sell', 'item': 'scorpion', 'quantity': 1, 'price': 10, 'account': 'tribe'}
         with pytest.raises(PermissionDenied, match='leader'):
-            act(game, 'deploy', user=citizen, **aim)
+            act(game, 'deploy', user=citizen, unit_id=unit['id'], tile_x=6, tile_y=6)
         with pytest.raises(PermissionDenied, match='leader'):
             act(game, 'create_listing', user=citizen, unit_id=unit['id'], **sale)
-        # Aiming needs no move, and the weapon stays on its tile
-        [aimed] = act(game, 'deploy', **aim)['units']
-        assert (aimed['plot_id'], aimed['x'], aimed['y'], aimed['target_id']) == (plot['id'], 0, 0, 2)
-        with pytest.raises(ValidationError, match='outside this weapon’s range'):
-            act(game, 'deploy', unit_id=unit['id'], target_id=1)
-        # A move within reach keeps the aim
+        with pytest.raises(ValidationError, match='Standing aims'):
+            act(game, 'deploy', unit_id=unit['id'], target_id=2)
         [moved] = act(game, 'deploy', unit_id=unit['id'], plot_id=plot['id'], tile_x=6, tile_y=6)['units']
-        assert (moved['x'], moved['y'], moved['target_id']) == (6, 6, 2)
-        # A move out of reach clears it, and a weapon with no target does not fight
+        assert (moved['x'], moved['y']) == (6, 6)
         [moved] = act(game, 'deploy', unit_id=unit['id'], plot_id=far['id'], tile_x=6, tile_y=6)['units']
-        assert (moved['plot_id'], moved['target_id'], moved['valid_target_ids']) == (far['id'], None, [])
-        with pytest.raises(ValidationError, match='outside this weapon’s range'):
-            act(game, 'deploy', **aim)
-        # Moving and aiming at once
-        [moved] = act(game, 'deploy', plot_id=plot['id'], tile_x=0, tile_y=0, **aim)['units']
-        assert (moved['plot_id'], moved['target_id']) == (plot['id'], 2)
-        # The leader can take it off its target
-        [cleared] = act(game, 'deploy', unit_id=unit['id'], target_id=None)['units']
-        assert cleared['target_id'] is None
+        assert moved['plot_id'] == far['id'] and moved['armed'] is True
+        [moved] = act(game, 'deploy', unit_id=unit['id'], plot_id=plot['id'], tile_x=0, tile_y=0)['units']
+        assert moved['plot_id'] == plot['id'] and 'target_id' not in moved
     with freeze_time(game['tournament'].ends_at):
-        battle = services.get_state(game['alice'], game['tournament'].pk)['battle']
-        assert battle['attacks'] == []
+        state = services.get_state(game['alice'], game['tournament'].pk)
+        assert state['attacks'] == []
+        assert all(row['score'] == 0 for row in state['standings'])
 
 
 def test_a_listed_weapon_stays_where_it_stands_and_does_not_fight_until_bought_or_withdrawn(country_game):
@@ -958,19 +949,13 @@ def test_a_listed_weapon_stays_where_it_stands_and_does_not_fight_until_bought_o
     with freeze_time(game['start'] + timedelta(hours=1)):
         state = services.get_state(game['alice'], game['tournament'].pk)
         kept, sold = state['units']
-        for unit in (kept, sold):
-            act(game, 'deploy', unit_id=unit['id'], target_id=2)
         sale = {'kind': 'sell', 'item': 'scorpion', 'quantity': 1, 'price': 7, 'account': 'tribe'}
         state = act(game, 'create_listing', unit_id=sold['id'], **sale)
         listing = next(offer for offer in state['listings'] if offer.get('unit_id') == sold['id'])
         listed = next(unit for unit in state['units'] if unit['id'] == sold['id'])
         # It is still on its tile, marked as listed, with no target
-        assert (listed['plot_id'], listed['x'], listed['listing_id'], listed['target_id']) == (
-            plot['id'],
-            4,
-            listing['id'],
-            None,
-        )
+        assert (listed['plot_id'], listed['x'], listed['listing_id']) == (plot['id'], 4, listing['id'])
+        assert 'target_id' not in listed
         for change in ({'target_id': 2}, {'tile_x': 8, 'tile_y': 8}):
             with pytest.raises(PermissionDenied, match='unlisted'):
                 act(game, 'deploy', unit_id=sold['id'], **change)
@@ -981,10 +966,10 @@ def test_a_listed_weapon_stays_where_it_stands_and_does_not_fight_until_bought_o
         # Its ground stays taken
         with pytest.raises(ValidationError, match='occupied'):
             build(game, 'farm', plot, 4, 0)
-        # Taken off the market it has to be aimed again
+        # Taken off the market it keeps its health and ammunition
         state = act(game, 'cancel_listing', listing_id=listing['id'])
         back = next(unit for unit in state['units'] if unit['id'] == sold['id'])
-        assert 'listing_id' not in back and back['target_id'] is None
+        assert 'listing_id' not in back and back['armed'] is True and back['health'] == 12
         state = act(game, 'create_listing', unit_id=sold['id'], **sale)
         listing = next(offer for offer in state['listings'] if offer.get('unit_id') == sold['id'])
     with freeze_time(game['tournament'].ends_at - timedelta(hours=1)):
@@ -998,19 +983,20 @@ def test_a_listed_weapon_stays_where_it_stands_and_does_not_fight_until_bought_o
             act(game, 'fill_listing', user=game['bob'], **taken)
         state = act(game, 'fill_listing', user=game['bob'], **buy, tile_x=12, tile_y=12)
         bought = next(unit for unit in state['units'] if unit['id'] == sold['id'])
-        assert (bought['tribe_id'], bought['plot_id'], bought['x'], bought['target_id']) == (2, target['id'], 12, None)
+        assert (bought['tribe_id'], bought['plot_id'], bought['x']) == (2, target['id'], 12)
+        assert bought['armed'] is True and bought['health'] == 12
         assert 'listing_id' not in bought
         tournament = fresh(game)
         assert (tournament.state['tribes'][0]['treasury'], tournament.state['tribes'][1]['treasury']) == (7, 13)
         verify_accounting(tournament)
-        # A third scorpion is listed when the battle comes: it fights for nobody
+        # An unsold scorpion stays on the market at the tournament cutoff
         state = act(game, 'create_listing', unit_id=kept['id'], **sale)
     with freeze_time(game['tournament'].ends_at):
         battle = services.get_state(game['alice'], game['tournament'].pk)['battle']
         assert battle['attacks'] == []
 
 
-def test_battle_attributes_weapons_to_the_elected_leader_at_settlement(country_game):
+def test_a_new_elected_leader_controls_existing_weapons_without_a_final_battle(country_game):
     game = country_game
     successor = add_citizen(game, 'next_leader')
     seed_goods(game, inventory={'lumber': 4, 'leather': 2})
@@ -1032,13 +1018,15 @@ def test_battle_attributes_weapons_to_the_elected_leader_at_settlement(country_g
             }
         )
         tournament.save(update_fields=['state'])
-        act(game, 'deploy', unit_id=unit['id'], target_id=2)
+    with freeze_time(game['start'] + timedelta(minutes=30)):
+        with pytest.raises(PermissionDenied, match='leader'):
+            act(game, 'deploy', unit_id=unit['id'], tile_x=4, tile_y=4)
+        act(game, 'deploy', user=successor, unit_id=unit['id'], tile_x=4, tile_y=4)
     with freeze_time(game['tournament'].ends_at):
         result = services.get_state(game['alice'], game['tournament'].pk)
         assert result['units'][0]['controller_id'] == successor.pk
-        attack = result['battle']['attacks'][0]
-        assert attack['controller_id'] == successor.pk
-        assert attack['raw_damage'] == 12
+        assert result['attacks'] == []
+        assert all(row['score'] == 0 for row in result['standings'])
         with pytest.raises(ValidationError, match='ended'):
             act(game, 'vote', candidate_id=game['alice'].pk)
         assert services.get_state(game['alice'], game['tournament'].pk)['battle'] == result['battle']

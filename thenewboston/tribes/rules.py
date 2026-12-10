@@ -99,9 +99,9 @@ RECIPES = {
     'trebuchet': {'inputs': {'lumber': 40, 'iron_ingot': 20, 'leather': 10}, 'seconds': 14400, 'facility': 'workshop'},
     'bombard': {'inputs': {'iron_ingot': 40, 'coal': 20, 'oil': 10}, 'seconds': 21600, 'facility': 'workshop'},
     'war_galley': {'inputs': {'lumber': 30, 'iron_ingot': 10, 'oil': 5}, 'seconds': 7200, 'facility': 'workshop'},
-    'barricade': {'inputs': {'lumber': 5}, 'seconds': 900, 'facility': None},
-    'stone_wall': {'inputs': {'stone_block': 10}, 'seconds': 1800, 'facility': None},
-    'fortress': {'inputs': {'stone_block': 40, 'iron_ingot': 10}, 'seconds': 14400, 'facility': 'workshop'},
+    'barricade': {'inputs': {'lumber': 5}, 'seconds': 2400, 'facility': None},
+    'stone_wall': {'inputs': {'stone_block': 10}, 'seconds': 7200, 'facility': None},
+    'fortress': {'inputs': {'stone_block': 40, 'iron_ingot': 10}, 'seconds': 28800, 'facility': 'workshop'},
 }
 for _building in BUILDINGS:
     RECIPES[_building] = {'inputs': {'timber': 20, 'stone': 20}, 'seconds': 3600, 'facility': None}
@@ -187,6 +187,7 @@ def catalog(balance=None):
         'immigration_per_member': IMMIGRATION_PER_MEMBER,
         'food_per_member_day': FOOD_PER_MEMBER_DAY,
         'range_unit': 'plots',
+        'attack_seconds_per_plot': 7200,
         'balance': balance or {},
     }
 

@@ -250,7 +250,9 @@ def test_barricade_and_stone_wall_cover_one_tile_and_the_fortress_keeps_two():
 def test_construction_does_not_disclose_the_grounds_yield_for_cancelled_surveys():
     plot = next(
         candidate
-        for candidate in ({'id': number, 'terrain': 'land', 'country_code': 'US'} for number in range(1, 200))
+        for candidate in (
+            {'id': number, 'terrain': 'land', 'country_code': 'US', 'tribe_id': 1} for number in range(1, 200)
+        )
         if 'iron_ore' in layout(tournament(), candidate)[1]
     )
     building = {
@@ -274,7 +276,9 @@ def test_construction_does_not_disclose_the_grounds_yield_for_cancelled_surveys(
     # A mine left standing on a plot whose ground holds no iron ore has nothing to work
     bare = next(
         candidate
-        for candidate in ({'id': number, 'terrain': 'land', 'country_code': 'US'} for number in range(1, 200))
+        for candidate in (
+            {'id': number, 'terrain': 'land', 'country_code': 'US', 'tribe_id': 1} for number in range(1, 200)
+        )
         if 'iron_ore' not in layout(tournament(), candidate)[1]
     )
     assert supply_for(tournament(), bare, building) is None
