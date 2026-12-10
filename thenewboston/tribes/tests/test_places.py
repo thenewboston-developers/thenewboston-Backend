@@ -20,6 +20,7 @@ from thenewboston.tribes.rules import (
     FOOD,
     PLACED,
     RECIPES,
+    STORE_ROOM,
     TOWN,
     TRADE_ITEMS,
     UNITS,
@@ -238,19 +239,22 @@ def test_a_game_already_under_way_gets_a_town_building_it_began_without(country_
 
 def test_all_of_a_countrys_room_comes_from_the_levels_of_its_two_stores(country_game):
     game = country_game
-    assert [store_capacity('warehouse', level) for level in range(1, 6)] == [1000, 2000, 3000, 4000, 5000]
-    assert [store_capacity('food_store', level) for level in range(1, 6)] == [500, 1000, 1500, 2000, 2500]
+    assert [store_capacity('warehouse', level) for level in range(1, 6)] == [10_000, 20_000, 30_000, 40_000, 50_000]
+    assert [store_capacity('food_store', level) for level in range(1, 6)] == [5_000, 10_000, 15_000, 20_000, 25_000]
     # A country that began with many citizens has a larger food store, and each level still adds the same
-    assert [store_capacity('food_store', level, 40) for level in (1, 2, 5)] == [600, 1100, 2600]
-    assert store_capacity('warehouse', 1, 400) == 1000
-    assert (catalog()['store_room'], catalog()['food_room_per_founder']) == ({'warehouse': 1000, 'food_store': 500}, 15)
+    assert [store_capacity('food_store', level, 400) for level in (1, 2, 5)] == [6_000, 11_000, 26_000]
+    assert store_capacity('warehouse', 1, 400) == 10_000
+    assert (catalog()['store_room'], catalog()['food_room_per_founder']) == (
+        {'warehouse': 10_000, 'food_store': 5_000},
+        15,
+    )
     assert {item for item in TRADE_ITEMS if store_for(item) == 'food_store'} == FOOD
     seed_goods(game, inventory={'timber': 100, 'stone': 100})
     with freeze_time(game['start']):
         state = services.get_state(game['alice'], game['tournament'].pk)
         storage, sites = own(state)['storage'], own(state)['sites']
-        assert (storage['materials']['capacity'], storage['food']['capacity']) == (1000, 500)
-        for item, kind, room in (('warehouse', 'materials', 2000), ('food_store', 'food', 1000)):
+        assert (storage['materials']['capacity'], storage['food']['capacity']) == (10_000, 5_000)
+        for item, kind, room in (('warehouse', 'materials', 20_000), ('food_store', 'food', 10_000)):
             site = sites[item]
             state = act(game, 'queue_job', kind='upgrade', plot_id=site['plot_id'], building_id=site['id'])
             # The store keeps working while it is upgraded, at the room it has
@@ -264,13 +268,47 @@ def test_all_of_a_countrys_room_comes_from_the_levels_of_its_two_stores(country_
         next(entity for entity in row.buildings if entity['item'] == 'warehouse')['level'] = 5
         row.save()
         state = services.get_state(game['alice'], game['tournament'].pk)
-        assert own(state)['storage']['materials']['capacity'] == 5000
+        assert own(state)['storage']['materials']['capacity'] == 50_000
         with pytest.raises(ValidationError, match='below level five'):
             site = sites['warehouse']
             act(game, 'queue_job', kind='upgrade', plot_id=site['plot_id'], building_id=site['id'])
 
 
-STEP = {'warehouse': 1000, 'food_store': 500}
+STEP = {'warehouse': 10_000, 'food_store': 5_000}
+
+
+@pytest.mark.parametrize(
+    ('store', 'kind', 'item', 'building', 'old_capacity', 'new_capacity'),
+    [
+        ('warehouse', 'materials', 'timber', 'lumber_camp', 1000, 10_000),
+        ('food_store', 'food', 'wheat', 'farm', 500, 5_000),
+    ],
+)
+def test_existing_full_stores_gain_room_for_transfers_and_collection(
+    country_game, monkeypatch, store, kind, item, building, old_capacity, new_capacity
+):
+    game = country_game
+    production(game, [(building, 100)])
+    with freeze_time(game['start']):
+        with monkeypatch.context() as old_rules:
+            old_rules.setitem(STORE_ROOM, store, old_capacity)
+            state = services.get_state(game['alice'], game['tournament'].pk)
+            used = own(state)['storage'][kind]['used']
+            seed_goods(game, inventory={item: old_capacity - used}, personal={item: 25})
+            state = services.get_state(game['alice'], game['tournament'].pk)
+            site = own(state)['sites'][store]
+            assert own(state)['storage'][kind] == {'used': old_capacity, 'capacity': old_capacity}
+            with pytest.raises(ValidationError, match='room'):
+                act(game, 'transfer_items', item=item, quantity=25, source='personal', destination='tribe')
+
+        # The same level-one store gets its extra room as soon as the rules change, with no migration or upgrade.
+        state = act(game, 'transfer_items', item=item, quantity=25, source='personal', destination='tribe')
+        assert own(state)['sites'][store] == site
+        assert own(state)['storage'][kind] == {'used': old_capacity + 25, 'capacity': new_capacity}
+        assert state['viewer']['inventory'].get(item, 0) == 0
+        state = act(game, 'collect_all', store=store)
+        assert own(state)['storage'][kind] == {'used': old_capacity + 125, 'capacity': new_capacity}
+        assert all(row['stored'] == 0 for row in own(state)['output'] if row['store'] == store)
 
 
 def test_a_country_has_at_most_one_furnace_and_one_workshop(country_game):

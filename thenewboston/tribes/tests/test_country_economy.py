@@ -195,11 +195,13 @@ def test_building_storage_stops_and_partial_collection_leaves_remainder(country_
         detail = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])
         building = detail['buildings'][0]
         assert building['stored'] == building['capacity'] == 100
-        seed_goods(game, inventory={'wheat': 485, 'bread': 10})
+        state = services.get_state(game['alice'], game['tournament'].pk)
+        capacity = next(t for t in state['tribes'] if t['id'] == 1)['storage']['food']['capacity']
+        seed_goods(game, inventory={'wheat': capacity - 15, 'bread': 10})
         result = act(game, 'collect_building', plot_id=plot['id'], building_id=building['id'])
         detail = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])
         assert detail['buildings'][0]['stored'] == 95
-        assert next(t for t in result['tribes'] if t['id'] == 1)['storage']['food']['used'] == 500
+        assert next(t for t in result['tribes'] if t['id'] == 1)['storage']['food']['used'] == capacity
 
 
 def houses(tournament, country_id):

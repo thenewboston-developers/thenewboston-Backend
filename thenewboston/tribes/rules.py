@@ -81,7 +81,7 @@ UNLEVELLED = ('treasury', 'shipping_depot', 'marketplace', 'town_hall')
 # All of a country's room for goods is in its warehouse (materials and tools) and its food store (food). Each level
 # of the building holds this much. The first level of a food store holds more in a country that began with many
 # citizens: see store_capacity.
-STORE_ROOM = {'warehouse': 1000, 'food_store': 500}
+STORE_ROOM = {'warehouse': 10_000, 'food_store': 5_000}
 FOOD_ROOM_PER_FOUNDER = 15
 RECIPES = {
     'lumber': {'inputs': {'timber': 2}, 'seconds': 120, 'facility': None},
