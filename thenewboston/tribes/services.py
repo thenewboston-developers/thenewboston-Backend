@@ -1516,6 +1516,7 @@ def _finish(tournament):
 def _advance(tournament, now):
     from .accounting import processing_enabled
     from .membership import advance_elections
+    from .overthrow import advance_overthrows
 
     if not processing_enabled():
         return
@@ -1527,6 +1528,7 @@ def _advance(tournament, now):
         # Joining a country needs its leader's approval, so a country without citizens at kickoff could never grow.
         tournament.state['tribes'] = [tribe for tribe in tournament.state['tribes'] if tribe['members']]
     advance_elections(tournament, min(now, tournament.ends_at))
+    advance_overthrows(tournament, min(now, tournament.ends_at))
     if starting:
         _start(tournament)
     if tournament.status == 'active':
@@ -2516,12 +2518,15 @@ def _gathering(tournament, tribe, user_id, now):
 
 def _serialize(tournament, user, request=None):
     from .membership import fee_account, immigration_fee, public_elections, wallet_balances
+    from .overthrow import public_overthrows, wait_until
 
     state = copy.deepcopy(tournament.state)
     user_id = user.pk if user is not None and user.is_authenticated else None
     own = _tribe(state, user_id, required=False)
     own_id = own['id'] if own else None
-    gathering = _gathering(tournament, own, user_id, timezone.now()) if own else {}
+    now = timezone.now()
+    gathering = _gathering(tournament, own, user_id, now) if own else {}
+    wait = wait_until(tournament, own, user_id) if own else None
     people = [m for t in state['tribes'] for m in t['members']]
     avatars = _avatars([m['id'] for m in people] + [user_id], request)
     # What each citizen holds in TNB is public on their profile already, so every country's roster shows it
@@ -2531,6 +2536,8 @@ def _serialize(tournament, user, request=None):
         member['wallet_balance'] = balances[member['id']]
     for tribe in state['tribes']:
         tribe['elections'] = public_elections(tribe, user_id)
+        # A vote to replace the leader is the business of the country's own citizens. Nobody else is sent it.
+        tribe['overthrows'] = public_overthrows(tribe, user_id) if tribe['id'] == own_id else None
         tribe['food'] = sum(tribe['inventory'].get(i, 0) for i in MEALS)
         tribe['storage'] = _storage(tournament, tribe, user_id, 'tribe') if tribe['id'] == own_id else None
         tribe['reserved'] = _reserved(tournament, tribe, user_id, 'tribe') if tribe['id'] == own_id else None
@@ -2603,6 +2610,8 @@ def _serialize(tournament, user, request=None):
             else {'used': 0, 'capacity': pack_capacity()},
             'pack_level': _pack_level(state, user_id),
             'reserved': _reserved(tournament, own, user_id, 'personal'),
+            # Until when a citizen whose vote to replace the leader was turned down cannot call another
+            'overthrow_wait_until': wait.isoformat() if wait and wait > now else None,
         }
     applications = [
         a
@@ -2775,8 +2784,11 @@ def _supplies(tournament, plot, now):
 
 def _execute_action(tournament, tribe, user, action, data, now, request=None):
     from .membership import membership_action
+    from .overthrow import overthrow_action
 
     if membership_action(tournament, tribe, user, action, data, now):
+        return
+    if overthrow_action(tournament, tribe, user, action, data, now):
         return
     if tribe is None:
         if action == 'cancel_listing':

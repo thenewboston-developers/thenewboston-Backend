@@ -34,7 +34,8 @@ class TournamentForm(forms.ModelForm):
         fields = ('title', 'cover_image', 'starts_at', 'ends_at', 'max_players', 'balance_settings')
         help_texts = {
             'balance_settings': 'Optional JSON overrides for land_costs, settlement_seconds, election_count, '
-            'and election_seconds. election_count includes the initial election. See tribes/API.md.',
+            'election_seconds and overthrow_seconds. election_count includes the initial election. '
+            'See tribes/API.md.',
         }
 
     def __init__(self, *args, **kwargs):

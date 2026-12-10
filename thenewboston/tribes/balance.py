@@ -9,6 +9,8 @@ DEFAULT_BALANCE = {
     'settlement_seconds': 7200,
     'election_count': 1,
     'election_seconds': 86400,
+    # How long a vote to replace a leader between elections stays open
+    'overthrow_seconds': 86400,
 }
 
 
@@ -24,7 +26,12 @@ def resolve_balance(overrides=None):
             result[key].update(value)
         else:
             result[key] = value
-    values = [*result['land_costs'].values(), result['settlement_seconds'], result['election_seconds']]
+    values = [
+        *result['land_costs'].values(),
+        result['settlement_seconds'],
+        result['election_seconds'],
+        result['overthrow_seconds'],
+    ]
     if any(type(v) is not int or not 1 <= v <= 86400 for v in values):
         raise ValidationError('Costs and durations must be whole numbers from 1 through 86400.')
     if type(result['election_count']) is not int or not 1 <= result['election_count'] <= 30:

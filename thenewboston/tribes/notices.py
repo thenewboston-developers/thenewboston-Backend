@@ -2,8 +2,8 @@
 
 A country tournament lasts days and is played in short visits, so the game says when something needs a player or
 has changed for them: a request to join and its answer, a removal, a work queue that ran empty, a gather that
-stopped because the pack was full, an election opening and its result, food running low or out, the final battle a
-day away, and the results.
+stopped because the pack was full, an election opening and its result, a vote to replace the leader and how it
+ended, food running low or out, the final battle a day away, and the results.
 
 No part of the game announces its own events. A `Watch` notes how a tournament stands before it changes, and its
 `report` compares that with how the tournament stands afterwards. Every way the same thing can happen is covered
@@ -29,6 +29,7 @@ from thenewboston.users.models import User
 from . import unread
 from .awards import winners
 from .membership import fee_account
+from .overthrow import PASSED, SUPERSEDED
 from .rules import FOOD_PER_MEMBER_DAY, MEALS
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,7 @@ CALLS_TO_ACT = (
     NotificationType.TRIBES_ELECTION_OPENED,
     NotificationType.TRIBES_FOOD_LOW,
     NotificationType.TRIBES_GATHER_STOPPED,
+    NotificationType.TRIBES_OVERTHROW_OPENED,
     NotificationType.TRIBES_QUEUE_EMPTY,
 )
 
@@ -122,6 +124,7 @@ class Watch:
                     'closed': {election['id'] for election in tribe.get('elections', []) if election['closed']},
                     'hungry': tribe.get('hungry', False),
                     'leader_id': tribe.get('leader_id'),
+                    'overthrows': {row['id']: row['status'] for row in tribe.get('overthrows', [])},
                 }
                 for tribe in state.get('tribes', [])
             },
@@ -152,6 +155,7 @@ class Watch:
         self._requests()
         self._members()
         self._elections()
+        self._overthrows()
         if self.tournament.status == 'active' and now < self.tournament.ends_at:
             self._food()
             self._queues()
@@ -271,9 +275,8 @@ class Watch:
                 continue
             # A call to vote belongs to the citizens of a country, and so does what they have not read in its
             # conversations
-            self._remove(
-                self._sent(NotificationType.TRIBES_ELECTION_OPENED, tribe__id=old['id']).filter(owner_id=user_id)
-            )
+            calls = (NotificationType.TRIBES_ELECTION_OPENED, NotificationType.TRIBES_OVERTHROW_OPENED)
+            self._remove(self._sent(*calls, tribe__id=old['id']).filter(owner_id=user_id))
             self._remove(unread.sent(self.tournament, old['id']).filter(owner_id=user_id))
             if self.action == 'remove_member' and self.actor is not None and user_id != self.actor.pk:
                 payload = self._payload(
@@ -389,6 +392,66 @@ class Watch:
                 status='pending',
             )
             self._send([leader_id], payload)
+
+    # Votes to replace a leader between elections
+
+    def _overthrows(self):
+        for tribe in self.tribes.values():
+            before = self.before['countries'].get(tribe['id'], {}).get('overthrows', {})
+            for row in tribe.get('overthrows', []):
+                was = before.get(row['id'])
+                if row['status'] != 'open':
+                    if was in (None, 'open'):
+                        self._overthrow_closed(tribe, row)
+                elif was is None:
+                    self._overthrow_opened(tribe, row)
+                elif self.action == 'vote_overthrow' and self.actor is not None:
+                    # The player has voted, which is all the call to vote asked for
+                    sent = self._sent(NotificationType.TRIBES_OVERTHROW_OPENED, overthrow_id=row['id'])
+                    self._settle(sent.filter(owner_id=self.actor.pk), done=True)
+
+    def _overthrow_people(self, row):
+        """The leader a vote would replace and the citizen it would put in their place."""
+        return {
+            key: {'id': row[f'{key}_id'], 'username': row['usernames'][str(row[f'{key}_id'])]}
+            for key in ('leader', 'candidate')
+        }
+
+    def _overthrow_opened(self, tribe, row):
+        if self.actor is None:
+            return
+        payload = self._payload(
+            NotificationType.TRIBES_OVERTHROW_OPENED,
+            tribe,
+            overthrow_id=row['id'],
+            closes_at=row['closes_at'],
+            proposer=_person(self.actor, self.request),
+            **self._overthrow_people(row),
+        )
+        # Whoever called the vote is for it already
+        self._send(self._citizens(tribe), payload)
+
+    def _overthrow_closed(self, tribe, row):
+        # How it ended takes the place of the call to vote
+        self._remove(
+            self._sent(NotificationType.TRIBES_OVERTHROW_OPENED, overthrow_id=row['id'], tribe__id=tribe['id'])
+        )
+        if row['status'] == PASSED:
+            self._hand_over_applications(tribe, row['candidate_id'])
+        # An election that closed first is announced with its own result, and so is the end of a tournament
+        if row['status'] == SUPERSEDED or self.tournament.status == 'finished':
+            return
+        payload = self._payload(
+            NotificationType.TRIBES_OVERTHROW_CLOSED,
+            tribe,
+            overthrow_id=row['id'],
+            status=row['status'],
+            in_favor=row['in_favor'],
+            against=row['against'],
+            members=row['members'],
+            **self._overthrow_people(row),
+        )
+        self._send(self._citizens(tribe), payload)
 
     # Food
 
