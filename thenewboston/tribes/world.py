@@ -59,8 +59,9 @@ def patches(tournament, plot):
                 choices = [r for r in RESOURCES if r != 'fish']
                 weights = [template['terrain_shares'][r] for r in choices]
                 resource = rng.choices(choices, weights)[0]
-                if cx == cy == 0:
-                    # Every land plot has renewable terrain suitable for homes.
+                if cx == cy == 0 or (template.get('starting_size') == 1 and cx < 2 and cy < 2):
+                    # Every land plot has renewable terrain suitable for homes. A one-plot country also needs
+                    # three clear patches for its town and a fourth for its first houses.
                     resource = 'wheat' if template.get('food') == 'wheat' else 'animal_hide'
             richness = rng.uniform(*template['richness'][resource])
             drawn.append((cx, cy, resource, richness, int(template['deposit_capacity'][resource] * richness)))

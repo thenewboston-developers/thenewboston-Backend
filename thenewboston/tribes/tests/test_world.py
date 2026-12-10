@@ -3,8 +3,9 @@ from types import SimpleNamespace
 import pytest
 from rest_framework.exceptions import ValidationError
 
+from thenewboston.tribes import world
 from thenewboston.tribes.countries import COUNTRIES, HEIGHT, WIDTH, world_plots
-from thenewboston.tribes.rules import BUILDINGS, DEFENSE_SIZES, DEFENSES, FINITE, catalog
+from thenewboston.tribes.rules import BUILDINGS, DEFENSE_SIZES, DEFENSES, FINITE, TOWN, catalog
 from thenewboston.tribes.world import (
     founding_plots,
     layout,
@@ -48,6 +49,21 @@ def test_every_country_has_food_and_habitable_land(code):
         assert list(supplies) == ['fish']
     assert any(tile['resource'] == food for tile in tiles)
     assert supplies[food]['capacity'] > 0
+
+
+@pytest.mark.parametrize('code', ['IL', 'PS'])
+def test_one_plot_countries_have_room_for_their_town_and_first_houses_even_with_rich_minerals(code, monkeypatch):
+    # Force every random patch to be mineral ground: a small country's town must still fit.
+    monkeypatch.setattr(world.random.Random, 'choices', lambda *args, **kwargs: ['stone'])
+    plots = world_plots([{'id': 1, 'country_code': code}])
+    [plot] = [plot for plot in plots if plot['tribe_id'] == 1]
+    game = tournament()
+    row = SimpleNamespace(buildings=[])
+    for item in [*TOWN, 'house', 'house', 'house', 'house']:
+        size = world.footprint(item)
+        x, y = town_sites(game, plot, row, size)[0]
+        validate_placement(game, plot, item, x, y, row)
+        row.buildings.append({'id': len(row.buildings) + 1, 'x': x, 'y': y, 'size': size})
 
 
 def test_founding_land_starts_at_the_capital_and_leaves_out_sea_and_claimed_land():
