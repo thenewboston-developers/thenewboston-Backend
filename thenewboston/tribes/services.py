@@ -93,7 +93,6 @@ EMBLEM_IMAGE_SIZE = 512
 MAX_UNSENT_MESSAGE_IMAGES = MAX_MESSAGE_IMAGES * 3
 UNSENT_MESSAGE_IMAGE_LIFETIME = timedelta(hours=24)
 NO_ROOM = 'The receiving pack, warehouse or food store has no room for these goods.'
-PLACES = {'goods': {'personal': 'pack', 'tribe': 'country storage'}, 'tnb': {'personal': 'wallet', 'tribe': 'treasury'}}
 # What a job keeps to itself. Players are shown the rest of it.
 PRIVATE_JOB_KEYS = ('reserved', 'reserved_tnb', 'fraction')
 
@@ -167,12 +166,6 @@ def _named(items):
     """Several buildings in one breath: "the treasury", "the treasury and the shipping depot"."""
     parts = [f'the {_name(item)}' for item in items]
     return parts[0] if len(parts) == 1 else f'{", ".join(parts[:-1])} and {parts[-1]}'
-
-
-def _place(account, kind='goods', owner='their'):
-    """Activity entries are read by the whole tribe ("their pack"); errors are read by the actor ("your pack")."""
-    name = PLACES[kind][account]
-    return f'the {name}' if account == 'tribe' else f'{owner} {name}'
 
 
 def _inventory(state, tribe, user_id, account):
@@ -1683,7 +1676,7 @@ def _queue(tournament, tribe, user, data, now):
         job['seconds_each'] = each
     inventory = _inventory(tournament.state, tribe, user.pk, source)
     for key, value in inputs.items():
-        _items(inventory, key, -value, _place(source, owner='your'))
+        _items(inventory, key, -value, wording.store(source, key, owner='your'))
     tournament.state['jobs'].append(job)
     text = f'queued {wording.job(job, plot, entity["level"] + 1 if kind == "upgrade" else None)}.'
     _log(tournament, tribe['id'], user.pk, text, 'work')

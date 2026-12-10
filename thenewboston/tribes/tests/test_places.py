@@ -456,6 +456,20 @@ def test_crafted_goods_go_back_to_where_their_materials_came_from_even_when_it_i
         assert not Activity.objects.filter(tournament=game['tournament'], text__contains='lost').exists()
 
 
+def test_work_that_lacks_materials_names_the_place_that_is_short(country_game):
+    game = country_game
+    with freeze_time(game['start']):
+        seed_goods(game, inventory={'timber': 0, 'wheat': 0}, personal={'timber': 0, 'wheat': 0})
+        # The country keeps food in its food store and everything else in its warehouse
+        for item, source, short in (
+            ('lumber', 'tribe', 'timber in the warehouse'),
+            ('bread', 'tribe', 'wheat in the food store'),
+            ('lumber', 'personal', 'timber in your pack'),
+        ):
+            with pytest.raises(ValidationError, match=f'Not enough {short}'):
+                act(game, 'queue_job', kind='craft', item=item, quantity=1, source=source)
+
+
 def test_tools_belong_to_whoever_owned_what_they_were_made_from(country_game):
     game = country_game
     citizen = add_citizen(game, 'toolmaker')
