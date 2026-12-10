@@ -72,6 +72,7 @@ def open_election(tribe, now):
 
 
 def advance_elections(tournament, until):
+    from .overthrow import election_closed
     from .services import _log
 
     for tribe in tournament.state['tribes']:
@@ -109,6 +110,7 @@ def advance_elections(tournament, until):
             )
             tribe['leader_id'] = winner
             _log(tournament, tribe['id'], None, _closing_text(election['id'], outcome, members.get(winner)))
+            election_closed(tournament, tribe, election)
 
 
 def _closing_text(number, outcome, winner):
@@ -151,11 +153,15 @@ def _leader(tribe, user_id):
 
 def removable_member(tribe, user, data, now):
     """The member this leader may remove now. Raises with the reason when the removal would be refused."""
+    from .overthrow import open_overthrow
     from .services import _find, _integer
 
     _leader(tribe, user.pk)
     if open_election(tribe, now):
         raise ValidationError('Members cannot be removed while voting is open.')
+    if open_overthrow(tribe):
+        # A leader could otherwise end the vote by removing whoever is for it
+        raise ValidationError('Citizens cannot be removed while a vote to replace the leader is open.')
     member_id = _integer(data, 'user_id')
     member = _find(tribe['members'], member_id, 'Member')
     if member_id == tribe['leader_id']:
@@ -352,6 +358,7 @@ def _new_application(tournament, tribe, user, action, data, now):
 
 
 def _join(tournament, application, target, now, user, data):
+    from .overthrow import member_left
     from .services import _cancel_membership_work, _log, _pay, _player, _tribe, _wallets
 
     state = tournament.state
@@ -402,6 +409,7 @@ def _join(tournament, application, target, now, user, data):
         old['members'] = [member for member in old['members'] if member['id'] != applicant.pk]
         withdraw_ballots(old, applicant.pk)
         _log(tournament, old['id'], applicant.pk, f'moved to {target["name"]}.')
+        member_left(tournament, old, applicant.pk, now)
     _player(state, applicant)
     target['members'].append({'id': applicant.pk, 'username': applicant.username})
     TournamentParticipant.objects.get_or_create(tournament=tournament, user=applicant)
