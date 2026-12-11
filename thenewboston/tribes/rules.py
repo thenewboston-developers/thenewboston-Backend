@@ -2,6 +2,19 @@
 
 import math
 
+from .progression import (
+    BURNS,
+    CATEGORIES,
+    DEFENSE_CATEGORIES,
+    FALLOUT_SHELTERS,
+    INDUSTRIAL_BUILDINGS,
+    RESEARCH_LEVELS,
+    RESOURCE_ORIGINS,
+    RESOURCE_RESEARCH_LEVELS,
+    URANIUM_PATCHES,
+    extend_catalog,
+)
+
 QUEUE_SECONDS = 86400
 TILE_SIZE = 16
 # What a pack holds at level one. A citizen makes their own pack bigger with leather: each level after the first adds
@@ -17,7 +30,9 @@ FOOD_PER_MEMBER_DAY = 3
 IMMIGRATION_PER_MEMBER = 20
 STARTING_FOOD_DAYS = 3
 FINITE = {'iron_ore', 'coal', 'stone', 'oil'}
-RESOURCES = ('timber', 'stone', 'iron_ore', 'coal', 'wheat', 'animal_hide', 'fish', 'oil')
+BASE_RESOURCES = ('timber', 'stone', 'iron_ore', 'coal', 'wheat', 'animal_hide', 'fish', 'oil')
+RESOURCES = (*BASE_RESOURCES, *RESOURCE_RESEARCH_LEVELS)
+FINITE |= set(RESOURCE_RESEARCH_LEVELS) - {'latex'}
 LAND = {
     'forest': {'resource': 'timber', 'price': 100},
     'rock': {'resource': 'stone', 'price': 100},
@@ -29,6 +44,9 @@ LAND = {
     'oil_field': {'resource': 'oil', 'price': 100},
     'frozen': {'resource': 'animal_hide', 'price': 100},
 }
+for _resource in RESOURCE_RESEARCH_LEVELS:
+    LAND[f'{_resource}_deposit' if _resource != 'latex' else 'rubber_grove'] = {'resource': _resource, 'price': 100}
+
 UNITS = {
     'battering_ram': {'damage': 8, 'range': 1, 'size': 2, 'sea': False},
     'scorpion': {'damage': 12, 'range': 2, 'size': 2, 'sea': False},
@@ -62,8 +80,23 @@ BUILDINGS = {
     'marketplace': {'resource': None, 'size': 2},
     'town_hall': {'resource': None, 'size': 2},
     'house': {'resource': None, 'size': 2},
+    # Its wagons bring in what the production buildings near it make, so nobody has to collect from them
+    'wagon_yard': {'resource': None, 'size': 2},
 }
 MAX_BUILDING_LEVEL = 5
+# From this `resource_geography` on, a plot's ground lies in natural stretches (a forest, a ridge of rock, a meadow)
+# instead of sixteen square patches, and a production building works the tiles within its reach.
+NATURAL_GROUND = 2
+# How far a production building works the ground around it, in tiles from its walls. A two-by-two lumber camp fells
+# the forest it stands on and one tile around it: sixteen tiles when all of them are forest that nothing else stands
+# on or works.
+WORK_REACH = 1
+# What one worked tile gives an hour to a level-one building, on ground of richness 1. Sixteen tiles give what a
+# building made before tiles counted, and what sixteen tiles of forest, grass or wilderness grow back in the hour.
+TILE_YIELD = 1.25
+# How far a wagon yard's wagons go for goods, in tiles from its walls: this far at level one, and a tile further at
+# each level after it. They cross onto the country's neighbouring plots, so a yard near the shore serves the docks.
+HAUL_REACH = 3
 # Where iron ingots and tools are made. A country has at most one of each.
 FACILITIES = ('furnace', 'workshop')
 # The buildings whose level sets how fast the work that needs them goes: what takes a level-one furnace three minutes
@@ -81,7 +114,7 @@ UNLEVELLED = ('treasury', 'shipping_depot', 'marketplace', 'town_hall')
 # All of a country's room for goods is in its warehouse (materials and tools) and its food store (food). Each level
 # of the building holds this much. The first level of a food store holds more in a country that began with many
 # citizens: see store_capacity.
-STORE_ROOM = {'warehouse': 1000, 'food_store': 500}
+STORE_ROOM = {'warehouse': 10_000, 'food_store': 5_000}
 FOOD_ROOM_PER_FOUNDER = 15
 RECIPES = {
     'lumber': {'inputs': {'timber': 2}, 'seconds': 120, 'facility': None},
@@ -99,26 +132,54 @@ RECIPES = {
     'trebuchet': {'inputs': {'lumber': 40, 'iron_ingot': 20, 'leather': 10}, 'seconds': 14400, 'facility': 'workshop'},
     'bombard': {'inputs': {'iron_ingot': 40, 'coal': 20, 'oil': 10}, 'seconds': 21600, 'facility': 'workshop'},
     'war_galley': {'inputs': {'lumber': 30, 'iron_ingot': 10, 'oil': 5}, 'seconds': 7200, 'facility': 'workshop'},
-    'barricade': {'inputs': {'lumber': 5}, 'seconds': 900, 'facility': None},
-    'stone_wall': {'inputs': {'stone_block': 10}, 'seconds': 1800, 'facility': None},
-    'fortress': {'inputs': {'stone_block': 40, 'iron_ingot': 10}, 'seconds': 14400, 'facility': 'workshop'},
+    'barricade': {'inputs': {'lumber': 5}, 'seconds': 2400, 'facility': None},
+    'stone_wall': {'inputs': {'stone_block': 10}, 'seconds': 7200, 'facility': None},
+    'fortress': {'inputs': {'stone_block': 40, 'iron_ingot': 10}, 'seconds': 28800, 'facility': 'workshop'},
 }
 for _building in BUILDINGS:
     RECIPES[_building] = {'inputs': {'timber': 20, 'stone': 20}, 'seconds': 3600, 'facility': None}
+LEGACY_RECIPES = frozenset(RECIPES)
+extend_catalog(BUILDINGS, RECIPES, UNITS, DEFENSES, DEFENSE_SIZES)
+FACILITIES = (*FACILITIES, *INDUSTRIAL_BUILDINGS, 'school')
+FASTER_BY_LEVEL = (*FASTER_BY_LEVEL, *INDUSTRIAL_BUILDINGS)
 # What stands on a tile is built on that tile. Everything else a recipe makes is goods, crafted into a pack or store.
 PLACED = (*BUILDINGS, *UNITS, *DEFENSES)
 CRAFTED = [item for item in RECIPES if item not in PLACED]
 TRADE_ITEMS = [*RESOURCES, *CRAFTED]
+# What each furnace, workshop and plant can be told to keep making by itself: the goods that are crafted at it. The
+# factory grew out of the workshop and makes the workshop's goods as well.
+STANDING_ORDERS = {
+    facility: tuple(item for item in CRAFTED if RECIPES[item]['facility'] == facility) for facility in FACILITIES
+}
+STANDING_ORDERS['factory'] = (*STANDING_ORDERS['workshop'], *STANDING_ORDERS['factory'])
+STANDING_ORDERS = {facility: items for facility, items in STANDING_ORDERS.items() if items}
 ITEMS = list(dict.fromkeys([*RESOURCES, *RECIPES]))
+# The job board: how many kinds of goods one job asks for, how many open jobs one player may have posted, and how
+# long a job's name may be
+CONTRACT_LINES = 5
+CONTRACT_LIMIT = 20
+CONTRACT_TITLE = 60
 REACTIONS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉', '🤝', '⚔️', '🛡️', '👀']
 # A message can show this many pictures, and a conversation can keep this many of its messages pinned
 MAX_MESSAGE_IMAGES = 10
 MAX_PINNED_MESSAGES = 10
-OPENING_STOCK = {item: (100, 2 if item not in ('oil', 'iron_ore') else 4) for item in RESOURCES}
+OPENING_STOCK = {
+    item: (100, 2 if item not in ('oil', 'iron_ore') else 4) for item in (*BASE_RESOURCES, 'flint', 'clay')
+}
 
 
 def distance(a, b):
     return max(abs(a['x'] - b['x']), abs(a['y'] - b['y']))
+
+
+def work_area(size):
+    """How many tiles lie within a production building's reach, the ones it stands on included."""
+    return (size + 2 * WORK_REACH) ** 2
+
+
+def haul_reach(level=1):
+    """How many tiles from its walls a wagon yard of this level collects."""
+    return HAUL_REACH + level - 1
 
 
 def store_for(item):
@@ -159,8 +220,21 @@ def catalog(balance=None):
         'units': UNITS,
         'defenses': DEFENSES,
         'defense_sizes': DEFENSE_SIZES,
+        'defense_categories': DEFENSE_CATEGORIES,
+        'burns': sorted(BURNS),
+        'fallout_shelters': sorted(FALLOUT_SHELTERS),
+        'categories': list(CATEGORIES),
+        'research_levels': list(RESEARCH_LEVELS),
+        'resource_research_levels': {item: RESOURCE_RESEARCH_LEVELS.get(item, 0) for item in RESOURCES},
+        'resource_origins': RESOURCE_ORIGINS,
+        'uranium_patches': URANIUM_PATCHES,
         'buildings': BUILDINGS,
         'facilities': list(FACILITIES),
+        # The buildings that can be told to keep making one of their goods, and what each of them makes
+        'standing_orders': {facility: list(items) for facility, items in STANDING_ORDERS.items()},
+        'work_reach': WORK_REACH,
+        'tile_yield': TILE_YIELD,
+        'haul_reach': HAUL_REACH,
         'faster_by_level': list(FASTER_BY_LEVEL),
         'town': list(TOWN),
         'unlevelled': list(UNLEVELLED),
@@ -170,6 +244,7 @@ def catalog(balance=None):
         'trade_items': TRADE_ITEMS,
         # Weapons are sold where they stand. A defense never leaves the tile it was built on, so it is not sold.
         'market_items': [*TRADE_ITEMS, *UNITS],
+        'contracts': {'max_lines': CONTRACT_LINES, 'max_open': CONTRACT_LIMIT, 'title_length': CONTRACT_TITLE},
         'queue_seconds': QUEUE_SECONDS,
         'tile_size': TILE_SIZE,
         'max_building_level': MAX_BUILDING_LEVEL,
@@ -187,6 +262,7 @@ def catalog(balance=None):
         'immigration_per_member': IMMIGRATION_PER_MEMBER,
         'food_per_member_day': FOOD_PER_MEMBER_DAY,
         'range_unit': 'plots',
+        'attack_seconds_per_plot': 7200,
         'balance': balance or {},
     }
 

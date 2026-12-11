@@ -1,6 +1,7 @@
 """Country game economic invariants through the real action transaction boundary."""
 
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,7 @@ from thenewboston.tribes import services, world
 from thenewboston.tribes.accounting import verify_accounting
 from thenewboston.tribes.accounting_models import TournamentRevenueTransfer, TribesControl
 from thenewboston.tribes.models import ActionReceipt, PlotState
+from thenewboston.tribes.rules import BUILDINGS, LEGACY_RECIPES, TILE_SIZE
 from thenewboston.wallets.models import Wallet
 
 
@@ -35,6 +37,11 @@ def country_game(bucky_tnb_wallet, dmitry_tnb_wallet, monkeypatch):
     with freeze_time(start):
         services.advance_tournament(tournament.pk)
     tournament.refresh_from_db()
+    # These tests exercise the established economy after its original recipes have been learned.
+    # Research tests clear this knowledge and exercise the real Start-to-University progression.
+    for tribe in tournament.state['tribes']:
+        tribe['known_recipes'] = sorted(LEGACY_RECIPES)
+    tournament.save(update_fields=['state'])
     return {
         'tournament': tournament,
         'alice': alice,
@@ -74,15 +81,39 @@ def land(game):
     return next(p for p in game['tournament'].state['plots'] if p['tribe_id'] == 1 and p['terrain'] == 'land')
 
 
-def resource_plot(game, item):
+def site(tournament, plot, item, row=None):
+    """The first corner on a plot where something may be built: on its own ground and clear of what stands there."""
+    row = row or SimpleNamespace(buildings=[])
+    for y in range(TILE_SIZE):
+        for x in range(TILE_SIZE):
+            try:
+                world.validate_placement(tournament, plot, item, x, y, row)
+            except ValidationError:
+                continue
+            return x, y
+    return None
+
+
+def legacy_ground(game):
+    """Play by the rules of a tournament that began before tiles were counted: its ground lies in square patches,
+    and a production building makes the same wherever on its ground it stands."""
     tournament = fresh(game)
+    tournament.state['resource_geography'] = 1
+    tournament.save(update_fields=['state'])
+
+
+def resource_plot(game, item):
+    """A US plot whose ground holds a resource, with the first corner on it where the building that works the
+    resource may stand."""
+    tournament = fresh(game)
+    building = next(name for name, row in BUILDINGS.items() if row['resource'] == item)
     for plot in tournament.state['plots']:
-        if plot['tribe_id'] != 1:
+        if plot['tribe_id'] != 1 or world.supply(tournament, plot, item) is None:
             continue
-        # The first tile that holds a resource is the corner of a four by four patch of it, so a building fits there
-        tile = next((t for t in world.layout(tournament, plot)[0] if t['resource'] == item), None)
-        if tile:
-            return plot, tile
+        row = PlotState.objects.filter(tournament=tournament, plot_id=plot['id']).first()
+        corner = site(tournament, plot, building, row)
+        if corner:
+            return plot, {'x': corner[0], 'y': corner[1], 'resource': item}
     raise AssertionError(f'No {item} in US')
 
 
@@ -97,21 +128,25 @@ def test_world_tiles_are_repeatable_and_secret_while_state_stays_small(country_g
     assert len(first['tiles']) == 256
     assert all(set(tile) == {'x', 'y', 'terrain'} for tile in first['tiles'])
     assert all('tiles' not in p for p in tournament.state['plots'])
-    # Only the two capitals are stored, for their founding houses. Reading a plot stores nothing.
-    assert PlotState.objects.filter(tournament=tournament).count() == stored == 2
+    # Founding buildings may spill beyond the capitals when minerals occupy the remaining ground.
+    # Reading a plot must not persist any additional rows.
+    assert PlotState.objects.filter(tournament=tournament).count() == stored
+    assert stored >= 2
+    assert all(row.buildings for row in PlotState.objects.filter(tournament=tournament))
     response = services.get_state(game['alice'], tournament.pk)
     assert 'world_seed' not in response
     assert len(response['plots']) == 72 * 36
     assert any(p['country_code'] == 'CA' and p['tribe_id'] is None for p in response['plots'])
 
 
-def test_state_tells_citizens_which_resources_their_own_plots_hold(country_game):
+def test_state_exposes_resource_geography_but_keeps_gathering_private(country_game):
     game = country_game
     tournament = fresh(game)
     state = services.get_state(game['alice'], tournament.pk)
     own = [plot for plot in state['plots'] if plot['tribe_id'] == 1]
     assert own and all(sum(plot['resources'].values()) == 256 for plot in own)
-    assert all('resources' not in plot for plot in state['plots'] if plot['tribe_id'] != 1)
+    assert all(sum(plot['resources'].values()) == 256 for plot in state['plots'])
+    assert all('gathering' not in plot for plot in state['plots'] if plot['tribe_id'] != 1)
     # The counts say no more than the plot's own tiles, which anyone may read
     plot = land(game)
     counts = next(entry for entry in state['plots'] if entry['id'] == plot['id'])['resources']
@@ -127,7 +162,8 @@ def test_state_tells_citizens_which_resources_their_own_plots_hold(country_game)
             act(game, 'queue_job', kind='gather', item='fish', hours=1, plot_id=plot['id'])
     # A signed-out reader belongs to no country and learns nothing extra
     public = services.get_state(None, tournament.pk)
-    assert all('resources' not in entry for entry in public['plots'])
+    assert all(sum(entry['resources'].values()) == 256 for entry in public['plots'])
+    assert all('gathering' not in entry for entry in public['plots'])
 
 
 def test_personal_sell_escrow_and_reservations_keep_pack_full(country_game):
@@ -172,7 +208,7 @@ def test_buyer_space_checked_without_charging_wallet(country_game):
 
 def test_tool_bonus_uses_carried_tool_each_elapsed_stretch(country_game):
     game = country_game
-    plot, tile = resource_plot(game, 'timber')
+    plot, _ = resource_plot(game, 'timber')
     seed_goods(game, personal={'axe': 1})
     with freeze_time(game['start']):
         result = act(game, 'queue_job', kind='gather', item='timber', hours=2, plot_id=plot['id'])
@@ -195,11 +231,13 @@ def test_building_storage_stops_and_partial_collection_leaves_remainder(country_
         detail = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])
         building = detail['buildings'][0]
         assert building['stored'] == building['capacity'] == 100
-        seed_goods(game, inventory={'wheat': 485, 'bread': 10})
+        state = services.get_state(game['alice'], game['tournament'].pk)
+        capacity = next(t for t in state['tribes'] if t['id'] == 1)['storage']['food']['capacity']
+        seed_goods(game, inventory={'wheat': capacity - 15, 'bread': 10})
         result = act(game, 'collect_building', plot_id=plot['id'], building_id=building['id'])
         detail = services.get_plot(game['alice'], game['tournament'].pk, plot['id'])
         assert detail['buildings'][0]['stored'] == 95
-        assert next(t for t in result['tribes'] if t['id'] == 1)['storage']['food']['used'] == 500
+        assert next(t for t in result['tribes'] if t['id'] == 1)['storage']['food']['used'] == capacity
 
 
 def houses(tournament, country_id):
