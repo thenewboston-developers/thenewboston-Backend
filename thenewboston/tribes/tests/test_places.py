@@ -63,26 +63,36 @@ def tiles_of(entity):
     return {(entity['x'] + dx, entity['y'] + dy) for dx in range(entity['size']) for dy in range(entity['size'])}
 
 
+def veins(tournament, plot):
+    """The tiles of a plot whose ground holds a mineral."""
+    return {(t['x'], t['y']) for t in world.layout(tournament, plot)[0] if t['resource'] in world.FINITE}
+
+
 def assert_town(tournament, country):
-    """The country has one of each town building, finished and clear of everything else. They stand on the capital whenever any home land plot has the clear ground for all of them."""
-    capital = world.founding_plots(tournament.state['plots'], country)[0]
+    """The country has one of each town building, finished and clear of everything else. They stand on the capital
+    whenever any home land plot has the clear ground for all of them, and on a mineral vein only where the home land
+    has no clear ground left for them. A house never stands on one."""
+    home = world.founding_plots(tournament.state['plots'], country)
+    capital = home[0]
     assert country['capital_id'] == capital['id']
     built = standing(tournament, country['id'])
-    home = [p for p in world.founding_plots(tournament.state['plots'], country)]
     empty = SimpleNamespace(buildings=[])
     together = any(world.holds_town(tournament, plot, empty) for plot in home)
     assert world.holds_town(tournament, capital, empty) == together
+    rows = {p['id']: SimpleNamespace(buildings=[e for owner, e in built if owner['id'] == p['id']]) for p in home}
     for item in TOWN:
         [(plot, entity)] = [(plot, entity) for plot, entity in built if entity['item'] == item]
         assert plot['id'] == capital['id'] or not together
-        assert plot['id'] in {p['id'] for p in home}
+        assert plot['id'] in rows
         assert (entity['size'], entity['level'], entity['status']) == (BUILDINGS[item]['size'], 1, 'ready')
-    mineral = {(t['x'], t['y']) for t in world.layout(tournament, capital)[0] if t['resource'] in world.FINITE}
+        if tiles_of(entity) & veins(tournament, plot):
+            assert not together
+            assert not any(world.town_sites(tournament, p, rows[p['id']], entity['size']) for p in home)
     for plot in {plot['id']: plot for plot, _ in built}.values():
         covered = [tile for owner, entity in built if owner['id'] == plot['id'] for tile in tiles_of(entity)]
         assert len(covered) == len(set(covered))
-        if plot['id'] == capital['id']:
-            assert not set(covered) & mineral
+    for plot, entity in built:
+        assert entity['item'] != 'house' or not tiles_of(entity) & veins(tournament, plot)
 
 
 def finish_now(game, state):
@@ -196,6 +206,34 @@ def test_a_country_too_crowded_for_its_capital_houses_the_rest_on_its_other_land
     if len(homes) < 30:
         row = PlotState.objects.get(tournament=tournament, plot_id=other['id'])
         assert world.town_sites(tournament, other, row, 2) == []
+
+
+def test_home_land_too_rich_in_minerals_for_the_town_still_gets_all_of_it(db, monkeypatch):
+    # Every patch of ground that is drawn holds stone, so each of Venezuela's two home plots has clear ground in its
+    # north-west cell alone: room for the warehouse and the food store, and for none of the other four
+    monkeypatch.setattr(world.random.Random, 'choices', lambda *args, **kwargs: ['stone'])
+    tournament = crowded_game('VE', 1)
+    country = tournament.state['tribes'][0]
+    capital, other = world.founding_plots(tournament.state['plots'], country)
+    empty = SimpleNamespace(buildings=[])
+    assert not world.holds_town(tournament, capital, empty) and not world.holds_town(tournament, other, empty)
+    assert_town(tournament, country)
+    built = {entity['item']: (plot, entity) for plot, entity in standing(tournament)}
+    # The two that fit stand on clear ground, one on each plot
+    for item, home in (('warehouse', capital), ('food_store', other)):
+        plot, entity = built[item]
+        assert (plot['id'], entity['x'], entity['y']) == (home['id'], 0, 0)
+        assert not tiles_of(entity) & veins(tournament, plot)
+    # The rest stand together on the capital's nearest vein rather than nowhere
+    assert [(built[item][0]['id'], built[item][1]['x'], built[item][1]['y']) for item in UNLEVELLED] == [
+        (capital['id'], 4, 0),
+        (capital['id'], 6, 0),
+        (capital['id'], 4, 2),
+        (capital['id'], 6, 2),
+    ]
+    assert all(tiles_of(built[item][1]) & veins(tournament, capital) for item in UNLEVELLED)
+    # A house never stands on a vein, so the citizen's is counted without standing on the map
+    assert country['shelter'] == 1 and houses(tournament, 1) == []
 
 
 def test_the_town_can_be_neither_built_again_nor_demolished(country_game):

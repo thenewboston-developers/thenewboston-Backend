@@ -475,14 +475,15 @@ def founding_plots(plots, tribe):
     return sorted(land, key=lambda p: (math.hypot(p['x'] - capital['x'], p['y'] - capital['y']), p['id']))
 
 
-def town_sites(tournament, plot, row, size):
+def town_sites(tournament, plot, row, size, *, on_veins=False):
     """Free ground on this plot for a founding building `size` tiles wide, clear of mineral veins, as (x, y) corners
     in the order a settlement grows: outwards from the north-west corner, where every land plot has ground for homes.
 
     A site never straddles two of the plot's 4x4 cells, so houses stand four to a cell and a larger building has a
-    cell of its own.
+    cell of its own. With `on_veins`, ground that holds a mineral counts as free as well: the last resort for a
+    building a country cannot be without.
     """
-    taken = {(t['x'], t['y']) for t in layout(tournament, plot)[0] if t['resource'] in FINITE}
+    taken = set() if on_veins else {(t['x'], t['y']) for t in layout(tournament, plot)[0] if t['resource'] in FINITE}
     for entity in row.buildings:
         taken.update(
             (x, y)

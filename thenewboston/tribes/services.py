@@ -1056,21 +1056,24 @@ def _entity(state, item, x, y, *, status, builder_id=None):
     }
 
 
-def _found(tournament, tribe, item, count=1):
+def _found(tournament, tribe, item, count=1, *, always=False):
     """Stand `count` finished buildings of a kind on the country's home land: together on the capital while it has
     room, clear of mineral veins, then on the rest of the home land.
 
     A country can hold more citizens than its land has room to house. Its count of houses is not cut short by that:
-    the houses that fit stand on the map.
+    the houses that fit stand on the map. A building the country cannot be without is founded with `always`: where
+    the home land has no clear ground left for it, it stands on a mineral vein, on the capital first.
     """
     size = world.footprint(item)
-    for plot in world.founding_plots(tournament.state['plots'], tribe):
-        if count <= 0:
-            return
-        row = _plot_row(tournament, plot['id'])
-        for x, y in world.town_sites(tournament, plot, row, size)[:count]:
-            row.buildings.append(_entity(tournament.state, item, x, y, status='ready'))
-            count -= 1
+    home = world.founding_plots(tournament.state['plots'], tribe)
+    for on_veins in (False, True) if always else (False,):
+        for plot in home:
+            if count <= 0:
+                return
+            row = _plot_row(tournament, plot['id'])
+            for x, y in world.town_sites(tournament, plot, row, size, on_veins=on_veins)[:count]:
+                row.buildings.append(_entity(tournament.state, item, x, y, status='ready'))
+                count -= 1
 
 
 def _found_town(tournament, tribe):
@@ -1080,7 +1083,8 @@ def _found_town(tournament, tribe):
     The capital is chosen here, once, and never changes: the home land plot nearest the middle of the home land that
     has clear ground for the country's buildings, so that they stand together on it. Where no plot has, it is the
     nearest to the middle, and what does not fit stands on the rest of the home land. The country's buildings go up
-    before the houses, so a crowded country never runs out of ground for them.
+    before the houses, so a crowded country never runs out of ground for them, and every one of them is founded:
+    home land too rich in minerals to have clear ground for them all has the rest standing on its veins.
     """
     home = world.founding_plots(tournament.state['plots'], tribe)
     # Nothing stands anywhere before kickoff, so a plot with no stored contents is empty ground
@@ -1089,7 +1093,7 @@ def _found_town(tournament, tribe):
     capital = next(roomy, home[0] if home else None)
     tribe['capital_id'] = capital and capital['id']
     for item in TOWN:
-        _found(tournament, tribe, item)
+        _found(tournament, tribe, item, always=True)
     _found(tournament, tribe, 'house', tribe['shelter'])
 
 
@@ -1097,8 +1101,8 @@ def _complete_towns(tournament):
     """Give every country the town buildings that did not exist yet when its game began.
 
     A game remembers which town buildings it has founded, so the map is only looked at when the rules name one it
-    has not. The new building stands on the capital while that has clear ground for it, and on the rest of the home
-    land otherwise.
+    has not. The new building stands on the capital while that has clear ground for it, on the rest of the home
+    land otherwise, and on a mineral vein where no home land has clear ground left.
     """
     state = tournament.state
     if state.get('town') == list(TOWN):
@@ -1110,7 +1114,7 @@ def _complete_towns(tournament):
         standing = {entity['item'] for _, _, entity in _entities(tournament, tribe['id'])}
         for item in TOWN:
             if item not in standing:
-                _found(tournament, tribe, item)
+                _found(tournament, tribe, item, always=True)
     state['town'] = list(TOWN)
 
 

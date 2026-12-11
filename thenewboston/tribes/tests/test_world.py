@@ -119,6 +119,11 @@ def test_town_sites_fill_the_home_corner_first_and_avoid_minerals_and_buildings(
         validate_placement(tournament(), capital, 'warehouse', x, y, empty)
     house = SimpleNamespace(buildings=[{'id': 1, 'x': 2, 'y': 2, 'size': 2}])
     assert town_sites(tournament(), capital, house, 3) == large[1:]
+    # As a last resort ground that holds a mineral counts as free too, in the same order. Ground a building stands
+    # on never does.
+    anywhere = town_sites(tournament(), capital, empty, 2, on_veins=True)
+    assert len(anywhere) == 64 and [site for site in anywhere if site in sites] == sites
+    assert len(town_sites(tournament(), capital, house, 3, on_veins=True)) == 15
 
 
 def test_tiles_are_deterministic_without_storing_arrays_and_seed_changes_richness():
