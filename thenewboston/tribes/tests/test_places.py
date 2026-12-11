@@ -32,7 +32,17 @@ from thenewboston.tribes.rules import (
     store_for,
 )
 
-from .test_country_economy import act, add_citizen, crowded_game, fresh, houses, land, resource_plot, seed_goods
+from .test_country_economy import (
+    act,
+    add_citizen,
+    crowded_game,
+    fresh,
+    houses,
+    land,
+    resource_plot,
+    seed_goods,
+    site,
+)
 
 
 def own(state, country_id=1):
@@ -105,7 +115,8 @@ def test_every_country_starts_with_its_town_on_a_capital_that_never_changes(coun
     state = services.get_state(game['alice'], tournament.pk)
     capital = world.founding_plots(tournament.state['plots'], tournament.state['tribes'][0])[0]
     summary = next(plot for plot in state['plots'] if plot['id'] == capital['id'])
-    assert sorted(summary['buildings']) == sorted(['house', *TOWN])
+    # The town stands on the capital. The house does too, unless the town took the last of its clear ground.
+    assert sorted(set(summary['buildings']) - {'house'}) == sorted(TOWN)
     # A citizen is told where their own country's buildings stand, and every capital is public
     assert [country['capital_id'] for country in state['tribes']] == [
         country['capital_id'] for country in tournament.state['tribes']
@@ -635,7 +646,7 @@ def production(game, plan):
     tournament = fresh(game)
     sea = next(p for p in tournament.state['plots'] if p['tribe_id'] is None and p['terrain'] == 'sea')
     sea['tribe_id'] = 1
-    made, x = {}, {}
+    made = {}
     for item, stored in plan:
         plot = next(
             p
@@ -643,11 +654,10 @@ def production(game, plan):
             if p['tribe_id'] == 1 and world.supply(tournament, p, BUILDINGS[item]['resource'])
         )
         row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plot['id'])
-        entity = services._entity(tournament.state, item, x.get(plot['id'], 0), 12, status='ready')
+        entity = services._entity(tournament.state, item, *site(tournament, plot, item, row), status='ready')
         entity['stored'] = stored
         row.buildings.append(entity)
         row.save()
-        x[plot['id']] = x.get(plot['id'], 0) + entity['size']
         made[entity['id']] = (plot['id'], item)
     tournament.save(update_fields=['state'])
     return made

@@ -57,6 +57,41 @@ A plot's ground is sixteen blocks of 4×4 tiles, and each block is one deposit o
 
 `contracts` is the job board, public to everyone: every open job and the latest 30 that closed, oldest first. The JSON says `contracts` because `jobs` already names queued work; players read "job board" and "jobs". Each is `{id,title,user_id,username,avatar,tribe_id,account,lines,suppliers,status,created_at,closed_at,reward,paid,refunded}`. `account` is `personal` for a player's own job and `tribe` for a job their country posted, and `tribe_id` is the country it was posted from. `lines` lists the goods asked for, each `{item,quantity,reward,delivered,paid}`: `reward` is the TNB that kind of goods pays in all and `paid` what it has paid so far. `suppliers` lists who delivered, each `{user_id,username,avatar,tribe_id,account,item,quantity,paid}`, one row for each player, source account and kind of goods. `status` is `open`, `completed` (everything arrived), `cancelled` (taken down) or `ended` (the tournament ended first). `reward` and `paid` total the lines, and `refunded` is the TNB a closed job gave back. The catalog's `contracts` gives `max_lines`, `max_open` and `title_length`.
 
+### Production layout
+
+Where things stand decides what they make. A tournament created with `resource_geography: 2` lays each plot's ground in
+natural stretches: the plot holds exactly the sixteen 4×4 cells of ground the seed draws, re-laid so that every resource
+is one connected stretch whose edge wanders by a tile. The homestead cells in the north-west corner and every cell of
+food ground stay whole, minerals never creep onto open ground, and every resource keeps room for the building that
+works it. Supplies (one amount per resource per plot) are unchanged. `resources` in `GET /state` counts actual tiles.
+
+A production building still stands wholly on its own ground. It works the tiles of that ground within
+`catalog.work_reach` (1) tile of its walls, the ones it stands on included: up to 16 for a 2×2 building and 25 for a
+3×3 one. A tile something else stands on gives nothing, and a tile is worked by one building only, the one founded
+first; a site stakes out its tiles from the moment it is queued. Each worked tile gives `catalog.tile_yield` (1.25) ×
+richness × level an hour, so sixteen tiles equal the fixed 20 × richness × level of earlier tournaments, which keep
+that rule. Plot-detail `buildings` carry `worked`, `work_area` and `tiles` (the `[x,y]` pairs worked) for production
+buildings, and each of the plot's `supplies` carries `tile_yield`, the units an hour one tile gives a level-one
+building (null in earlier tournaments). Uranium mines stay chance-based.
+
+A `wagon_yard` (2×2, 20 timber and 20 stone, five levels, any tournament) collects by itself. Whenever the tournament
+is caught up, everything waiting in a production building of the country that has any tile within
+`catalog.haul_reach` (3) tiles of a finished yard's walls, plus one tile for each level after the first, moves to the
+warehouse or food store exactly as `collect_all` would move it: the fullest building first, and only what fits. Reach
+is counted in tiles across the world, so a yard near the edge of a plot serves the country's neighbouring plots,
+docks included. For citizens of the holding country, plot detail carries `hauling`, the rectangles of the plot's tiles
+that wagons reach (`{x,y,width,height}`), and `hauled` on each production building.
+
+`country.output` lists every finished production building of the viewer's country as
+`{id,plot_id,item,level,resource,store,stored,capacity,rate,worked,work_area,hauled}`; `rate` is what it makes an hour
+right now (0 when full, wrecked or out of ground). `country.orders` lists standing work as
+`{building_id,plot_id,building,level,item,keep,held,state,missing,seconds_each,progress,made,user_id}`. `state` is
+`working`, `kept` (the warehouse holds `keep` or more) or `waiting` (`missing` names the materials the warehouse is
+short of for one more). The materials of an item leave the warehouse when it is begun, count in `country.reserved`
+and in storage use until it is done, and the finished item goes to the warehouse. One item takes
+`work_seconds(item, level)`, as crafting at that building does. Both lists are null for other countries, and plot
+detail shows a building's `order` only to its own country.
+
 ## Actions and receipts
 
 `POST /actions` requires authentication and `{tournament_id,request_id,action,...fields}`. `request_id` is a UUID reused unchanged after an uncertain network result. A committed retry returns current state without repeating payment or mutation; changing its payload returns 409. Failed actions create no success receipt. Country and wallet changes commit atomically with activity and receipts. A terminal rejected action still reconciles any due tournament settlement first.
@@ -74,6 +109,7 @@ All IDs are integers. Accounts are `personal` (pack/wallet) or `tribe` (warehous
 | `purchase_land` | `plot_id`, adjacent unclaimed land or sea; country costs and time come from catalog |
 | `collect_building` | `plot_id`, `building_id`; moves what fits into the warehouse, or the food store from a farm or dock. The rest stays in the building |
 | `collect_all` | `store` warehouse/food_store; collects from every building that feeds that store, the fullest first, and leaves what does not fit. The answer to either collect action carries `notice`, a sentence saying what moved, what stayed behind and why |
+| `set_order` | `plot_id`, `building_id`, `item`, `keep`; any citizen. Tells a furnace, workshop or plant (`catalog.standing_orders` lists what each makes) to keep making `item` out of the warehouse by itself until the warehouse holds `keep` of it. A null `item` stops it and returns the materials of the item under way. The answer carries `notice` |
 | `demolish_building` | `plot_id`, `building_id`, leader only; no refund. Buildings and defenses can be demolished; houses, the warehouse, the food store, the treasury, the shipping depot, the marketplace and the town hall cannot, nor a furnace or workshop with work queued or running at it, nor anything unfinished or listed for sale |
 | `speed_up` | `job_id`, `account`, optional `max_price`; anything built on a tile: the construction or upgrade of a building, a defense or a weapon. Never gathering, crafting or a land claim. Every job that can be finished this way carries its live `speed_up_price` in `GET /state`. Costs ceil(seconds until the job's `end_at`/60) TNB, at least 1, so work still waiting in the queue also pays for its wait. Rejected without payment when the price is above `max_price`, the price the payer was shown. The builder's unstarted work behind it moves up |
 | `deploy` | `unit_id`, optional `plot_id`, `tile_x`, `tile_y` (default: where it stands); leader only, weapons only. An incoming target cannot move. A non-null legacy `target_id` is rejected |
@@ -244,6 +280,6 @@ Gathering, mine and supply previews include `chance_based`, `chance_per_hour`, `
 and `expected_hours` (the reciprocal of the base chance, before bad-luck protection). Chance values are fractions,
 for example `0.05`, not percentages. The UI shows the chance instead of a guaranteed hourly yield.
 
-New tournaments set `resource_geography: 1`. Already-running tournaments keep their original terrain and deposits,
-so existing mines remain on their resource. They retain knowledge of all recipes available before this feature;
+New tournaments set `resource_geography: 2` (see Production layout). Already-running tournaments keep their original
+terrain and deposits, so existing mines remain on their resource. They retain knowledge of all recipes available before this feature;
 newly created tournaments use the complete progression and geography. No destructive data migration is required.

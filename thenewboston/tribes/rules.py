@@ -80,8 +80,23 @@ BUILDINGS = {
     'marketplace': {'resource': None, 'size': 2},
     'town_hall': {'resource': None, 'size': 2},
     'house': {'resource': None, 'size': 2},
+    # Its wagons bring in what the production buildings near it make, so nobody has to collect from them
+    'wagon_yard': {'resource': None, 'size': 2},
 }
 MAX_BUILDING_LEVEL = 5
+# From this `resource_geography` on, a plot's ground lies in natural stretches (a forest, a ridge of rock, a meadow)
+# instead of sixteen square patches, and a production building works the tiles within its reach.
+NATURAL_GROUND = 2
+# How far a production building works the ground around it, in tiles from its walls. A two-by-two lumber camp fells
+# the forest it stands on and one tile around it: sixteen tiles when all of them are forest that nothing else stands
+# on or works.
+WORK_REACH = 1
+# What one worked tile gives an hour to a level-one building, on ground of richness 1. Sixteen tiles give what a
+# building made before tiles counted, and what sixteen tiles of forest, grass or wilderness grow back in the hour.
+TILE_YIELD = 1.25
+# How far a wagon yard's wagons go for goods, in tiles from its walls: this far at level one, and a tile further at
+# each level after it. They cross onto the country's neighbouring plots, so a yard near the shore serves the docks.
+HAUL_REACH = 3
 # Where iron ingots and tools are made. A country has at most one of each.
 FACILITIES = ('furnace', 'workshop')
 # The buildings whose level sets how fast the work that needs them goes: what takes a level-one furnace three minutes
@@ -131,6 +146,13 @@ FASTER_BY_LEVEL = (*FASTER_BY_LEVEL, *INDUSTRIAL_BUILDINGS)
 PLACED = (*BUILDINGS, *UNITS, *DEFENSES)
 CRAFTED = [item for item in RECIPES if item not in PLACED]
 TRADE_ITEMS = [*RESOURCES, *CRAFTED]
+# What each furnace, workshop and plant can be told to keep making by itself: the goods that are crafted at it. The
+# factory grew out of the workshop and makes the workshop's goods as well.
+STANDING_ORDERS = {
+    facility: tuple(item for item in CRAFTED if RECIPES[item]['facility'] == facility) for facility in FACILITIES
+}
+STANDING_ORDERS['factory'] = (*STANDING_ORDERS['workshop'], *STANDING_ORDERS['factory'])
+STANDING_ORDERS = {facility: items for facility, items in STANDING_ORDERS.items() if items}
 ITEMS = list(dict.fromkeys([*RESOURCES, *RECIPES]))
 # The job board: how many kinds of goods one job asks for, how many open jobs one player may have posted, and how
 # long a job's name may be
@@ -148,6 +170,16 @@ OPENING_STOCK = {
 
 def distance(a, b):
     return max(abs(a['x'] - b['x']), abs(a['y'] - b['y']))
+
+
+def work_area(size):
+    """How many tiles lie within a production building's reach, the ones it stands on included."""
+    return (size + 2 * WORK_REACH) ** 2
+
+
+def haul_reach(level=1):
+    """How many tiles from its walls a wagon yard of this level collects."""
+    return HAUL_REACH + level - 1
 
 
 def store_for(item):
@@ -198,6 +230,11 @@ def catalog(balance=None):
         'uranium_patches': URANIUM_PATCHES,
         'buildings': BUILDINGS,
         'facilities': list(FACILITIES),
+        # The buildings that can be told to keep making one of their goods, and what each of them makes
+        'standing_orders': {facility: list(items) for facility, items in STANDING_ORDERS.items()},
+        'work_reach': WORK_REACH,
+        'tile_yield': TILE_YIELD,
+        'haul_reach': HAUL_REACH,
         'faster_by_level': list(FASTER_BY_LEVEL),
         'town': list(TOWN),
         'unlevelled': list(UNLEVELLED),

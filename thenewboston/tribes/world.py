@@ -12,10 +12,54 @@ from . import combat, wording
 from .countries import COUNTRIES, world_plots
 from .models import PlotState
 from .progression import RESOURCE_ORIGINS, URANIUM_PATCHES
-from .rules import BASE_RESOURCES, BUILDINGS, DEFENSE_SIZES, FINITE, LAND, TILE_SIZE, TOWN, UNITS
+from .rules import (
+    BASE_RESOURCES,
+    BUILDINGS,
+    DEFENSE_SIZES,
+    FINITE,
+    LAND,
+    NATURAL_GROUND,
+    TILE_SIZE,
+    TILE_YIELD,
+    TOWN,
+    UNITS,
+    WORK_REACH,
+    haul_reach,
+    work_area,
+)
 
 # Ground named like water rather than like a field: "on rock", never "on a rock"
 UNCOUNTED = {'forest', 'rock', 'grass', 'wilderness', 'water'}
+# The plot's sixteen four-by-four cells in an order that only ever steps to a neighbouring cell, starting with the four
+# in the home corner. Ground of one kind laid along it lies in one piece.
+CELL_PATH = (
+    (0, 0),
+    (1, 0),
+    (1, 1),
+    (0, 1),
+    (0, 2),
+    (0, 3),
+    (1, 3),
+    (1, 2),
+    (2, 2),
+    (2, 3),
+    (3, 3),
+    (3, 2),
+    (3, 1),
+    (2, 1),
+    (2, 0),
+    (3, 0),
+)
+# How far the edge between two stretches of ground wanders, in tiles. Under a tile and a half, so the middle four
+# tiles of every cell keep the cell's own ground: whatever a plot holds always has room for the building that works it.
+EDGE_WANDER = 1.4
+# Ground whose building is wider than two tiles keeps its cells whole, so a farm always fits on a field
+BROAD = frozenset(row['resource'] for row in BUILDINGS.values() if row['resource'] and row['size'] > 2)
+
+
+def natural(tournament):
+    """Whether this tournament's ground lies in natural stretches that production buildings work tile by tile."""
+    return tournament.state.get('resource_geography', 0) >= NATURAL_GROUND
 
 
 def layout(tournament, plot):
@@ -138,14 +182,92 @@ def ground_name(terrain):
     return wording.name(terrain) if terrain in UNCOUNTED else wording.a(terrain)
 
 
+def _natural_ground(tournament, plot, drawn):
+    """The resource every tile of a land plot holds, row by row, where the ground lies in natural stretches.
+
+    The plot holds the same sixteen cells of ground as `patches` drew, so it has the same amount of everything. They
+    are laid out so that each kind of ground is one stretch: a forest, a ridge of rock, a meadow. The homestead
+    cells in the north-west corner stay where they are and stay whole, and the country's food ground runs on from
+    them. The edge between two stretches wanders by a tile. Minerals never creep onto open ground, so every cell of
+    forest, grass or wilderness can still be built on all over, and nothing creeps onto a field, so a farm fits on it.
+    """
+    seed = hashlib.sha256(f'{tournament.state["world_seed"]}:ground:{plot["id"]}'.encode()).hexdigest()
+    rng = random.Random(seed)
+    template = COUNTRIES.get(plot.get('country_code')) or {}
+    path = CELL_PATH if rng.random() < 0.5 else tuple((y, x) for x, y in CELL_PATH)
+    homestead = path[: 4 if template.get('starting_size') == 1 else 1]
+    by_cell = {(cx, cy): resource for cx, cy, resource, _, _ in drawn}
+    rest = [by_cell[cell] for cell in sorted(by_cell) if cell not in homestead]
+    kinds = sorted(set(rest))
+    rng.shuffle(kinds)
+    # The ground the town stands on runs on past the homestead
+    kinds.sort(key=lambda resource: resource != by_cell[homestead[0]])
+    cells = {cell: by_cell[cell] for cell in homestead}
+    cells.update(zip(path[len(homestead) :], (kind for kind in kinds for _ in range(rest.count(kind)))))
+    # A gentle push on every tile, set at the corners of the cells and blended between them
+    push = [[(rng.uniform(-1, 1), rng.uniform(-1, 1)) for _ in range(5)] for _ in range(5)]
+    grid = []
+    for y in range(TILE_SIZE):
+        for x in range(TILE_SIZE):
+            own = cells[x // 4, y // 4]
+            found = own
+            if (x // 4, y // 4) not in homestead and own not in BROAD:
+                fx, fy = (x + 0.5) / 4, (y + 0.5) / 4
+                ix, iy = min(3, int(fx)), min(3, int(fy))
+                tx, ty = fx - ix, fy - iy
+                dx, dy = (
+                    (push[iy][ix][k] * (1 - tx) + push[iy][ix + 1][k] * tx) * (1 - ty)
+                    + (push[iy + 1][ix][k] * (1 - tx) + push[iy + 1][ix + 1][k] * tx) * ty
+                    for k in (0, 1)
+                )
+                cx = min(3, max(0, int((x + 0.5 + dx * EDGE_WANDER) // 4)))
+                cy = min(3, max(0, int((y + 0.5 + dy * EDGE_WANDER) // 4)))
+                found = cells[cx, cy]
+                if found in FINITE and own not in FINITE:
+                    found = own
+            grid.append(found)
+    # A tile cut off from the rest of its kind joins the ground around it: one that crept away goes back to the ground
+    # of its own cell, and a corner left behind when its neighbours were overgrown is overgrown as well
+    alone = True
+    while alone:
+        alone = [
+            (x, y)
+            for y in range(TILE_SIZE)
+            for x in range(TILE_SIZE)
+            if not any(
+                0 <= x + dx < TILE_SIZE
+                and 0 <= y + dy < TILE_SIZE
+                and grid[(y + dy) * TILE_SIZE + x + dx] == grid[y * TILE_SIZE + x]
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+            )
+        ]
+        for x, y in alone:
+            own = cells[x // 4, y // 4]
+            inwards = x + (1 if x % 4 == 0 else -1)
+            grid[y * TILE_SIZE + x] = own if grid[y * TILE_SIZE + x] != own else grid[y * TILE_SIZE + inwards]
+    return grid
+
+
 def _generate_layout(tournament, plot):
     terrain = terrains(plot)
     tiles, found = [], {}
-    for cx, cy, resource, richness, amount in patches(tournament, plot):
+    drawn = patches(tournament, plot)
+    for cx, cy, resource, richness, amount in drawn:
         found.setdefault(resource, []).append((richness, amount))
-        for dy in range(4):
-            for dx in range(4):
-                tiles.append({'x': cx * 4 + dx, 'y': cy * 4 + dy, 'terrain': terrain[resource], 'resource': resource})
+    if natural(tournament) and plot['terrain'] != 'sea':
+        grid = _natural_ground(tournament, plot, drawn)
+        tiles = [
+            {'x': x, 'y': y, 'terrain': terrain[grid[y * TILE_SIZE + x]], 'resource': grid[y * TILE_SIZE + x]}
+            for y in range(TILE_SIZE)
+            for x in range(TILE_SIZE)
+        ]
+    else:
+        for cx, cy, resource, _, _ in drawn:
+            for dy in range(4):
+                for dx in range(4):
+                    tiles.append(
+                        {'x': cx * 4 + dx, 'y': cy * 4 + dy, 'terrain': terrain[resource], 'resource': resource}
+                    )
     # A plot holds one amount of each resource, however many patches of its ground the resource lies in. Everything
     # that works the resource on the plot draws on that one amount. Only citizens of the country that holds the plot
     # are told how much it is.
@@ -171,7 +293,14 @@ def _resource_counts(seed, geography, plot_id, code, terrain):
     tournament = SimpleNamespace(state={'world_seed': seed, 'resource_geography': geography})
     plot = {'id': plot_id, 'country_code': code, 'terrain': terrain}
     counts = {}
-    for _, _, resource, _, _ in patches(tournament, plot):
+    drawn = patches(tournament, plot)
+    if natural(tournament) and terrain != 'sea':
+        # The edges between stretches of ground wander, so the tiles are counted one by one
+        for resource in _natural_ground(tournament, plot, drawn):
+            counts[resource] = counts.get(resource, 0) + 1
+        # In the order the plot's supplies are listed
+        return tuple((resource, counts[resource]) for resource in dict.fromkeys(row[2] for row in drawn))
+    for _, _, resource, _, _ in drawn:
         counts[resource] = counts.get(resource, 0) + 16
     return tuple(counts.items())
 
@@ -192,6 +321,91 @@ def resources(tournament, plot):
 def supply(tournament, plot, resource):
     """What a plot's ground holds of a resource, or None where the resource is not found on the plot."""
     return layout(tournament, plot)[1].get(resource)
+
+
+def ground(tournament, plot):
+    """The resource each tile of a plot holds, row by row: tile (x, y) is at `y * TILE_SIZE + x`."""
+    if not hasattr(tournament, '_ground'):
+        tournament._ground = {}
+    tiles = layout(tournament, plot)[0]
+    key = id(tiles)
+    if key not in tournament._ground:
+        grid = [None] * (TILE_SIZE * TILE_SIZE)
+        for tile in tiles:
+            grid[tile['y'] * TILE_SIZE + tile['x']] = tile['resource']
+        tournament._ground[key] = (tiles, tuple(grid))
+    return tournament._ground[key][1]
+
+
+def reach(entity, distance=WORK_REACH):
+    """The tiles within `distance` of a building's walls that lie on its plot, the ones it stands on included."""
+    return [
+        (x, y)
+        for y in range(max(0, entity['y'] - distance), min(TILE_SIZE, entity['y'] + entity['size'] + distance))
+        for x in range(max(0, entity['x'] - distance), min(TILE_SIZE, entity['x'] + entity['size'] + distance))
+    ]
+
+
+def worked(tournament, plot, row):
+    """The tiles every production building on a plot works, by building, where the ground lies in natural stretches.
+
+    A production building works the tiles of its own ground within its reach. A tile that something else stands on
+    is covered and gives nothing, and a tile is worked by one building only: the one that was founded first. A
+    building's own site is staked out from the moment it is queued.
+    """
+    if not hasattr(tournament, '_worked'):
+        tournament._worked = {}
+    grid = ground(tournament, plot)
+    signature = (id(grid), *((e['id'], e['item'], e['x'], e['y'], e['size']) for e in row.buildings))
+    cached = tournament._worked.get(plot['id'])
+    if cached and cached[0] == signature:
+        return cached[1]
+    covered = {}
+    for entity in row.buildings:
+        for x, y in reach(entity, 0):
+            covered[x, y] = entity['id']
+    taken, result = set(), {}
+    for entity in sorted(row.buildings, key=lambda e: e['id']):
+        resource = BUILDINGS.get(entity['item'], {}).get('resource')
+        if not resource:
+            continue
+        tiles = [
+            tile
+            for tile in reach(entity)
+            if grid[tile[1] * TILE_SIZE + tile[0]] == resource
+            and covered.get(tile, entity['id']) == entity['id']
+            and tile not in taken
+        ]
+        taken.update(tiles)
+        result[entity['id']] = tiles
+    tournament._worked[plot['id']] = (signature, result)
+    return result
+
+
+def pace(tournament, plot, row, entity, source):
+    """What a finished production building makes an hour from its plot's supply, before hunger slows it.
+
+    Where the ground lies in natural stretches that is so much for every tile it works. In tournaments that began
+    before then it is the same wherever on its ground the building stands.
+    """
+    if natural(tournament):
+        tiles = len(worked(tournament, plot, row).get(entity['id'], ()))
+        return tiles * TILE_YIELD * entity['level'] * source['richness']
+    return 20 * entity['level'] * source['richness']
+
+
+def haul_area(plot, yard):
+    """The ground a wagon yard's wagons cover, in tiles counted across the whole world: (west, north, east, south),
+    the last two just outside it."""
+    distance = haul_reach(yard['level'])
+    x, y = plot['x'] * TILE_SIZE + yard['x'], plot['y'] * TILE_SIZE + yard['y']
+    return (x - distance, y - distance, x + yard['size'] + distance, y + yard['size'] + distance)
+
+
+def within(area, plot, entity):
+    """Whether any tile of something standing on a plot lies inside an area of the world."""
+    x, y = plot['x'] * TILE_SIZE + entity['x'], plot['y'] * TILE_SIZE + entity['y']
+    return x < area[2] and x + entity['size'] > area[0] and y < area[3] and y + entity['size'] > area[1]
 
 
 def contents(tournament, plot_id):
@@ -310,8 +524,14 @@ def supply_for(tournament, plot, entity):
 def public_building(tournament, plot, entity, row, own):
     from .services import _public_health
 
-    result = {k: v for k, v in entity.items() if k not in ('fraction', 'last_at', 'target_id')}
+    # Standing work is the business of the country that set it: its own citizens are told about it with the plot
+    result = {k: v for k, v in entity.items() if k not in ('fraction', 'last_at', 'target_id', 'order')}
     result.update(_public_health(tournament, entity, plot['tribe_id']))
+    if supply_for(tournament, plot, entity) and natural(tournament):
+        # The tiles of its ground the building works, of the tiles within its reach. A site that is still being built
+        # has staked its tiles out already.
+        tiles = worked(tournament, plot, row).get(entity['id'], ())
+        result.update(worked=len(tiles), work_area=work_area(entity['size']), tiles=[list(tile) for tile in tiles])
     if entity['status'] == 'constructing':
         result.update(rate=0, capacity=100 * entity['level'], remaining_seconds=None)
         if not own:
@@ -319,7 +539,7 @@ def public_building(tournament, plot, entity, row, own):
             result.pop('target_id', None)
         return result
     source = supply_for(tournament, plot, entity)
-    rate = 20 * entity['level'] * source['richness'] if source and combat.health(entity) != 0 else 0
+    rate = pace(tournament, plot, row, entity, source) if source and combat.health(entity) != 0 else 0
     tribe = next((t for t in tournament.state['tribes'] if t['id'] == plot['tribe_id']), None)
     if tribe and tribe['hungry'] and source and source['resource'] not in ('wheat', 'fish'):
         rate *= 0.5

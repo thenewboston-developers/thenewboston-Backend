@@ -1,6 +1,7 @@
 """Country game economic invariants through the real action transaction boundary."""
 
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -14,7 +15,7 @@ from thenewboston.tribes import services, world
 from thenewboston.tribes.accounting import verify_accounting
 from thenewboston.tribes.accounting_models import TournamentRevenueTransfer, TribesControl
 from thenewboston.tribes.models import ActionReceipt, PlotState
-from thenewboston.tribes.rules import LEGACY_RECIPES
+from thenewboston.tribes.rules import BUILDINGS, LEGACY_RECIPES, TILE_SIZE
 from thenewboston.wallets.models import Wallet
 
 
@@ -80,15 +81,39 @@ def land(game):
     return next(p for p in game['tournament'].state['plots'] if p['tribe_id'] == 1 and p['terrain'] == 'land')
 
 
-def resource_plot(game, item):
+def site(tournament, plot, item, row=None):
+    """The first corner on a plot where something may be built: on its own ground and clear of what stands there."""
+    row = row or SimpleNamespace(buildings=[])
+    for y in range(TILE_SIZE):
+        for x in range(TILE_SIZE):
+            try:
+                world.validate_placement(tournament, plot, item, x, y, row)
+            except ValidationError:
+                continue
+            return x, y
+    return None
+
+
+def legacy_ground(game):
+    """Play by the rules of a tournament that began before tiles were counted: its ground lies in square patches,
+    and a production building makes the same wherever on its ground it stands."""
     tournament = fresh(game)
+    tournament.state['resource_geography'] = 1
+    tournament.save(update_fields=['state'])
+
+
+def resource_plot(game, item):
+    """A US plot whose ground holds a resource, with the first corner on it where the building that works the
+    resource may stand."""
+    tournament = fresh(game)
+    building = next(name for name, row in BUILDINGS.items() if row['resource'] == item)
     for plot in tournament.state['plots']:
-        if plot['tribe_id'] != 1:
+        if plot['tribe_id'] != 1 or world.supply(tournament, plot, item) is None:
             continue
-        # The first tile that holds a resource is the corner of a four by four patch of it, so a building fits there
-        tile = next((t for t in world.layout(tournament, plot)[0] if t['resource'] == item), None)
-        if tile:
-            return plot, tile
+        row = PlotState.objects.filter(tournament=tournament, plot_id=plot['id']).first()
+        corner = site(tournament, plot, building, row)
+        if corner:
+            return plot, {'x': corner[0], 'y': corner[1], 'resource': item}
     raise AssertionError(f'No {item} in US')
 
 

@@ -12,9 +12,9 @@ from rest_framework.exceptions import ValidationError
 from thenewboston.notifications.models import Notification
 from thenewboston.tribes import services, world
 from thenewboston.tribes.models import ActionReceipt, PlotState
-from thenewboston.tribes.rules import distance
+from thenewboston.tribes.rules import BUILDINGS, distance
 
-from .test_country_economy import act, fresh, resource_plot
+from .test_country_economy import act, fresh, resource_plot, site
 from .test_integrity import client_for
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -51,7 +51,11 @@ def place(game, item, *, enemy=False, **fields):
     tournament = fresh(game)
     plot_id = game['target_plot' if enemy else 'source_plot']
     row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plot_id)
-    entity = services._entity(tournament.state, item, (len(row.buildings) % 4) * 4, 4, status='ready')
+    x, y = (len(row.buildings) % 4) * 4, 4
+    if BUILDINGS.get(item, {}).get('resource'):
+        # A production building works the ground it stands on, where the plot has any of it
+        x, y = site(tournament, next(p for p in tournament.state['plots'] if p['id'] == plot_id), item, row) or (x, y)
+    entity = services._entity(tournament.state, item, x, y, status='ready')
     entity.update(fields)
     if 'health' not in fields:
         entity.pop('health', None)
@@ -134,7 +138,9 @@ def test_lazy_catchup_stops_production_at_landing_and_preserves_collectable_stoc
     target = place(game, 'lumber_camp', enemy=True, stored=7)
     tournament = fresh(game)
     plot = next(plot for plot in tournament.state['plots'] if plot['id'] == game['target_plot'])
-    richness = world.supply(tournament, plot, 'timber')['richness']
+    row = PlotState.objects.get(tournament=tournament, plot_id=plot['id'])
+    # What the camp makes an hour, from the tiles of forest it works
+    hourly = world.pace(tournament, plot, row, entity(game, target), world.supply(tournament, plot, 'timber'))
     with freeze_time(game['start']):
         launch(game, target, weapon)
     # The first catch-up is two hours after the hit. Only the two hours before the hit produce goods.
@@ -142,7 +148,7 @@ def test_lazy_catchup_stops_production_at_landing_and_preserves_collectable_stoc
         view(game)
         assert entity(game, target)['health'] == 0
         stored = entity(game, target)['stored']
-        assert stored == min(100, math.floor(7 + 40 * richness + 1e-9))
+        assert stored == min(100, math.floor(7 + 2 * hourly + 1e-9)) > 7
         before = next(country for country in view(game, user=game['bob'])['tribes'] if country['id'] == 2)
         previous_timber = before['inventory']['timber']
         state = act(game, 'collect_building', user=game['bob'], plot_id=game['target_plot'], building_id=target)
