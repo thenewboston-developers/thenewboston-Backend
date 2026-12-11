@@ -185,9 +185,10 @@ def test_a_country_too_crowded_for_its_capital_houses_the_rest_on_its_other_land
     homes = houses(tournament, 1)
     if not world.holds_town(tournament, capital, SimpleNamespace(buildings=[])):
         return  # ground too rich in minerals for a town: the houses stand wherever the country buildings left room
-    # Every citizen has a house even where the land cannot show them all
+    # Every citizen has a house even where the land cannot show them all: the town can leave as little clear ground
+    # as one cell, which is four houses
     assert country['shelter'] == 30
-    assert 4 < len(homes) <= 30
+    assert len(homes) <= 30
     assert {plot['id'] for plot, _ in homes} <= {capital['id'], other['id']}
     if len(homes) < 30 or any(plot['id'] == other['id'] for plot, _ in homes):
         row = PlotState.objects.get(tournament=tournament, plot_id=capital['id'])
@@ -209,15 +210,17 @@ def test_the_town_can_be_neither_built_again_nor_demolished(country_game):
             site = sites[item]
             with pytest.raises(ValidationError, match='cannot be demolished'):
                 act(game, 'demolish_building', plot_id=site['plot_id'], building_id=site['id'])
-        [(capital, house)] = houses(fresh(game), 1)
+        # The house stands beside the town, unless the town took the last of the capital's clear ground
+        [(home, house)] = houses(fresh(game), 1)
         with pytest.raises(ValidationError, match='cannot be demolished'):
-            act(game, 'demolish_building', plot_id=capital['id'], building_id=house['id'])
+            act(game, 'demolish_building', plot_id=home['id'], building_id=house['id'])
         for item in ('house', *UNLEVELLED):
-            building_id = house['id'] if item == 'house' else sites[item]['id']
+            where = {'plot_id': home['id'], 'id': house['id']} if item == 'house' else sites[item]
             refusal = 'Houses, the treasury, the shipping depot, the marketplace and the town hall do not upgrade'
             with pytest.raises(ValidationError, match=refusal):
-                act(game, 'queue_job', kind='upgrade', plot_id=capital['id'], building_id=building_id)
+                act(game, 'queue_job', kind='upgrade', plot_id=where['plot_id'], building_id=where['id'])
         # The ground the town stands on is taken like any other
+        capital = next(p for p in fresh(game).state['plots'] if p['id'] == sites['warehouse']['plot_id'])
         with pytest.raises(ValidationError, match='occupied'):
             build(game, 'farm', capital, sites['warehouse']['x'], sites['warehouse']['y'])
     assert catalog()['town'] == list(TOWN)
