@@ -132,6 +132,11 @@ PLACED = (*BUILDINGS, *UNITS, *DEFENSES)
 CRAFTED = [item for item in RECIPES if item not in PLACED]
 TRADE_ITEMS = [*RESOURCES, *CRAFTED]
 ITEMS = list(dict.fromkeys([*RESOURCES, *RECIPES]))
+# The job board: how many kinds of goods one job asks for, how many open jobs one player may have posted, and how
+# long a job's name may be
+CONTRACT_LINES = 5
+CONTRACT_LIMIT = 20
+CONTRACT_TITLE = 60
 REACTIONS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉', '🤝', '⚔️', '🛡️', '👀']
 # A message can show this many pictures, and a conversation can keep this many of its messages pinned
 MAX_MESSAGE_IMAGES = 10
@@ -202,6 +207,7 @@ def catalog(balance=None):
         'trade_items': TRADE_ITEMS,
         # Weapons are sold where they stand. A defense never leaves the tile it was built on, so it is not sold.
         'market_items': [*TRADE_ITEMS, *UNITS],
+        'contracts': {'max_lines': CONTRACT_LINES, 'max_open': CONTRACT_LIMIT, 'title_length': CONTRACT_TITLE},
         'queue_seconds': QUEUE_SECONDS,
         'tile_size': TILE_SIZE,
         'max_building_level': MAX_BUILDING_LEVEL,

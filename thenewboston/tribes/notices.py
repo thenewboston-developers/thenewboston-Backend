@@ -28,6 +28,7 @@ from thenewboston.users.models import User
 
 from . import unread
 from .awards import winners
+from .contracts import COMPLETED, OPEN
 from .membership import fee_account
 from .overthrow import PASSED, SUPERSEDED
 from .rules import FOOD_PER_MEMBER_DAY, MEALS
@@ -122,6 +123,7 @@ class Watch:
         return {
             'attacks': {row['id']: row['status'] for row in state.get('attacks', [])},
             'applications': {row['id']: row['status'] for row in state.get('applications', [])},
+            'contracts': {row['id']: row['status'] for row in state.get('contracts', [])},
             'countries': {
                 tribe['id']: {
                     'closed': {election['id'] for election in tribe.get('elections', []) if election['closed']},
@@ -160,6 +162,7 @@ class Watch:
         self._elections()
         self._overthrows()
         self._attacks()
+        self._contracts()
         if self.tournament.status == 'active' and now < self.tournament.ends_at:
             self._food()
             self._queues()
@@ -588,6 +591,35 @@ class Watch:
                 for tribe in (attacker, defender):
                     payload = self._attack_payload(NotificationType.TRIBES_ATTACK_LANDED, tribe, attack)
                     self._send([member['id'] for member in tribe['members']], payload)
+
+    # The job board
+
+    def _contracts(self):
+        """Tell whoever posted a job that it is complete. They may be anywhere when the last delivery arrives."""
+        for row in self.state.get('contracts', []):
+            if row['status'] != COMPLETED or self.before['contracts'].get(row['id']) != OPEN:
+                continue
+            owner = self.tribes.get(row['tribe_id'])
+            if row['account'] == 'tribe':
+                # A country's job is answered for by the citizen who posted it, or by its leader once they have left
+                tribe = owner
+                citizens = {member['id'] for member in owner['members']} if owner else set()
+                recipient = row['user_id'] if row['user_id'] in citizens else (owner or {}).get('leader_id')
+            else:
+                tribe, recipient = self.homes.get(row['user_id'], owner), row['user_id']
+            if tribe is None or recipient is None or (self.actor and recipient == self.actor.pk):
+                continue
+            payload = self._payload(
+                NotificationType.TRIBES_CONTRACT_COMPLETED,
+                tribe,
+                contract_id=row['id'],
+                title=row['title'],
+                account=row['account'],
+                reward=sum(line['reward'] for line in row['lines']),
+                # Whoever made the delivery that completed it
+                finished_by=_person(self.actor, self.request) if self.actor else None,
+            )
+            self._send([recipient], payload)
 
     def _ending_soon(self):
         tournament = self.tournament

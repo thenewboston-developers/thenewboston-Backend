@@ -34,7 +34,7 @@ from thenewboston.product_analytics.tribes import (
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
-from . import awards, combat, research, unread, uranium, wording, world
+from . import awards, combat, contracts, research, unread, uranium, wording, world
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
 from .images import prepare_cover_image, prepare_message_image
@@ -685,6 +685,7 @@ def new_state():
         'plots': [],
         'jobs': [],
         'listings': [],
+        'contracts': [],
         'messages': [],
         'applications': [],
         'battle': None,
@@ -855,6 +856,7 @@ def _conserve(tournament):
     held += sum(
         j.get('reserved_tnb', 0) for j in tournament.state.get('jobs', []) if j['status'] in ('queued', 'working')
     )
+    held += contracts.held(tournament.state)
     if tournament.total_deposited != tournament.total_withdrawn + tournament.system_revenue + held:
         raise RuntimeError('Tribes TNB conservation check failed.')
     from .accounting import verify_accounting
@@ -1624,6 +1626,8 @@ def _finish(tournament):
         else:
             refunds[listing['user_id']] = refunds.get(listing['user_id'], 0) + amount
         listing['quantity'] = 0
+    # What the job board still holds goes back before the treasuries are shared out
+    contracts.settle(tournament, refunds)
     for tribe in state['tribes']:
         members = sorted(m['id'] for m in tribe['members'])
         if not members and tribe['treasury']:
@@ -2879,6 +2883,8 @@ def _active_action(tournament, tribe, user, action, data, now):
         _trade(tournament, tribe, user, action, data)
     elif action == 'fill_listings':
         _fill_listings(tournament, tribe, user, data)
+    elif action in contracts.CONTRACT_ACTIONS:
+        contracts.contract_action(tournament, tribe, user, action, data, now)
     elif action == 'launch_attack':
         _launch_attack(tournament, tribe, user, data, now)
     elif action == 'deploy':
@@ -3113,6 +3119,7 @@ def _serialize(tournament, user, request=None):
         if tournament.status == 'finished' and 'attacks' not in state
         else combat.standings(state),
         'listings': [listing for listing in state['listings'] if listing['quantity'] > 0],
+        'contracts': contracts.public(state, request),
         'applications': applications,
         'messages': [_message_view(m, message_avatars, request) for m in messages],
         'pinned_messages': [_message_view(m, message_avatars, request) for m in pinned],
@@ -3300,6 +3307,10 @@ def _execute_action(tournament, tribe, user, action, data, now, request=None):
     if tribe is None:
         if action == 'cancel_listing':
             _trade(tournament, tribe, user, action, data)
+            return
+        # A player's own job stays theirs when they leave their country, as their listings do
+        if action == 'cancel_contract':
+            contracts.contract_action(tournament, tribe, user, action, data, now)
             return
         raise PermissionDenied('Join a country before starting work or trades.')
     if action == 'message':
