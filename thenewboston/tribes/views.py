@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from .membership import invite_candidates
 from .models import Tournament
+from .prices import price_board
 from .rules import catalog
 from .services import (
     activity_page,
@@ -166,6 +167,17 @@ class TradesView(APIView):
         if 'before' in request.query_params:
             before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
         return Response(trades_page(tournament_id, before, request))
+
+
+@method_decorator(transaction.non_atomic_requests, name='dispatch')
+class PricesView(APIView):
+    """What every good last traded for on a tournament's market, how that moved, and its price history."""
+
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        return Response(price_board(tournament_id))
 
 
 class MessagesView(APIView):
