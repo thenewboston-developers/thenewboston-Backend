@@ -79,6 +79,7 @@ from .rules import (
     TRADE_ITEMS,
     UNITS,
     UNLEVELLED,
+    WORK_REACH,
     catalog,
     distance,
     pack_capacity,
@@ -3300,10 +3301,15 @@ def _serialize(tournament, user, request=None):
     pinned = [m for m in conversations if m.get('pinned')]
     message_avatars = _avatars([m['user_id'] for m in [*messages, *pinned]], request)
     activity = activity_page(user, tournament.pk, request=request)['results'] if own else []
+    game_catalog = catalog(balance_for(tournament))
+    if not world.natural(tournament):
+        # In a tournament that began before tiles were counted, a building makes the same wherever on its ground it
+        # stands
+        game_catalog = {**game_catalog, 'work_reach': None, 'tile_yield': None}
     return {
         'tournament': tournament_summary(tournament, user, request),
         'server_time': timezone.now().isoformat(),
-        'catalog': catalog(balance_for(tournament)),
+        'catalog': game_catalog,
         'viewer': viewer,
         'tribes': state['tribes'],
         'plots': list(plots.values()),
@@ -3506,6 +3512,8 @@ def get_plot(user, tournament_id, plot_id, request=None):
         'supplies': _supplies(tournament, plot, timezone.now()) if own else None,
         # The parts of the plot the country's wagons reach, from yards on it and on the plots next to it
         'hauling': _hauling(plot, areas) if own else None,
+        # How many tiles past its walls a production building works, where buildings work the tiles around them
+        'work_reach': WORK_REACH if world.natural(tournament) else None,
     }
 
 

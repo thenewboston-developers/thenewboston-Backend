@@ -72,7 +72,9 @@ first; a site stakes out its tiles from the moment it is queued. Each worked til
 richness × level an hour, so sixteen tiles equal the fixed 20 × richness × level of earlier tournaments, which keep
 that rule. Plot-detail `buildings` carry `worked`, `work_area` and `tiles` (the `[x,y]` pairs worked) for production
 buildings, and each of the plot's `supplies` carries `tile_yield`, the units an hour one tile gives a level-one
-building (null in earlier tournaments). Uranium mines stay chance-based.
+building (null in earlier tournaments). Plot detail itself carries `work_reach`, the reach in tiles, which is null in
+earlier tournaments, as are `catalog.work_reach` and `catalog.tile_yield` in their `GET /state`. Uranium mines stay
+chance-based.
 
 A `wagon_yard` (2×2, 20 timber and 20 stone, five levels, any tournament) collects by itself. Whenever the tournament
 is caught up, everything waiting in a production building of the country that has any tile within

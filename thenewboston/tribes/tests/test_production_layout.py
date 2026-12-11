@@ -264,6 +264,8 @@ def test_a_tournament_that_began_before_makes_the_same_wherever_a_building_stand
         detail = services.get_plot(game['alice'], tournament.pk, plot['id'])
         state = services.get_state(game['alice'], tournament.pk)
     assert all(entry['tile_yield'] is None for entry in detail['supplies'])
+    assert detail['work_reach'] is None
+    assert state['catalog']['work_reach'] is None and state['catalog']['tile_yield'] is None
     assert [(row['worked'], row['work_area']) for row in own(state)['output']] == [(None, None)]
 
 
@@ -317,9 +319,11 @@ def test_wagons_bring_in_what_the_buildings_near_a_yard_make(country_game):
         'height': min(TILE_SIZE, y + 5) - max(0, y - 3),
     }
     assert theirs['hauling'] is None and all('hauled' not in entry for entry in theirs['buildings'])
+    assert detail['work_reach'] == theirs['work_reach'] == 1
     # Everything the camp makes from now on arrives by itself, with nobody collecting
     with freeze_time(game['start'] + timedelta(hours=3)):
         state = services.get_state(game['alice'], game['tournament'].pk)
+    assert (state['catalog']['work_reach'], state['catalog']['tile_yield']) == (1, 1.25)
     made = own(state)['inventory']['timber'] - 40
     assert made == int(3 * served['rate'] + 1e-6) > 0
     assert own(state)['output'][0]['stored'] == 0
