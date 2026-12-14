@@ -68,6 +68,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'tasks.expire_connect_five_challenges',
         'schedule': 30,
     },
+    'sweep_marketplace_bounties': {
+        'task': 'tasks.sweep_marketplace_bounties',
+        'schedule': 60,
+    },
     'sweep_mancala_matches': {
         'task': 'tasks.sweep_mancala_matches',
         'schedule': 15,

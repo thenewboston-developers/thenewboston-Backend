@@ -1,0 +1,68 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">{% endblock %}
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+    <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a> &rsaquo;
+    <a href="{% url 'admin:marketplace_bountydispute_changelist' %}">Bounty disputes</a> &rsaquo; Resolve
+  </div>
+{% endblock %}
+{% block content %}
+  <div id="content-main">
+    <div class="module">
+      <h2>Bounty</h2>
+      <p><a href="{{ bounty_url }}">{{ bounty.title }}</a>: status <strong>{{ bounty.status }}</strong>,
+        reward <strong>{{ bounty.reward }} TNB</strong>.</p>
+      <p>Creator: {{ bounty.creator.username }}. Developer: {{ bounty.developer.username|default:"none" }}.</p>
+      {% if escrow %}
+        <p>Escrow: {{ escrow.amount }} TNB, <strong>{{ escrow.status }}</strong>.</p>
+      {% else %}
+        <p><strong>This bounty has no escrow. Do not resolve it here; investigate with the reconciliation command.</strong></p>
+      {% endif %}
+    </div>
+    <div class="module">
+      <h2>Dispute</h2>
+      <p>Opened {{ dispute.created_date|date:"M j, Y, g:i A" }} by {{ dispute.opened_by.username|default:"the system" }}
+        while the bounty was {{ dispute.previous_status }}.</p>
+      <p style="white-space: pre-wrap">{{ dispute.reason }}</p>
+    </div>
+    <div class="module">
+      <h2>Terms the developer accepted</h2>
+      {% if agreed_terms %}
+        <p>Reward {{ agreed_terms.reward }} TNB, work deadline {{ agreed_terms.work_deadline }}.</p>
+        <p style="white-space: pre-wrap">{{ agreed_terms.acceptance_criteria }}</p>
+      {% else %}
+        <p>No selection was recorded.</p>
+      {% endif %}
+    </div>
+    <div class="module">
+      <h2>Submissions</h2>
+      {% for submission in submissions %}
+        <h3>#{{ submission.number }}, {{ submission.created_date|date:"M j, Y, g:i A" }}</h3>
+        <p>Pull request (untrusted link, review with care): <code>{{ submission.pull_request_url }}</code></p>
+        <p style="white-space: pre-wrap">{{ submission.summary }}</p>
+        {% if submission.revision_feedback %}<p><em>Revision requested:</em></p><p style="white-space: pre-wrap">{{ submission.revision_feedback }}</p>{% endif %}
+      {% empty %}
+        <p>Nothing was submitted.</p>
+      {% endfor %}
+    </div>
+    {% if dispute.resolution %}
+      <div class="module">
+        <h2>Resolved</h2>
+        <p>{{ dispute.get_resolution_display }} on {{ dispute.resolved_at|date:"M j, Y, g:i A" }}.</p>
+        <p style="white-space: pre-wrap">{{ dispute.resolution_reason }}</p>
+      </div>
+    {% elif is_disputed %}
+      <form method="post">
+        {% csrf_token %}
+        <fieldset class="module aligned">
+          <h2>Resolution</h2>
+          <p>This moves the escrowed reward and cannot be undone.</p>
+          {{ form.as_div }}
+        </fieldset>
+        <div class="submit-row"><input type="submit" class="default" value="Resolve dispute"></div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}
