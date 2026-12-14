@@ -62,7 +62,7 @@ def test_let_it_ride_has_no_selection(selection):
 
 @pytest.mark.parametrize('selection', [[], {'bet': 1}, 'ride', 1, False])
 def test_let_it_ride_rejects_selections(selection):
-    with pytest.raises(ValueError, match='Let It Ride does not accept a selection.'):
+    with pytest.raises(ValueError, match='Lantern Five does not accept a selection.'):
         LET_IT_RIDE_V1.normalize_selection(selection)
 
 

@@ -1,4 +1,4 @@
-"""Versioned Let It Ride paytables, deal and hand state. No database or money mutations occur here."""
+"""Versioned Lantern Five paytables, deal and hand state. No database or money mutations occur here."""
 
 from collections import Counter
 
@@ -47,7 +47,7 @@ def paytable(rules_version):
         return PAYTABLE
     if rules_version == 2:
         return PAYTABLE_V2
-    raise ValueError('Unsupported Let It Ride rules version.')
+    raise ValueError('Unsupported Lantern Five rules version.')
 
 
 def maximum_odds(rules_version):

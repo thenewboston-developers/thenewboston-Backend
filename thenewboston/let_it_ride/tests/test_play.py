@@ -1,4 +1,4 @@
-"""A Let It Ride hand through the casino API: the deal, both decisions, timeouts and the money."""
+"""A Lantern Five hand through the casino API: the deal, both decisions, timeouts and the money."""
 
 from datetime import timedelta
 from io import StringIO
@@ -250,7 +250,7 @@ def test_a_wager_that_is_not_three_equal_bets_is_rejected_before_charging(client
 def test_limits_follow_the_fund_and_the_minimum(client, funded):
     game = {item['id']: item for item in client.get('/api/casino').data['games']}['let_it_ride']
     assert (game['min_bet'], game['max_bet'], game['available'], game['bet_increment']) == (3, 9, True, 3)
-    assert game['name'] == 'Let It Ride'
+    assert game['name'] == 'Lantern Five'
     over = client.post('/api/casino/bets', wager(funded, amount=12), format='json')
     assert over.status_code == 400 and over.data['code'] == 'bet_limit'
     CasinoGameConfig.objects.filter(game='let_it_ride').update(min_bet=6)

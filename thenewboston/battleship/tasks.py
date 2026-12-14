@@ -26,4 +26,4 @@ def sweep_battleship_matches():
                     queue_computer(match)
         except Exception:
             # A failed match must not prevent other clocks, refunds, or CPU retries.
-            logger.exception('Could not sweep battleship match %s', match_id)
+            logger.exception('Could not sweep Shoal Survey match %s', match_id)

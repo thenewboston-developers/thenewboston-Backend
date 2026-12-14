@@ -63,6 +63,23 @@ def ready_match(client, host, guest, **kwargs):
     return match
 
 
+def test_pulses_are_per_player_and_survive_reload_without_disclosing_hidden_positions(client, bucky, dmitry):
+    match = ready_match(client, bucky, dmitry)
+    for column in range(4):
+        for user in (bucky, dmitry):
+            response = action(client, user, match, 'fire', row=9, column=column)
+            assert 'nearby' not in response.data['last_shot']
+            match.refresh_from_db()
+
+    for user, row, column, count in [(bucky, 1, 1, 6), (dmitry, 9, 9, 0)]:
+        response = action(client, user, match, 'fire', row=row, column=column)
+        assert response.data['last_shot']['nearby'] == count
+        match.refresh_from_db()
+        board = client.get(f'{BASE}/{match.id}').data['board']
+        assert board['shots'][-1] == {'row': row, 'column': column, 'result': 'miss', 'nearby': count}
+        assert board['opponent_sunk_ships'] == []
+
+
 def test_free_computer_private_fleet_needs_no_wallet(client, bucky):
     response = create(client, bucky)
     assert response.status_code == 201

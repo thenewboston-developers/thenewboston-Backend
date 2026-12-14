@@ -205,7 +205,7 @@ def advance_deadlines(match):
 
 def place_fleet(match, side, ships):
     if match.phase != 'placing' or getattr(match, f'fleet_{side}'):
-        raise StateConflict('Your fleet is already locked or placement has ended.')
+        raise StateConflict('Your map is already locked or placement has ended.')
     try:
         fleet = validate_fleet(ships)
     except ValueError as error:
@@ -220,7 +220,7 @@ def place_fleet(match, side, ships):
 
 def fire(match, side, row, column):
     if match.phase != 'battle' or match.active_side != side:
-        raise PermissionDenied('Wait for your turn to fire.')
+        raise PermissionDenied('Wait for your turn to scan.')
     shots = getattr(match, f'shots_{side}')
     try:
         shot, won = resolve_shot(getattr(match, f'fleet_{opponent(side)}'), shots, row, column)
@@ -318,7 +318,7 @@ def queue_computer(match):
         try:
             play_computer_turn.delay(match_id, version)
         except Exception:
-            logger.exception('Could not enqueue battleship computer turn for match %s', match_id)
+            logger.exception('Could not enqueue Shoal Survey computer turn for match %s', match_id)
 
     apply_on_commit(enqueue)
 

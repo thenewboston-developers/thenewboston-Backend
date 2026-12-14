@@ -28,6 +28,6 @@ def notify_challenge(match):
         try:
             notification.stream()
         except Exception:
-            logger.exception('Could not stream battleship challenge %s', match.id)
+            logger.exception('Could not stream Shoal Survey challenge %s', match.id)
 
     apply_on_commit(stream)

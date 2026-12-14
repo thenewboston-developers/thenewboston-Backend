@@ -56,6 +56,14 @@ def test_installed_game_apps_register_catalogs_in_unchanged_order():
     ]
 
 
+@pytest.mark.parametrize('game, name', [('plinko', 'Lumen Switchback'), ('let_it_ride', 'Lantern Five')])
+@pytest.mark.parametrize('version', [1, 2])
+def test_game_titles_preserve_receipt_identifiers(game, name, version):
+    rules = get_rules(game, version)
+    assert rules.name == name
+    assert rules.game == game
+
+
 def test_registration_order_does_not_change_public_catalog_order_and_ready_can_repeat():
     local = GameRegistry()
     local.register(ROULETTE)

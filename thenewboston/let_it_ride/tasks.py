@@ -27,5 +27,5 @@ def expire_let_it_ride_hands():
         try:
             settled += expire_hand(bet_id=bet_id).status == 'settled'
         except Exception:
-            logger.exception('Let It Ride hand %s timeout failed; reservation retained', bet_id)
+            logger.exception('Lantern Five hand %s timeout failed; reservation retained', bet_id)
     return {'settled': settled}

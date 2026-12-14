@@ -1,8 +1,9 @@
-"""Pure Battleship rules. Coordinates are zero-based; adjacent ships are allowed."""
+"""Shoal Survey uses zero-based cells and the original match keys for saved boards."""
 
 from random import SystemRandom
 
 BOARD_SIZE = 10
+PULSE_INTERVAL = 5
 SHIP_LENGTHS = {'carrier': 5, 'battleship': 4, 'cruiser': 3, 'submarine': 3, 'destroyer': 2}
 
 
@@ -21,7 +22,7 @@ def ship_cells(ship):
 
 def validate_fleet(ships):
     if not isinstance(ships, list) or len(ships) != len(SHIP_LENGTHS):
-        raise ValueError('Place all five ships.')
+        raise ValueError('Place all five shoals.')
     ids, occupied, normalized = set(), set(), []
     for ship in ships:
         if (
@@ -30,17 +31,17 @@ def validate_fleet(ships):
             or ship['id'] not in SHIP_LENGTHS
             or ship['id'] in ids
         ):
-            raise ValueError('Place each ship exactly once.')
+            raise ValueError('Place each shoal exactly once.')
         if ship.get('orientation') not in ('horizontal', 'vertical'):
             raise ValueError('Choose a horizontal or vertical orientation.')
         if any(type(ship.get(key)) is not int or not 0 <= ship[key] < BOARD_SIZE for key in ('row', 'column')):
-            raise ValueError('Ships must stay inside the 10 by 10 board.')
+            raise ValueError('Shoals must stay inside the 10 by 10 board.')
         clean = {key: ship[key] for key in ('id', 'row', 'column', 'orientation')}
         cells = set(ship_cells(clean))
         if any(row >= BOARD_SIZE or column >= BOARD_SIZE for row, column in cells):
-            raise ValueError('Ships must stay inside the 10 by 10 board.')
+            raise ValueError('Shoals must stay inside the 10 by 10 board.')
         if cells & occupied:
-            raise ValueError('Ships cannot overlap.')
+            raise ValueError('Shoals cannot overlap.')
         ids.add(ship['id'])
         occupied.update(cells)
         normalized.append(clean)
@@ -64,12 +65,21 @@ def random_fleet(rng=None):
     return ships
 
 
+def nearby_cells(row, column):
+    return {
+        (r, c)
+        for r in range(max(0, row - 1), min(BOARD_SIZE, row + 2))
+        for c in range(max(0, column - 1), min(BOARD_SIZE, column + 2))
+        if (r, c) != (row, column)
+    }
+
+
 def resolve_shot(ships, shots, row, column):
     if type(row) is not int or type(column) is not int or not 0 <= row < BOARD_SIZE or not 0 <= column < BOARD_SIZE:
         raise ValueError('Choose a square inside the board.')
     fired = {(shot['row'], shot['column']) for shot in shots}
     if (row, column) in fired:
-        raise ValueError('You already fired at this square.')
+        raise ValueError('You already scanned this square.')
     shot = {'row': row, 'column': column, 'result': 'miss'}
     fired.add((row, column))
     for ship in ships:
@@ -79,7 +89,11 @@ def resolve_shot(ships, shots, row, column):
             if shot['result'] == 'sunk':
                 shot['ship_id'] = ship['id']
             break
-    won = all(set(ship_cells(ship)) <= fired for ship in ships)
+    occupied = {cell for ship in ships for cell in ship_cells(ship)}
+    # A pulse counts every adjacent fish, even those mapped earlier. Its clue never goes stale.
+    if len(fired) % PULSE_INTERVAL == 0:
+        shot['nearby'] = len(occupied & nearby_cells(row, column))
+    won = occupied <= fired
     return shot, won
 
 

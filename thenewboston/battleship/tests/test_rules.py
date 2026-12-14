@@ -78,3 +78,34 @@ def test_computer_completes_a_game_using_only_public_observations(difficulty):
 def test_normal_ai_hunts_next_to_observed_hits():
     shots = [{'row': 4, 'column': 4, 'result': 'hit'}, {'row': 3, 'column': 4, 'result': 'miss'}]
     assert choose_shot(shots, [], 'normal', Random(1)) in {(5, 4), (4, 3), (4, 5)}
+
+
+@pytest.mark.parametrize(('center', 'count'), [((0, 0), 1), ((1, 1), 6), ((0, 2), 2), ((9, 9), 0)])
+def test_fifth_scan_counts_neighbors_including_found_fish_but_excluding_the_center(center, count):
+    ships = fleet()
+    scans = []
+    for row, column in [(0, 1), (9, 8), (8, 8), (7, 8)]:
+        scan, _ = resolve_shot(ships, scans, row, column)
+        assert 'nearby' not in scan
+        scans.append(scan)
+    with pytest.raises(ValueError, match='already scanned'):
+        resolve_shot(ships, scans, 0, 1)
+    pulse, _ = resolve_shot(ships, scans, *center)
+    assert pulse == {
+        'row': center[0],
+        'column': center[1],
+        'result': 'hit' if center[0] == 0 else 'miss',
+        'nearby': count,
+    }
+    following, _ = resolve_shot(ships, [*scans, pulse], 9, 0)
+    assert 'nearby' not in following
+
+
+@pytest.mark.parametrize('difficulty', ['normal', 'hard'])
+def test_computer_uses_pulse_and_known_fish_to_identify_a_remaining_neighbor(difficulty):
+    scans = [
+        {'row': 0, 'column': 1, 'result': 'hit'},
+        {'row': 1, 'column': 1, 'result': 'miss'},
+        {'row': 0, 'column': 0, 'result': 'hit', 'nearby': 2},
+    ]
+    assert choose_shot(scans, [], difficulty) == (1, 0)
