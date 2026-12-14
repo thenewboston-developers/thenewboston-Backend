@@ -42,6 +42,7 @@ def wager(user, amount=5):
 def test_public_catalog_exposes_playable_limits_and_fractional_pockets(funded):
     client = APIClient()
     game = next(game for game in client.get('/api/casino').data['games'] if game['id'] == 'plinko')
+    assert game['name'] == 'Lumen Switchback'
     assert game['available'] and game['enabled']
     assert (game['min_bet'], game['max_bet'], game['bet_increment']) == (5, 5, 5)
     assert (game['rules_version'], game['max_multiplier'], game['rows']) == (2, 1000, 16)

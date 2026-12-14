@@ -1,4 +1,4 @@
-"""Let It Ride rules. Preserve every installed version's deal, paytable and state for replaying historical receipts."""
+"""Lantern Five rules. Preserve every installed version's deal, paytable and state for replaying historical receipts."""
 
 from datetime import timedelta
 
@@ -18,12 +18,12 @@ class LetItRideRules(GameRules):
 
     def normalize_selection(self, selection):
         if selection not in (None, {}):
-            raise ValueError('Let It Ride does not accept a selection.')
+            raise ValueError('Lantern Five does not accept a selection.')
         return {}
 
     def validate_amount(self, amount):
         if amount % engine.BETS:
-            raise ValueError('Let It Ride takes three equal bets, so the wager must be a multiple of 3 TNB.')
+            raise ValueError('Lantern Five takes three equal bets, so the wager must be a multiple of 3 TNB.')
 
     def minimum_bet(self, configured):
         # The first amount at or above the configured minimum that splits into three equal bets.
@@ -79,16 +79,16 @@ class LetItRideRules(GameRules):
             'two_pair': 2,
             'tens_or_better': 1,
         }:
-            raise ValueError('The Let It Ride paytable changed.')
+            raise ValueError('The Lantern Five paytable changed.')
         if (
             not self.multiplier({})
             == self.max_multiplier
             == self.catalog_multiplier
             == (101 if self.version == 1 else 1001)
         ):
-            raise ValueError('Let It Ride exposure must cover three riding bets on a royal flush.')
+            raise ValueError('Lantern Five exposure must cover three riding bets on a royal flush.')
         if len(set(engine.DECK)) != 52 or engine.BETS != 3:
-            raise ValueError('Let It Ride needs one 52-card deck and three bets.')
+            raise ValueError('Lantern Five needs one 52-card deck and three bets.')
         samples = {
             ('TS', 'JS', 'QS', 'KS', 'AS'): 'royal_flush',
             ('AD', '2D', '3D', '4D', '5D'): 'straight_flush',
@@ -104,15 +104,15 @@ class LetItRideRules(GameRules):
             ('JC', 'QD', 'KH', 'AS', '2C'): engine.NO_WIN,
         }
         if any(engine.rank_hand(list(cards)) != hand for cards, hand in samples.items()):
-            raise ValueError('Let It Ride hand ranking failed.')
+            raise ValueError('Lantern Five hand ranking failed.')
         if self.house_edge != self.edge_per_bet / engine.BETS:
-            raise ValueError('The Let It Ride house edge does not match its paytable.')
+            raise ValueError('The Lantern Five house edge does not match its paytable.')
 
 
 LET_IT_RIDE_V1 = LetItRideRules(
     game='let_it_ride',
     version=1,
-    name='Let It Ride',
+    name='Lantern Five',
     max_multiplier=101,
     # Expected loss with the best decisions, as a share of the three bets staked at the deal.
     house_edge=OPTIMAL_EDGE_PER_BET / engine.BETS,
@@ -123,7 +123,7 @@ LET_IT_RIDE_V1 = LetItRideRules(
 LET_IT_RIDE_V2 = LetItRideRules(
     game='let_it_ride',
     version=2,
-    name='Let It Ride',
+    name='Lantern Five',
     max_multiplier=1001,
     house_edge=OPTIMAL_EDGE_PER_BET_V2 / engine.BETS,
     catalog_multiplier=1001,

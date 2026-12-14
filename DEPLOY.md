@@ -312,7 +312,7 @@ CI verifies the deployed pipeline with `python -m thenewboston.manage verify_pro
 
 | Event | Authoritative meaning |
 | --- | --- |
-| `game_started` | A participant's newly created match becomes active. Pending/declined invitations do not count. Battleship begins at fleet placement; Backgammon counts the whole match once. |
+| `game_started` | A participant's newly created match becomes active. Pending/declined invitations do not count. Shoal Survey begins at shoal placement; Backgammon counts the whole match once. |
 | `game_engaged` | The participant's first successfully committed move, fleet placement, shot, roll, swap, or doubling action. Opening/polling a match, an invalid attempt, resigning without playing, and AI turns do not count. |
 | `game_completed` | A previously tracked participant's match reaches a terminal played status, including worker timeouts. Includes outcome, finish reason, elapsed seconds, and reward decision/guest-offer status. |
 | `game_reward_decided` | A new community-fund reward decision exists, including paid, ineligible, or insufficient-fund decisions. |
@@ -339,8 +339,8 @@ Migration `0002_gameanalyticscontext` stores the initiating player's consent and
 | `tribes_work_completed` | Scheduled work actually completes. Timestamp is the scheduled finish; delivery can occur on a later sweep. This is background progress, including when an unrelated visitor's poll advances the tournament. |
 | `tribes_queue_idle` | Completion or cancellation leaves the player's queue empty. A derived background state, not a return or abandonment. |
 | `tribes_participant_enrolled`, `tribes_participant_assigned` | Organizer roster changes. Includes affected participant/tournament IDs; these are not self-enrollment or player activation. |
-| `casino_round_started`, `casino_round_completed` | Accepted and settled rounds for Blackjack, Let It Ride, Video Poker, Plinko, Roulette and Slots, keyed once per bet. Completion includes win/push/loss and settlement reason, but no monetary amounts or fairness material. |
-| `casino_action_completed` | A committed Blackjack, Let It Ride or Video Poker decision, keyed by bet/revision. Timeout recovery does not fabricate a decision. |
+| `casino_round_started`, `casino_round_completed` | Accepted and settled rounds for Blackjack, Lantern Five, Video Poker, Lumen Switchback, Roulette and Slots, keyed once per bet. Completion includes win/push/loss and settlement reason, but no monetary amounts or fairness material. |
+| `casino_action_completed` | A committed Blackjack, Lantern Five or Video Poker decision, keyed by bet/revision. Timeout recovery does not fabricate a decision. |
 
 Use unique people for player counts and unique `bet_id` for casino rounds. For Tribes, segment loaded frontend context by tournament phase and viewer role before measuring `tribes_first_productive_action`; spectators and people awaiting assignment are not eligible players. Measure repeat play from later player actions or genuine browser visits, never from worker completions, organizer enrollment or polling-derived snapshots. Exclude `internal_traffic=true`. The frontend README documents intent, help, blocker, recovery and navigation events; they complement these committed outcomes. No new game event contains message text, tribe names, payloads, cards, seeds, wallet details or wager amounts. Existing reward/deposit analytics retains its documented properties.
 

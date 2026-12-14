@@ -107,11 +107,17 @@ The computer is a local opponent. Easy plays a random legal move, normal picks t
 
 Run the game tests with `poetry run pytest thenewboston/reversi/tests`.
 
+# Shoal Survey
+
+Place five shoals on a 10 × 10 reef. The first player to locate all 17 fish wins. Every fifth valid scan counts fish in the surrounding eight squares, including those already found. The optional `nearby` field can be zero. It is absent from ordinary scans and older records.
+
+The API remains at `/api/battleship/matches`. Stable match, reward and notification identifiers preserve invitations, existing boards, worker queues and settlement history.
+
 # Mancala
 
 Mancala is the Kalah game: six pits a side with four stones each. A move sows one pit counter-clockwise, one stone per pit, through the mover's own store and past the opponent's. A last stone in the mover's store earns another turn. A last stone in an empty pit on the mover's side captures it together with the stones opposite, if there are any. When one row is empty the stones left in the other row go to that row's owner, and the fuller store wins. Equal stores are a draw.
 
-The API is under `/api/mancala/matches` and follows the Backgammon and Battleship conventions: creation takes a UUID `request_id` (reuse it when retrying), `mode`, `opponent_id` for human games, `difficulty`, `stake_amount`, and `time_limit_seconds` (300, 600, 900, or 1800). Pending matches are invitations with `accept`, `decline`, and `cancel`. Active matches take `move` with `pit` (0-5, counted in sowing order, so 5 is next to the mover's store) and `resign`; a finished match can create a `rematch`. Every action carries `expected_version`. The side that moves first is chosen at random when the game starts.
+The API is under `/api/mancala/matches` and follows the Backgammon and Shoal Survey conventions: creation takes a UUID `request_id` (reuse it when retrying), `mode`, `opponent_id` for human games, `difficulty`, `stake_amount`, and `time_limit_seconds` (300, 600, 900, or 1800). Pending matches are invitations with `accept`, `decline`, and `cancel`. Active matches take `move` with `pit` (0-5, counted in sowing order, so 5 is next to the mover's store) and `resign`; a finished match can create a `rematch`. Every action carries `expected_version`. The side that moves first is chosen at random when the game starts.
 
 `board` is a list of 14 counts in sowing order: indexes 0-5 are the host's pits, 6 the host's store, 7-12 the guest's pits, and 13 the guest's store. The detail response also carries `recent_moves`, the last eight moves with the board after each one, so a client can show every pit the computer played between two polls. Boards are public and started matches can be watched; pending invitations are visible only to their two players.
 
@@ -155,7 +161,7 @@ Run the game tests with `poetry run pytest thenewboston/hex/tests`.
 
 Connect Five now supports private computer matches at easy, normal, and hard difficulty. Create one with `POST /api/connect-five/matches/computer`, a UUID `request_id`, `difficulty`, and `time_limit_seconds` (300, 600, 900, or 1800). Reuse the request ID after a network failure. Both sides start with two of each special; computer matches have no stakes, paid purchases, or ranked statistics. Moves and resignations require `expected_version`. The detail response includes `active_side`, `winner_side`, `version`, and `server_time`; the frontend polls private computer matches. Celery runs computer turns and the existing timeout sweep retries missed work. Keep both the worker and Beat running.
 
-The shared TNB fund pays **10 TNB for a completed computer-match win** in Connect Five, Backgammon, Battleship, Reversi, Mancala, Dots and Boxes, or Hex, at any difficulty. Connect Five requires five connected pieces; Battleship requires sinking the fleet; Backgammon requires winning the whole match (including a computer declining a double); Reversi requires finishing the game with more disks; Mancala requires finishing the game with the fuller store; Dots and Boxes requires claiming more boxes on a completed board; Hex requires joining both of the player's edges. Timeouts, resignations, draws, partial Backgammon rounds, and human matches do not earn fund rewards. Human stakes continue to use their existing settlement paths.
+The shared TNB fund pays **10 TNB for a completed computer-match win** in Connect Five, Backgammon, Shoal Survey, Reversi, Mancala, Dots and Boxes, or Hex, at any difficulty. Connect Five requires five connected pieces; Shoal Survey requires locating every fish; Backgammon requires winning the whole match (including a computer declining a double); Reversi requires finishing the game with more disks; Mancala requires finishing the game with the fuller store; Dots and Boxes requires claiming more boxes on a completed board; Hex requires joining both of the player's edges. Timeouts, resignations, draws, partial Backgammon rounds, and human matches do not earn fund rewards. Human stakes continue to use their existing settlement paths.
 
 `GET /api/game-fund` publicly reports the balance, reward amount, funded wins, deposited/paid totals, and availability. Authenticated players contribute from their TNB wallet with `POST /api/game-fund/deposits` and `{amount, request_id}`. Amounts must be whole TNB from 1 through 1,000,000,000. Contributions are final and cannot be withdrawn. Reusing a donor's request ID with the same amount returns the original receipt; changing the amount returns 409.
 
