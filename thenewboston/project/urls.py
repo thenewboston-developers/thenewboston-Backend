@@ -19,6 +19,7 @@ import thenewboston.general.urls
 import thenewboston.hex.urls
 import thenewboston.invitations.urls
 import thenewboston.mancala.urls
+import thenewboston.marketplace.urls
 import thenewboston.notifications.urls
 import thenewboston.reversi.urls
 import thenewboston.social.urls
@@ -45,6 +46,7 @@ urlpatterns = [
     path(API_PREFIX, include(thenewboston.hex.urls)),
     path(API_PREFIX, include(thenewboston.invitations.urls)),
     path(API_PREFIX, include(thenewboston.mancala.urls)),
+    path(API_PREFIX, include(thenewboston.marketplace.urls)),
     path(API_PREFIX, include(thenewboston.notifications.urls)),
     path(API_PREFIX, include(thenewboston.reversi.urls)),
     path(API_PREFIX, include(thenewboston.social.urls)),
