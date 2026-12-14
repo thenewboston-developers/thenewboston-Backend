@@ -31,6 +31,10 @@ ONE_TRADE_PER_ITERATION = False
 # and logs connections that would be rejected; use it only for the coordinated rollout/rollback in DEPLOY.md.
 ENFORCE_WEBSOCKET_AUTHENTICATION = True
 
+# Set to false to stop new bounties from being published (funded). Everything else keeps working, so bounties funded
+# before keep their path to payment, refund, expiry and dispute resolution.
+MARKETPLACE_PUBLISHING_ENABLED = True
+
 # Misc
 DEFAULT_CURRENCY_TICKER = 'TNB'
 IS_DEPLOYED = False
