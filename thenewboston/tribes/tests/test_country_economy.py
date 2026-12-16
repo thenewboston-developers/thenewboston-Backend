@@ -775,3 +775,55 @@ def test_food_crafting_recovers_harvesting_at_each_completed_item(country_game):
     assert frequent.state['players'][pack]['inventory']['timber'] == 9
     assert not once.state['tribes'][0]['hungry']
     assert not frequent.state['tribes'][0]['hungry']
+
+
+def holdings(state):
+    """The goods a country and the viewer hold, and the TNB in the treasury."""
+    own = next(t for t in state['tribes'] if t['id'] == 1)
+    return {
+        'tribe': dict(own['inventory']),
+        'personal': dict(state['viewer']['inventory']),
+        'treasury': own['treasury'],
+    }
+
+
+def test_the_refund_shown_for_unfinished_work_is_what_cancelling_it_gives_back(country_game):
+    game = country_game
+    tournament, citizen = game['tournament'], add_citizen(game, 'onlooker')
+    seed_goods(game, inventory={'bread': 60, 'timber': 60, 'stone': 60, 'lumber': 40}, personal={'timber': 30})
+    plot = land(game)
+    unclaimed = next(
+        p
+        for p in tournament.state['plots']
+        if p['tribe_id'] is None
+        and any(q['tribe_id'] == 1 and services.distance(p, q) == 1 for q in tournament.state['plots'])
+    )
+    with freeze_time(game['start']):
+        act(game, 'treasury_deposit', amount=100)
+        craft = act(game, 'queue_job', kind='craft', item='lumber', quantity=5, plot_id=plot['id'], source='personal')[
+            'jobs'
+        ][-1]
+        gather = act(game, 'queue_job', kind='gather', item='wheat', hours=1, plot_id=plot['id'])['jobs'][-1]
+        build = act(game, 'queue_job', kind='build', item='farm', plot_id=plot['id'], tile_x=0, tile_y=0)['jobs'][-1]
+        state = act(game, 'purchase_land', plot_id=unclaimed['id'])
+        claim = state['jobs'][-1]
+        assert job_by_id(state, craft)['refund'] == {'items': {'timber': 10}, 'tnb': 0}
+        assert job_by_id(state, gather)['refund'] == {'items': {}, 'tnb': 0}
+        assert job_by_id(state, claim)['refund']['tnb'] == 100
+        # Nobody else can cancel the work, so nobody else is told what that would give back
+        seen = services.get_state(citizen, tournament.pk)
+        assert not any('refund' in job or 'reserved' in job for job in seen['jobs'])
+    with freeze_time(parse_datetime(craft['start_at']) + length(craft) / 5 * 2):
+        state = services.get_state(game['alice'], tournament.pk)
+        # Two of the five are made by now, and only the materials of the other three come back
+        assert job_by_id(state, craft)['completed'] == 2
+        assert job_by_id(state, craft)['refund'] == {'items': {'timber': 6}, 'tnb': 0}
+        for job, store in ((craft, 'personal'), (gather, 'personal'), (build, 'tribe'), (claim, 'tribe')):
+            refund, before = job_by_id(state, job)['refund'], holdings(state)
+            state = act(game, 'cancel_job', job_id=job['id'])
+            after = holdings(state)
+            for item in {*before[store], *after[store]}:
+                gained = after[store].get(item, 0) - before[store].get(item, 0)
+                assert gained == refund['items'].get(item, 0), (job['kind'], item)
+            assert after['treasury'] - before['treasury'] == refund['tnb']
+            assert 'refund' not in job_by_id(state, job)

@@ -107,7 +107,7 @@ All IDs are integers. Accounts are `personal` (pack/wallet) or `tribe` (warehous
 | `upgrade_pack` | optional `source` personal/tribe (default personal) and `level`, the level being bought; raises the player's own pack one level at once, and the answer carries `notice`, a sentence saying the new level and what the pack holds. Rejected without payment when `level` is not the pack's next level, so a repeated press never buys two |
 | `queue_job` | `kind` gather/craft/build/upgrade/repair/rearm, `source`; plot and additional fields depend on the work below |
 | `move_job` | `job_id`, `before_job_id` (null moves to end); only own unstarted work |
-| `cancel_job` | `job_id`, only the player doing that work; their unstarted work behind it moves up |
+| `cancel_job` | `job_id`, only the player doing that work; their unstarted work behind it moves up. The player's own unfinished jobs carry a live `refund` in `GET /state`: `items`, the unused materials that go back to the job's `source`, and `tnb`, what goes back to the treasury for a land claim. Other citizens' jobs carry no `refund` |
 | `purchase_land` | `plot_id`, adjacent unclaimed land or sea; country costs and time come from catalog |
 | `collect_building` | `plot_id`, `building_id`; moves what fits into the warehouse, or the food store from a farm or dock. The rest stays in the building |
 | `collect_all` | `store` warehouse/food_store; collects from every building that feeds that store, the fullest first, and leaves what does not fit. The answer to either collect action carries `notice`, a sentence saying what moved, what stayed behind and why |
