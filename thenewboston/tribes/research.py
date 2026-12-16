@@ -6,22 +6,19 @@ the prototype. Raw ingredients can be traded without researching them.
 
 from .rules import RECIPES
 
+START_RECIPES = frozenset(item for item, recipe in RECIPES.items() if not recipe.get('research_level', 0))
+
 
 def known_recipes(tribe):
-    return {item for item, recipe in RECIPES.items() if not recipe.get('research_level', 0)} | set(
-        tribe.get('known_recipes', [])
-    )
+    return START_RECIPES.union(tribe.get('known_recipes', []))
 
 
 def level_name(level):
     return f'School {level}' if level <= 3 else f'University {level - 3}'
 
 
-def missing_prerequisites(tribe, item):
-    known = known_recipes(tribe)
-    return sorted(
-        ingredient for ingredient in RECIPES[item]['inputs'] if ingredient in RECIPES and ingredient not in known
-    )
+def missing_prerequisites(known, inputs):
+    return sorted(ingredient for ingredient in inputs if ingredient in RECIPES and ingredient not in known)
 
 
 def school_upgrade(balance, level):
