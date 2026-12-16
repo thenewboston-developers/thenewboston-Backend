@@ -68,13 +68,18 @@ def test_read_currencies_as_bucky(api_client_bucky):
 
 
 @pytest.mark.django_db
-def test_read_currencies_search_filter(api_client_bucky):
+@pytest.mark.parametrize(
+    ('search', 'expected_ticker'),
+    [('wav', 'WAVE'), ('lunar', 'MOON'), ('ocean', 'WAVE'), ('DMIT', 'TREE')],
+)
+def test_read_currencies_search_filter(api_client_bucky, bucky, dmitry, search, expected_ticker):
     url = '/api/currencies'
     baker.make(
         'currencies.Currency',
         description='Space currency',
         domain='lunar.example',
         logo=None,
+        owner=bucky,
         ticker='MOON',
     )
     baker.make(
@@ -82,6 +87,7 @@ def test_read_currencies_search_filter(api_client_bucky):
         description='Ocean currency',
         domain='sea.example',
         logo=None,
+        owner=bucky,
         ticker='WAVE',
     )
     baker.make(
@@ -89,12 +95,13 @@ def test_read_currencies_search_filter(api_client_bucky):
         description='Forest currency',
         domain='forest.example',
         logo=None,
+        owner=dmitry,
         ticker='TREE',
     )
 
-    response = api_client_bucky.get(f'{url}?search=wav')
+    response = api_client_bucky.get(url, {'search': search})
     assert response.status_code == 200
     data = response.json()
 
     assert data['count'] == 1
-    assert data['results'][0]['ticker'] == 'WAVE'
+    assert data['results'][0]['ticker'] == expected_ticker
