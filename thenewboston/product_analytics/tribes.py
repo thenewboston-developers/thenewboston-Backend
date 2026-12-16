@@ -21,6 +21,7 @@ PRODUCTIVE_ACTIONS = {
     'queue_job',
     'collect_building',
     'collect_all',
+    'collect_resource',
     'set_order',
     'speed_up',
     'purchase_land',
