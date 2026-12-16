@@ -16,6 +16,8 @@ from .progression import (
 )
 
 QUEUE_SECONDS = 86400
+# The most things on the map that one order may name: to build, to call off, to move or to demolish at once
+BULK_LIMIT = 100
 TILE_SIZE = 16
 # What a pack holds at level one. A citizen makes their own pack bigger with leather: each level after the first adds
 # PACK_LEVEL_ROOM, and going up from a level costs PACK_UPGRADE once for each level the pack already has.
@@ -246,6 +248,7 @@ def catalog(balance=None):
         'market_items': [*TRADE_ITEMS, *UNITS],
         'contracts': {'max_lines': CONTRACT_LINES, 'max_open': CONTRACT_LIMIT, 'title_length': CONTRACT_TITLE},
         'queue_seconds': QUEUE_SECONDS,
+        'bulk_limit': BULK_LIMIT,
         'tile_size': TILE_SIZE,
         'max_building_level': MAX_BUILDING_LEVEL,
         'food_items': sorted(FOOD),
