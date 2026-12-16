@@ -28,7 +28,8 @@ def upgrade(game, building_id):
 
 
 def test_the_furnace_and_the_workshop_set_the_pace_of_the_work_that_needs_them(country_game):
-    assert catalog()['faster_by_level'] == ['furnace', 'workshop']
+    assert {'furnace', 'workshop', 'refinery', 'factory', 'missile_works'} <= set(catalog()['faster_by_level'])
+    assert 'school' not in catalog()['faster_by_level']
     assert [work_seconds('iron_ingot', level) for level in range(1, 6)] == [180, 90, 60, 45, 36]
     assert [work_seconds('axe', level) for level in range(1, 6)] == [1800, 900, 600, 450, 360]
     assert work_seconds('bombard', 5) == 4320

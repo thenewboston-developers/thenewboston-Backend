@@ -11,7 +11,7 @@ from freezegun import freeze_time
 from thenewboston.tribes import services, world
 from thenewboston.tribes.models import PlotState
 
-from .test_country_economy import act, add_citizen, fresh, land, seed_goods
+from .test_country_economy import act, add_citizen, fresh, land, legacy_ground, seed_goods
 
 
 def supply(game, monkeypatch, *, item='timber', remaining=10, renewable=False, regrowth=0):
@@ -108,6 +108,8 @@ def test_estimate_releases_a_competitors_demand_when_their_job_ends(country_game
 
 def test_building_competition_uses_room_and_ignores_full_or_unfinished_buildings(country_game, monkeypatch):
     game = country_game
+    # The camps stand where no forest is, which only counts for nothing where tiles are counted
+    legacy_ground(game)
     plot = supply(game, monkeypatch, remaining=10)
     row = PlotState.objects.get(tournament=game['tournament'], plot_id=plot['id'])
     for index, (stored, status) in enumerate([(99, 'ready'), (100, 'ready'), (0, 'constructing')]):

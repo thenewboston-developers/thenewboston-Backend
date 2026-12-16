@@ -3,8 +3,9 @@ from types import SimpleNamespace
 import pytest
 from rest_framework.exceptions import ValidationError
 
+from thenewboston.tribes import world
 from thenewboston.tribes.countries import COUNTRIES, HEIGHT, WIDTH, world_plots
-from thenewboston.tribes.rules import BUILDINGS, DEFENSE_SIZES, DEFENSES, FINITE, catalog
+from thenewboston.tribes.rules import BASE_RESOURCES, BUILDINGS, DEFENSE_SIZES, DEFENSES, FINITE, TOWN, catalog
 from thenewboston.tribes.world import (
     founding_plots,
     layout,
@@ -48,6 +49,21 @@ def test_every_country_has_food_and_habitable_land(code):
         assert list(supplies) == ['fish']
     assert any(tile['resource'] == food for tile in tiles)
     assert supplies[food]['capacity'] > 0
+
+
+@pytest.mark.parametrize('code', ['IL', 'PS'])
+def test_one_plot_countries_have_room_for_their_town_and_first_houses_even_with_rich_minerals(code, monkeypatch):
+    # Force every random patch to be mineral ground: a small country's town must still fit.
+    monkeypatch.setattr(world.random.Random, 'choices', lambda *args, **kwargs: ['stone'])
+    plots = world_plots([{'id': 1, 'country_code': code}])
+    [plot] = [plot for plot in plots if plot['tribe_id'] == 1]
+    game = tournament()
+    row = SimpleNamespace(buildings=[])
+    for item in [*TOWN, 'house', 'house', 'house', 'house']:
+        size = world.footprint(item)
+        x, y = town_sites(game, plot, row, size)[0]
+        validate_placement(game, plot, item, x, y, row)
+        row.buildings.append({'id': len(row.buildings) + 1, 'x': x, 'y': y, 'size': size})
 
 
 def test_founding_land_starts_at_the_capital_and_leaves_out_sea_and_claimed_land():
@@ -103,6 +119,11 @@ def test_town_sites_fill_the_home_corner_first_and_avoid_minerals_and_buildings(
         validate_placement(tournament(), capital, 'warehouse', x, y, empty)
     house = SimpleNamespace(buildings=[{'id': 1, 'x': 2, 'y': 2, 'size': 2}])
     assert town_sites(tournament(), capital, house, 3) == large[1:]
+    # As a last resort ground that holds a mineral counts as free too, in the same order. Ground a building stands
+    # on never does.
+    anywhere = town_sites(tournament(), capital, empty, 2, on_veins=True)
+    assert len(anywhere) == 64 and [site for site in anywhere if site in sites] == sites
+    assert len(town_sites(tournament(), capital, house, 3, on_veins=True)) == 15
 
 
 def test_tiles_are_deterministic_without_storing_arrays_and_seed_changes_richness():
@@ -133,7 +154,9 @@ def test_one_supply_of_each_resource_adds_up_every_patch_of_it():
             assert supply['renewable'] == (resource not in FINITE)
 
 
-@pytest.mark.parametrize('item', [item for item, building in BUILDINGS.items() if building['resource']])
+@pytest.mark.parametrize(
+    'item', [item for item, building in BUILDINGS.items() if building['resource'] in BASE_RESOURCES]
+)
 def test_a_production_building_stands_on_the_ground_it_works(item):
     resource, size = BUILDINGS[item]['resource'], BUILDINGS[item]['size']
     plot = (
@@ -215,7 +238,11 @@ def test_building_reservations_and_land_sea_rules():
 
 def test_barricade_and_stone_wall_cover_one_tile_and_the_fortress_keeps_two():
     assert set(DEFENSE_SIZES) == set(DEFENSES)
-    assert catalog()['defense_sizes'] == {'barricade': 1, 'stone_wall': 1, 'fortress': 2}
+    assert {item: catalog()['defense_sizes'][item] for item in ('barricade', 'stone_wall', 'fortress')} == {
+        'barricade': 1,
+        'stone_wall': 1,
+        'fortress': 2,
+    }
     plot = {'id': 1, 'terrain': 'land', 'country_code': 'US'}
     row = SimpleNamespace(buildings=[{'id': 1, 'x': 4, 'y': 4, 'size': 1}])
     for item in ('barricade', 'stone_wall'):
@@ -234,7 +261,9 @@ def test_barricade_and_stone_wall_cover_one_tile_and_the_fortress_keeps_two():
 def test_construction_does_not_disclose_the_grounds_yield_for_cancelled_surveys():
     plot = next(
         candidate
-        for candidate in ({'id': number, 'terrain': 'land', 'country_code': 'US'} for number in range(1, 200))
+        for candidate in (
+            {'id': number, 'terrain': 'land', 'country_code': 'US', 'tribe_id': 1} for number in range(1, 200)
+        )
         if 'iron_ore' in layout(tournament(), candidate)[1]
     )
     building = {
@@ -258,7 +287,9 @@ def test_construction_does_not_disclose_the_grounds_yield_for_cancelled_surveys(
     # A mine left standing on a plot whose ground holds no iron ore has nothing to work
     bare = next(
         candidate
-        for candidate in ({'id': number, 'terrain': 'land', 'country_code': 'US'} for number in range(1, 200))
+        for candidate in (
+            {'id': number, 'terrain': 'land', 'country_code': 'US', 'tribe_id': 1} for number in range(1, 200)
+        )
         if 'iron_ore' not in layout(tournament(), candidate)[1]
     )
     assert supply_for(tournament(), bare, building) is None

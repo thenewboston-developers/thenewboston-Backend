@@ -525,3 +525,18 @@ def test_direct_completion_recorder_excludes_cancelled_jobs_and_raw_job_fields(a
         'profile_url',
         '$set',
     }
+
+
+def test_research_completion_retains_its_known_work_kind(active_game):
+    game = active_game
+    track(game['alice'])
+    state = queue_work(game)
+    job = state['jobs'][-1]
+    game['tournament'].refresh_from_db()
+    record_completed_work(
+        game['tournament'],
+        [{**job, 'status': 'completed', 'completed': 1, 'item': 'nuclear_warhead', 'kind': 'research'}],
+    )
+    event = AnalyticsEvent.objects.get(event='tribes_work_completed')
+    assert event.properties['work_kind'] == 'research'
+    assert event.properties['item'] == 'nuclear_warhead'

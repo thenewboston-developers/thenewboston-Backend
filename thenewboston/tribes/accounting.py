@@ -95,7 +95,14 @@ def held_balances(tournament):
     land_escrow = sum(
         job.get('reserved_tnb', 0) for job in state.get('jobs', []) if job['status'] in ('queued', 'working')
     )
-    return {'treasury': treasury, 'buy_escrow': buy_escrow, 'land_escrow': land_escrow}
+    from .contracts import held
+
+    return {
+        'treasury': treasury,
+        'buy_escrow': buy_escrow,
+        'land_escrow': land_escrow,
+        'contract_escrow': held(state),
+    }
 
 
 def verify_accounting(tournament):
@@ -116,6 +123,12 @@ def verify_accounting(tournament):
         raise ValidationError(f'Tournament {tournament.pk}: invalid market quantity or price.')
     if any(job.get('reserved_tnb', 0) < 0 for job in tournament.state.get('jobs', [])):
         raise ValidationError(f'Tournament {tournament.pk}: negative work escrow.')
+    if any(
+        not 0 <= line['paid'] <= line['reward'] or not 0 <= line['delivered'] <= line['quantity']
+        for contract in tournament.state.get('contracts', [])
+        for line in contract['lines']
+    ):
+        raise ValidationError(f'Tournament {tournament.pk}: a job paid or received more than it asked for.')
     if tournament.status == 'finished' and any(
         job['status'] in ('queued', 'working') for job in tournament.state.get('jobs', [])
     ):

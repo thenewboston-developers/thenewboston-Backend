@@ -47,6 +47,7 @@ def test_own_plot_lists_one_supply_for_each_resource_in_its_ground(country_game)
             'remaining',
             'capacity',
             'renewable',
+            'tile_yield',
             'regrowth',
             'draw',
             'gatherers',

@@ -10,7 +10,7 @@ from model_bakery import baker
 from rest_framework.test import APIClient
 
 from thenewboston.tribes.models import ActionReceipt, TribesControl
-from thenewboston.tribes.rules import resolve_battle
+from thenewboston.tribes.rules import LEGACY_RECIPES, resolve_battle
 from thenewboston.tribes.services import add_participant, assign_participant, create_country, create_tournament
 from thenewboston.wallets.models import Wallet
 
@@ -61,6 +61,8 @@ def tribes_game(bucky_tnb_wallet, dmitry_tnb_wallet, monkeypatch):
     # Communications tests isolate already-elected countries; elections themselves
     # are exercised through their real vote/close paths in test_membership.
     for country in tournament.state['tribes']:
+        # Financial/membership invariants run with the old military recipes already learned.
+        country['known_recipes'] = sorted(LEGACY_RECIPES)
         country['leader_id'] = country['members'][0]['id']
         country['elections'][0].update(
             closed=True,
