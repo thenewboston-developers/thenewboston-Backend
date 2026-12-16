@@ -33,17 +33,6 @@ RESOURCE_ORIGINS = {
     'uranium_ore': ('CA', 'DE', 'RU', 'UA', 'NE', 'KZ', 'AU'),
 }
 URANIUM_PATCHES = {'CA': 2, 'DE': 1, 'RU': 1, 'UA': 1, 'NE': 1, 'KZ': 1, 'AU': 1}
-# Sulfur is intentionally absent: refineries can supply it without a local deposit.
-NUCLEAR_RESOURCE_REQUIREMENTS = (
-    'uranium_ore',
-    'beryllium',
-    'saltpeter',
-    'tantalum',
-    'copper',
-    'bauxite',
-    'latex',
-    'rare_earths',
-)
 DEFENSE_CATEGORIES = {
     'stake_fence': ['ground'],
     'spike_pit': ['ground'],

@@ -1,15 +1,8 @@
-# Tribes country tournaments: local implementation and later cutover
+# One-time transition to Tribes country tournaments
 
-This procedure is prepared, not executed in production. Both existing production
-tournaments must pass their actual deadlines and finish settlement with the old
-engine before replacement. Reconcile payouts, refunds and balances before retiring
-their disposable gameplay. There is no staging environment.
+This runbook covers installations moving from the pre-country engine to country tournaments. **Do not repeat the transfer and reset during routine releases.** For local tests of the current game, use only the validation section below.
 
-The two local branches are `codex/tribes-504-countries`. Backend and frontend must
-be released together after the cutover below. Keep the currently deployed code
-and deployment artifacts available for settlement and rollback planning. Old
-workers must never process the new game and new workers must never process the
-old game.
+Before switching engines, all pre-country tournaments must pass their actual deadlines and finish settlement with the old engine. Reconcile payouts, refunds and balances before retiring their gameplay. Keep the old code and deployment artifacts available for settlement and rollback planning. Release matching backend, frontend and workers together. Old workers must never process the new game and new workers must never process the old game.
 
 ## Local validation without production access
 
