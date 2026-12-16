@@ -19,6 +19,7 @@ WORK_ITEMS = {*ITEMS, 'land'}
 
 PRODUCTIVE_ACTIONS = {
     'queue_job',
+    'queue_builds',
     'collect_building',
     'collect_all',
     'set_order',
@@ -31,6 +32,7 @@ PRODUCTIVE_ACTIONS = {
     'deliver_contract',
     'transfer_items',
     'deploy',
+    'move_units',
     'launch_attack',
     'treasury_deposit',
     'treasury_withdraw',
@@ -41,8 +43,10 @@ PRODUCTIVE_ACTIONS = {
 HISTORICAL_PRODUCTIVE_ACTIONS = PRODUCTIVE_ACTIONS | {'transfer_tnb', 'transfer_unit', 'queue'}
 ACTIONS = PRODUCTIVE_ACTIONS | {
     'cancel_job',
+    'cancel_builds',
     'move_job',
     'demolish_building',
+    'demolish_buildings',
     'vote',
     'apply_join',
     'invite',
@@ -109,7 +113,8 @@ def properties(tournament, activity_type):
     }
 
 
-def record_action(tournament, receipt):
+def record_action(tournament, receipt, queued=()):
+    """Record a successful command, and each job it queued: one command can queue several."""
     identity = remember_identity(f'tribes_player:{tournament.pk}:{receipt.actor_id}', receipt.actor_id)
     action = receipt.action if receipt.action in ACTIONS else 'unknown'
     props = {**properties(tournament, 'player'), 'action': action}
@@ -132,10 +137,7 @@ def record_action(tournament, receipt):
             props,
             receipt.created_at,
         )
-    if receipt.action in ('queue_job', 'purchase_land'):
-        job = max(
-            (job for job in tournament.state['jobs'] if job['user_id'] == receipt.actor_id), key=lambda job: job['id']
-        )
+    for job in queued:
         identity = remember_identity(queue_key(tournament.pk, job['id']), receipt.actor_id)
         enqueue_event(
             f'tribes_work_queued:{tournament.pk}:{job["id"]}',
@@ -149,7 +151,7 @@ def record_action(tournament, receipt):
             },
             receipt.created_at,
         )
-    elif receipt.action == 'cancel_job':
+    if receipt.action in ('cancel_job', 'cancel_builds'):
         # Cancellation may empty the queue too; this derived state is not a new
         # player action or a completion. The receipt-backed action is above.
         jobs = [job for job in tournament.state['jobs'] if job['user_id'] == receipt.actor_id]

@@ -175,6 +175,34 @@ def test_cancelled_final_assignment_has_idle_state_but_not_a_completed_job(activ
     assert not AnalyticsEvent.objects.filter(event='tribes_work_completed').exists()
 
 
+def test_each_job_of_a_bulk_order_is_recorded_and_calling_them_off_leaves_the_queue_idle(active_game):
+    game = active_game
+    tournament = game['tournament']
+    tournament.refresh_from_db()
+    tribe = next(tribe for tribe in tournament.state['tribes'] if tribe['id'] == game['alice_tribe'])
+    tribe['inventory']['lumber'] = 15
+    tribe['known_recipes'] = ['barricade']
+    tournament.save(update_fields=['state'])
+    taken = {row.plot_id for row in tournament.plot_states.all() if row.buildings}
+    plot = next(
+        plot
+        for plot in tournament.state['plots']
+        if plot['tribe_id'] == tribe['id'] and plot['terrain'] == 'land' and plot['id'] not in taken
+    )
+    track(game['alice'])
+    tiles = [{'tile_x': x, 'tile_y': 0} for x in range(3)]
+    state = action(game['alice'], tournament, 'queue_builds', item='barricade', plot_id=plot['id'], tiles=tiles)
+    ids = [job['id'] for job in state['jobs']]
+    queued = AnalyticsEvent.objects.filter(event='tribes_work_queued')
+    assert sorted(event.properties['job_id'] for event in queued) == sorted(ids) and len(ids) == 3
+    assert {(event.properties['action'], event.properties['work_kind']) for event in queued} == {
+        ('queue_builds', 'build')
+    }
+    assert AnalyticsEvent.objects.filter(event='tribes_action_succeeded').count() == 1
+    action(game['alice'], tournament, 'cancel_builds', job_ids=ids)
+    assert AnalyticsEvent.objects.get(event='tribes_queue_idle').properties['reason'] == 'cancelled'
+
+
 def test_rejections_have_fixed_categories_and_retry_can_later_succeed(active_game):
     game = active_game
     track(game['alice'])

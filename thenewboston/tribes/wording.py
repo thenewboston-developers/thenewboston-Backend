@@ -49,6 +49,13 @@ MASS = {
     'yellowcake',
     'enriched_uranium',
 }
+# Things whose names do not take an ending: they are plural already, or only part of the name is counted
+PLURALS = {
+    'rocket_artillery': 'rocket artillery',
+    'sea_mines': 'sea mines',
+    'tank_traps': 'tank traps',
+    'trench_and_barbed_wire': 'trenches and barbed wire',
+}
 # What an entry is about. The record can be narrowed to one of these.
 TOPICS = ('work', 'stores', 'market', 'land', 'tribe')
 HUNGRY = (
@@ -66,6 +73,8 @@ def plural(item):
     word = name(item)
     if item in MASS:
         return word
+    if item in PLURALS:
+        return PLURALS[item]
     if word.endswith('y') and word[-2] not in 'aeiou':
         return f'{word[:-1]}ies'
     return f'{word}es' if word.endswith(('s', 'x', 'ch', 'sh')) else f'{word}s'
@@ -115,8 +124,21 @@ def placed(item):
 
 def goods(amounts):
     """Several goods in one breath: "50 timber", "50 timber and 30 stone", "50 timber, 30 stone and a pickaxe"."""
-    parts = [amount(item, quantity) for item, quantity in amounts.items() if quantity]
+    return together([amount(item, quantity) for item, quantity in amounts.items() if quantity])
+
+
+def together(parts):
+    """Several things in one breath: "a", "a and b", "a, b and c"."""
     return parts[0] if len(parts) == 1 else f'{", ".join(parts[:-1])} and {parts[-1]}'
+
+
+def standing(rows):
+    """Several things that stand on tiles, each with its plot: "12 barricades and a tank on Land (3, 4)"."""
+    plots = {}
+    for item, plot in rows:
+        amounts = plots.setdefault(plot_name(plot), {})
+        amounts[item] = amounts.get(item, 0) + 1
+    return together([f'{goods(amounts)} on {place}' for place, amounts in plots.items()])
 
 
 def job(work, plot=None, level=None):
