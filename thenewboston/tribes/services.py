@@ -2216,6 +2216,15 @@ def _release(job, *, leaving):
     }
 
 
+def _refund(job):
+    """What its player gets back for cancelling a job now, read from the rules the cancellation itself follows."""
+    release = _release(job, leaving=False)
+    return {
+        'items': {item: amount for item, amount in release['returned'].items() if amount},
+        'tnb': release['returned_tnb'],
+    }
+
+
 def _stop(tournament, tribe, job, *, leaving):
     """Stop a job, give back what it did not use and clear its site. Answers what went back."""
     if job['status'] not in ('queued', 'working'):
@@ -3404,6 +3413,9 @@ def _serialize(tournament, user, request=None):
     for job in state['jobs']:
         if job['tribe_id'] != own_id:
             continue
+        # Only the player who queued the work can cancel it, so only they are told what cancelling would give back
+        if job['user_id'] == user_id and job['status'] in ('queued', 'working'):
+            job['refund'] = _refund(job)
         for key in PRIVATE_JOB_KEYS:
             job.pop(key, None)
         if _can_finish_early(job) and job['status'] in ('queued', 'working'):

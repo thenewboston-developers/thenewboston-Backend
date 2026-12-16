@@ -108,7 +108,7 @@ All IDs are integers. Accounts are `personal` (pack/wallet) or `tribe` (warehous
 | `queue_job` | `kind` gather/craft/build/upgrade/repair/rearm, `source`; plot and additional fields depend on the work below |
 | `queue_builds` | `item`, `plot_id`, `source`, `tiles:[{tile_x,tile_y}]`; builds the same building, defense or weapon on each of those places, in that order. Each is a job of its own with its own materials, as `queue_job` would make it. All of them are queued or none is |
 | `move_job` | `job_id`, `before_job_id` (null moves to end); only own unstarted work |
-| `cancel_job` | `job_id`, only the player doing that work; their unstarted work behind it moves up |
+| `cancel_job` | `job_id`, only the player doing that work; their unstarted work behind it moves up. The player's own unfinished jobs carry a live `refund` in `GET /state`: `items`, the unused materials that go back to the job's `source`, and `tnb`, what goes back to the treasury for a land claim. Other citizens' jobs carry no `refund` |
 | `cancel_builds` | `job_ids`, the player's own buildings, defenses and weapons under construction. Work that is no longer unfinished is skipped, and the answer then carries `notice`, a sentence saying how many were cancelled. Refused when none of it is unfinished |
 | `purchase_land` | `plot_id`, adjacent unclaimed land or sea; country costs and time come from catalog |
 | `collect_building` | `plot_id`, `building_id`; moves what fits into the warehouse, or the food store from a farm or dock. The rest stays in the building |
