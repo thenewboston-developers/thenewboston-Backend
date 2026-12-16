@@ -405,7 +405,7 @@ def _join(tournament, application, target, now, user, data):
     _pay(tournament, target, payer_id, account, fee, wallets, 'immigration')
     tournament.system_revenue += fee
     if old:
-        _cancel_membership_work(tournament, old, applicant.pk, now)
+        _cancel_membership_work(tournament, old, applicant.pk)
         old['members'] = [member for member in old['members'] if member['id'] != applicant.pk]
         withdraw_ballots(old, applicant.pk)
         _log(tournament, old['id'], applicant.pk, f'moved to {target["name"]}.')
@@ -450,7 +450,7 @@ def membership_action(tournament, tribe, user, action, data, now):
         return True
     if action == 'remove_member':
         member = removable_member(tribe, user, data, now)
-        _cancel_membership_work(tournament, tribe, member['id'], now)
+        _cancel_membership_work(tournament, tribe, member['id'])
         tribe['members'].remove(member)
         _log(tournament, tribe['id'], user.pk, f'removed {member["username"]} from the country.')
         return True

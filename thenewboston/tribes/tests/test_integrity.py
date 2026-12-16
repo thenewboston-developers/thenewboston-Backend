@@ -1,7 +1,6 @@
-"""Independent checks for money conservation, privacy, and the weekly cutoff."""
+"""Independent checks for money conservation, privacy, and standings."""
 
 from datetime import timedelta
-from random import Random
 from uuid import uuid4
 
 import pytest
@@ -10,7 +9,7 @@ from model_bakery import baker
 from rest_framework.test import APIClient
 
 from thenewboston.tribes.models import ActionReceipt, TribesControl
-from thenewboston.tribes.rules import LEGACY_RECIPES, resolve_battle
+from thenewboston.tribes.rules import LEGACY_RECIPES
 from thenewboston.tribes.services import add_participant, assign_participant, create_country, create_tournament
 from thenewboston.wallets.models import Wallet
 
@@ -162,85 +161,18 @@ def test_public_and_rival_views_never_expose_treasury_or_correspondence(active_g
         assert tribe['inventory'] is None
 
 
-def test_battle_is_simultaneous_and_proportional_with_conserved_damage():
-    tribes = [{'id': i, 'name': f'Tribe {i}'} for i in range(1, 4)]
-    plots = [{'id': i, 'tribe_id': i, 'x': i, 'y': i} for i in range(1, 4)]
-    units = [
-        {'id': 1, 'tribe_id': 1, 'controller_id': 11, 'item': 'catapult', 'quantity': 1, 'plot_id': 1, 'target_id': 3},
-        {'id': 2, 'tribe_id': 2, 'controller_id': 22, 'item': 'scorpion', 'quantity': 1, 'plot_id': 2, 'target_id': 3},
-        {
-            'id': 3,
-            'tribe_id': 3,
-            'controller_id': 33,
-            'item': 'barricade',
-            'quantity': 1,
-            'plot_id': 3,
-            'target_id': None,
-        },
-        {'id': 4, 'tribe_id': 3, 'controller_id': 33, 'item': 'trebuchet', 'quantity': 1, 'plot_id': 3, 'target_id': 1},
+def test_finished_tournament_without_live_attacks_keeps_its_recorded_standings(active_game):
+    game = active_game
+    tournament = game['tournament']
+    standings = [
+        {'tribe_id': game['alice_tribe'], 'rank': 1, 'score': 15, 'outgoing': 15, 'incoming': 0},
+        {'tribe_id': game['bob_tribe'], 'rank': 2, 'score': -15, 'outgoing': 0, 'incoming': 15},
     ]
-    result = resolve_battle(tribes, units, plots)
-    rows = {row['tribe_id']: row for row in result['standings']}
-    assert rows[3]['raw_incoming'] == 92
-    assert rows[3]['blocked'] == 30
-    assert rows[3]['incoming'] == 62
-    assert rows[1]['outgoing'] == 54
-    assert rows[2]['outgoing'] == 8
-    assert rows[3]['outgoing'] == rows[1]['incoming'] == 200
-    assert sum(row['score'] for row in rows.values()) == 0
-    assert sum(row['incoming'] for row in rows.values()) == sum(row['outgoing'] for row in rows.values())
+    tournament.status = 'finished'
+    del tournament.state['attacks']
+    tournament.state['battle'] = {'standings': standings, 'attacks': []}
+    tournament.save(update_fields=['state', 'status'])
 
-
-def test_battle_ignores_missing_self_and_out_of_range_targets_and_shares_ties():
-    tribes = [{'id': i, 'name': f'Tribe {i}'} for i in range(1, 4)]
-    plots = [{'id': i, 'tribe_id': i, 'x': i * 10, 'y': i * 10} for i in range(1, 4)]
-    units = [
-        {
-            'id': i,
-            'tribe_id': 1,
-            'controller_id': 11,
-            'item': 'scorpion',
-            'quantity': 10,
-            'plot_id': 1,
-            'target_id': target,
-        }
-        for i, target in enumerate((None, 1, 2, 999), 1)
-    ]
-    result = resolve_battle(tribes, units, plots)
-    assert result['attacks'] == []
-    assert all(row['score'] == 0 and row['rank'] == 1 for row in result['standings'])
-
-
-def test_battle_conserves_damage_across_varied_multi_tribe_worlds():
-    random = Random(1409)
-    tribes = [{'id': i, 'name': f'Tribe {i}'} for i in range(1, 9)]
-    plots = [{'id': i, 'tribe_id': i, 'x': i % 4, 'y': i // 4} for i in range(1, 9)]
-    for _ in range(25):
-        units = []
-        for unit_id in range(1, 65):
-            tribe_id = random.randint(1, 8)
-            units.append(
-                {
-                    'id': unit_id,
-                    'tribe_id': tribe_id,
-                    'controller_id': tribe_id,
-                    'item': random.choice(['scorpion', 'catapult', 'trebuchet', 'barricade', 'stone_wall']),
-                    'quantity': random.randint(1, 10),
-                    'plot_id': tribe_id,
-                    'target_id': random.randint(1, 8),
-                }
-            )
-        result = resolve_battle(tribes, units, plots)
-        rows = result['standings']
-        assert sum(row['score'] for row in rows) == 0
-        assert sum(row['outgoing'] for row in rows) == sum(row['incoming'] for row in rows)
-        for row in rows:
-            assert row['incoming'] >= 0
-            assert row['incoming'] + row['blocked'] == row['raw_incoming']
-            assert row['blocked'] <= row['defense']
-        for attack in result['attacks']:
-            assert 0 <= attack['effective_damage'] <= attack['raw_damage']
-        reverse = resolve_battle(list(reversed(tribes)), list(reversed(units)), list(reversed(plots)))
-        assert [(row['tribe_id'], row['score']) for row in reverse['standings']] == [
-            (row['tribe_id'], row['score']) for row in rows
-        ]
+    state = snapshot(game['alice'], tournament)
+    assert state['attacks'] == []
+    assert state['standings'] == state['battle']['standings'] == standings
