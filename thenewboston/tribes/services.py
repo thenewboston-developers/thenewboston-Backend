@@ -53,6 +53,7 @@ from .models import (
 from .notices import Watch
 from .rules import (
     BUILDINGS,
+    BULK_LIMIT,
     DEFENSES,
     FACILITIES,
     FOOD,
@@ -99,6 +100,8 @@ EMBLEM_IMAGE_SIZE = 512
 MAX_UNSENT_MESSAGE_IMAGES = MAX_MESSAGE_IMAGES * 3
 UNSENT_MESSAGE_IMAGE_LIFETIME = timedelta(hours=24)
 NO_ROOM = 'The receiving pack, warehouse or food store has no room for these goods.'
+# How many of a country's jobs its citizens are sent, beside all that are unfinished
+RECENT_JOBS = 500
 # What a job keeps to itself. Players are shown the rest of it.
 PRIVATE_JOB_KEYS = ('reserved', 'reserved_tnb', 'fraction')
 
@@ -119,6 +122,26 @@ def _integer(data, key, minimum=1, maximum=MAX_AMOUNT, default=None):
     if type(value) is not int or not minimum <= value <= maximum:
         raise ValidationError(f'{key} must be a whole number from {minimum} to {maximum}.')
     return value
+
+
+def _integers(data, key, maximum):
+    """A list of different IDs, in the order they are given."""
+    values = data.get(key)
+    if (
+        not isinstance(values, list)
+        or not 1 <= len(values) <= maximum
+        or any(type(value) is not int or not 1 <= value <= MAX_AMOUNT for value in values)
+        or len(set(values)) != len(values)
+    ):
+        raise ValidationError(f'{key} must list from 1 to {maximum} different IDs.')
+    return values
+
+
+def _rows(data, key, maximum):
+    rows = data.get(key)
+    if not isinstance(rows, list) or not 1 <= len(rows) <= maximum or not all(isinstance(r, dict) for r in rows):
+        raise ValidationError(f'{key} must list from 1 to {maximum} places.')
+    return rows
 
 
 def _text(data, key, maximum, default='', required=False):
@@ -170,8 +193,7 @@ def _name(item):
 
 def _named(items):
     """Several buildings in one breath: "the treasury", "the treasury and the shipping depot"."""
-    parts = [f'the {_name(item)}' for item in items]
-    return parts[0] if len(parts) == 1 else f'{", ".join(parts[:-1])} and {parts[-1]}'
+    return wording.together([f'the {_name(item)}' for item in items])
 
 
 def _inventory(state, tribe, user_id, account):
@@ -1960,8 +1982,8 @@ def _queue_research(tournament, tribe, user, data, now):
     _log(tournament, tribe['id'], user.pk, f'queued research into {_name(item)}.', 'work')
 
 
-def _queue(tournament, tribe, user, data, now):
-    """Queue gathering, crafting, building or an upgrade.
+def _queue(tournament, tribe, user, data, now, *, record=True):
+    """Queue gathering, crafting, building or an upgrade. Work that is part of a larger order is recorded with it.
 
     Goods are crafted: they go into a pack or a country store. Whatever stands on a tile (a building, a defense or a
     weapon) is built on that tile. Gathered goods go into the gatherer's pack, and crafted goods back to the place
@@ -2108,8 +2130,26 @@ def _queue(tournament, tribe, user, data, now):
     for key, value in inputs.items():
         _items(inventory, key, -value, wording.store(source, key, owner='your'))
     tournament.state['jobs'].append(job)
-    text = f'queued {wording.job(job, plot, entity["level"] + 1 if kind == "upgrade" else None)}.'
-    _log(tournament, tribe['id'], user.pk, text, 'work')
+    if record:
+        text = f'queued {wording.job(job, plot, entity["level"] + 1 if kind == "upgrade" else None)}.'
+        _log(tournament, tribe['id'], user.pk, text, 'work')
+
+
+def _queue_builds(tournament, tribe, user, data, now):
+    """Queue the same building, defense or weapon on several places of one plot, in the order they are given.
+
+    Each is work of its own with its own materials, exactly as if it had been queued alone, so any of them can be
+    cancelled or finished early by itself. Either all of them are queued or none is: the first that cannot be
+    refuses the order, and everything before it is undone with the action.
+    """
+    item = _choice(data, 'item', PLACED)
+    places = _rows(data, 'tiles', BULK_LIMIT)
+    plot = _owned_plot(tournament.state, tribe['id'], _integer(data, 'plot_id'))
+    order = {'kind': 'build', 'item': item, 'plot_id': plot['id'], 'source': data.get('source', 'tribe')}
+    for place in places:
+        corner = {'tile_x': place.get('tile_x'), 'tile_y': place.get('tile_y')}
+        _queue(tournament, tribe, user, {**order, **corner}, now, record=False)
+    _log(tournament, tribe['id'], user.pk, f'queued {wording.standing([(item, plot)] * len(places))}.', 'work')
 
 
 def _unstarted(state, user_id, now):
@@ -2176,7 +2216,8 @@ def _release(job, *, leaving):
     }
 
 
-def _cancel(tournament, tribe, job, *, leaving):
+def _stop(tournament, tribe, job, *, leaving):
+    """Stop a job, give back what it did not use and clear its site. Answers what went back."""
     if job['status'] not in ('queued', 'working'):
         raise ValidationError('This work is already complete or cancelled.')
     release = _release(job, leaving=leaving)
@@ -2196,6 +2237,11 @@ def _cancel(tournament, tribe, job, *, leaving):
         else:
             row.buildings.remove(entity)
     job.update(status='cancelled', reserved={}, reserved_tnb=0)
+    return release
+
+
+def _cancel(tournament, tribe, job, *, leaving):
+    release = _stop(tournament, tribe, job, leaving=leaving)
     work = wording.job(job, _plot(tournament, job.get('plot_id')))
     text = f'left the country with {work} unfinished. It was cancelled.' if leaving else f'cancelled {work}.'
     if job['kind'] == 'settle':
@@ -2203,6 +2249,33 @@ def _cancel(tournament, tribe, job, *, leaving):
     elif release['returned']:
         text += f' The unused materials went back to {wording.store(job["source"], list(release["returned"]))}.'
     _log(tournament, tribe['id'], job['user_id'], text, 'land' if job['kind'] == 'settle' else 'work')
+
+
+def _cancel_builds(tournament, tribe, user, data, now):
+    """Call off several of the player's own construction sites at once.
+
+    Work goes on while the player decides, so a site that has been finished in the meantime is left standing and
+    the answer says so. It does not keep the others from being called off.
+    """
+    jobs = [_find(tournament.state['jobs'], job_id, 'Job') for job_id in _integers(data, 'job_ids', BULK_LIMIT)]
+    if any(job['user_id'] != user.pk for job in jobs):
+        raise PermissionDenied('Only the player doing the work can cancel it.')
+    if any(job['kind'] != 'build' for job in jobs):
+        raise ValidationError('Only buildings, defenses and weapons under construction are cancelled together.')
+    unfinished = [job for job in jobs if job['status'] in ('queued', 'working')]
+    if not unfinished:
+        raise ValidationError('This work is already complete or cancelled.')
+    stores = {}
+    for job in unfinished:
+        stores.setdefault(job['source'], {}).update(_stop(tournament, tribe, job, leaving=False)['returned'])
+    _pull_forward(tournament, user.pk, now)
+    work = wording.standing([(job['item'], _plot(tournament, job['plot_id'])) for job in unfinished])
+    back = wording.together([wording.store(source, list(items)) for source, items in sorted(stores.items())])
+    _log(tournament, tribe['id'], user.pk, f'cancelled {work}. The unused materials went back to {back}.', 'work')
+    done = len(jobs) - len(unfinished)
+    if done:
+        others = 'The other was' if done == 1 else 'The others were'
+        return f'Cancelled {len(unfinished)} of {len(jobs)}. {others} no longer under construction.'
 
 
 def _membership_work(tournament, tribe, user_id):
@@ -2340,6 +2413,39 @@ def _finish_price(job, now):
     return max(1, math.ceil((parse_datetime(job['end_at']) - now).total_seconds() / 60))
 
 
+def _raze(tournament, tribe, row, entity):
+    """Take something finished off the map for good, if it is allowed to go."""
+    _movable(tournament, entity)
+    if entity['item'] in ('house', 'school', *TOWN):
+        raise ValidationError(f'Houses, the school, {_named(TOWN)} cannot be demolished.')
+    if entity['status'] != 'ready' or entity.get('listing_id'):
+        raise ValidationError('Only what is finished and not listed for sale can be demolished.')
+    if entity['item'] in FACILITIES and any(
+        job.get('facility_id') == entity['id'] and job['status'] in ('queued', 'working')
+        for job in tournament.state['jobs']
+    ):
+        raise ValidationError(
+            f'Work is queued or running at the {_name(entity["item"])}. '
+            'It can be demolished once that work is finished or cancelled.'
+        )
+    # The materials of an item it was making by itself were never used: they go back to the warehouse
+    _release_order(tribe, entity)
+    row.buildings.remove(entity)
+
+
+def _demolish_buildings(tournament, tribe, user, data):
+    """Demolish several things on one plot. Nothing is refunded, so if one of them may not go, none does."""
+    _leader(tribe, user.pk)
+    plot = _owned_plot(tournament.state, tribe['id'], _integer(data, 'plot_id'))
+    row = _plot_row(tournament, plot['id'])
+    ids = _integers(data, 'building_ids', BULK_LIMIT)
+    entities = [_find(row.buildings, building_id, 'Building') for building_id in ids]
+    for entity in entities:
+        _raze(tournament, tribe, row, entity)
+    gone = wording.standing([(entity['item'], plot) for entity in entities])
+    _log(tournament, tribe['id'], user.pk, f'demolished {gone}. Nothing was refunded.', 'land')
+
+
 def _manage_building(tournament, tribe, user, action, data, now):
     if action == 'speed_up':
         job = _find(tournament.state['jobs'], _integer(data, 'job_id'), 'Job')
@@ -2377,22 +2483,7 @@ def _manage_building(tournament, tribe, user, action, data, now):
     plot, row, entity = _building(tournament, tribe, data)
     if action == 'demolish_building':
         _leader(tribe, user.pk)
-        _movable(tournament, entity)
-        if entity['item'] in ('house', 'school', *TOWN):
-            raise ValidationError(f'Houses, the school, {_named(TOWN)} cannot be demolished.')
-        if entity['status'] != 'ready' or entity.get('listing_id'):
-            raise ValidationError('Only what is finished and not listed for sale can be demolished.')
-        if entity['item'] in FACILITIES and any(
-            job.get('facility_id') == entity['id'] and job['status'] in ('queued', 'working')
-            for job in tournament.state['jobs']
-        ):
-            raise ValidationError(
-                f'Work is queued or running at the {_name(entity["item"])}. '
-                'It can be demolished once that work is finished or cancelled.'
-            )
-        # The materials of an item it was making by itself were never used: they go back to the warehouse
-        _release_order(tribe, entity)
-        row.buildings.remove(entity)
+        _raze(tournament, tribe, row, entity)
         _log(
             tournament,
             tribe['id'],
@@ -2748,15 +2839,52 @@ def _movable(tournament, entity):
         raise ValidationError('Finish or cancel this repair or ammunition job first.')
 
 
+def _deployable(tournament, tribe, unit_id):
+    """A finished, unlisted weapon of this country that nothing holds in place, with the plot it stands on."""
+    plot, row, entity = _unit(tournament, unit_id)
+    if entity['item'] in DEFENSES:
+        raise ValidationError('A defense stays where it was built. It cannot be moved.')
+    if plot['tribe_id'] != tribe['id'] or entity['status'] != 'ready' or entity.get('listing_id'):
+        raise PermissionDenied('Choose a finished, unlisted weapon belonging to your country.')
+    _movable(tournament, entity)
+    return plot, row, entity
+
+
+def _move_units(tournament, tribe, user, data):
+    """Move several weapons onto one plot together. Only the elected leader moves weapons.
+
+    All of them are lifted before the first is set down, so a group can shift by a tile and weapons can trade
+    places. If one of them cannot stand where it is sent, none of them moves.
+    """
+    _leader(tribe, user.pk)
+    moves = _rows(data, 'moves', BULK_LIMIT)
+    ids = [_integer(move, 'unit_id') for move in moves]
+    if len(set(ids)) != len(ids):
+        raise ValidationError('A weapon can only be moved to one place.')
+    plot = _owned_plot(tournament.state, tribe['id'], _integer(data, 'plot_id'))
+    row = _plot_row(tournament, plot['id'])
+    lifted = [_deployable(tournament, tribe, unit_id) for unit_id in ids]
+    for _, old_row, entity in lifted:
+        old_row.buildings.remove(entity)
+    moved = {}
+    for move, (_, old_row, entity) in zip(moves, lifted):
+        x = _integer(move, 'tile_x', minimum=0, maximum=15)
+        y = _integer(move, 'tile_y', minimum=0, maximum=15)
+        world.validate_placement(tournament, plot, entity['item'], x, y, row)
+        if old_row is not row or (entity['x'], entity['y']) != (x, y):
+            moved[entity['item']] = moved.get(entity['item'], 0) + 1
+        entity.update(x=x, y=y)
+        entity.pop('target_id', None)
+        row.buildings.append(entity)
+    if moved:
+        text = f'moved {wording.goods(moved)} to {wording.plot_name(plot)}.'
+        _log(tournament, tribe['id'], user.pk, text, 'land')
+
+
 def _deploy(tournament, tribe, user, data):
     """Only an elected leader moves finished, unlisted weapons between their country's plots."""
     _leader(tribe, user.pk)
-    old_plot, old_row, entity = _unit(tournament, _integer(data, 'unit_id'))
-    if entity['item'] in DEFENSES:
-        raise ValidationError('A defense stays where it was built. It cannot be moved.')
-    if old_plot['tribe_id'] != tribe['id'] or entity['status'] != 'ready' or entity.get('listing_id'):
-        raise PermissionDenied('Choose a finished, unlisted weapon belonging to your country.')
-    _movable(tournament, entity)
+    old_plot, old_row, entity = _deployable(tournament, tribe, _integer(data, 'unit_id'))
     if data.get('target_id') is not None:
         raise ValidationError(
             'Standing aims have been replaced by launching an attack at one weapon or production building.'
@@ -3081,6 +3209,8 @@ def _active_action(tournament, tribe, user, action, data, now):
         _log(tournament, tribe['id'], user.pk, moved.format(wording.tnb(amount)), 'stores')
     elif action == 'queue_job':
         _queue(tournament, tribe, user, data, now)
+    elif action == 'queue_builds':
+        _queue_builds(tournament, tribe, user, data, now)
     elif action == 'move_job':
         _move_job(tournament, user, data, now)
     elif action == 'purchase_land':
@@ -3091,6 +3221,10 @@ def _active_action(tournament, tribe, user, action, data, now):
             raise PermissionDenied('Only the player doing the work can cancel it.')
         _cancel(tournament, tribe, job, leaving=False)
         _pull_forward(tournament, user.pk, now)
+    elif action == 'cancel_builds':
+        return _cancel_builds(tournament, tribe, user, data, now)
+    elif action == 'demolish_buildings':
+        _demolish_buildings(tournament, tribe, user, data)
     elif action in ('collect_building', 'demolish_building', 'speed_up'):
         return _manage_building(tournament, tribe, user, action, data, now)
     elif action == 'collect_all':
@@ -3109,6 +3243,8 @@ def _active_action(tournament, tribe, user, action, data, now):
         _launch_attack(tournament, tribe, user, data, now)
     elif action == 'deploy':
         _deploy(tournament, tribe, user, data)
+    elif action == 'move_units':
+        _move_units(tournament, tribe, user, data)
     elif action == 'transfer_items':
         _transfer(tournament, tribe, user, data)
     elif action == 'upgrade_pack':
@@ -3192,6 +3328,16 @@ def _gathering(tournament, tribe, user_id, now, groups=None):
             }
         result[plot['id']] = resources
     return result
+
+
+def _recent_jobs(jobs):
+    """The latest work of a country, and everything older that is still to be done.
+
+    A wall is one job for each of its tiles, so finished work piles up fast. It never pushes out what a player is
+    still waiting for.
+    """
+    older = [job for job in jobs[:-RECENT_JOBS] if job['status'] in ('queued', 'working')]
+    return older + jobs[-RECENT_JOBS:]
 
 
 def _serialize(tournament, user, request=None):
@@ -3332,7 +3478,7 @@ def _serialize(tournament, user, request=None):
         'viewer': viewer,
         'tribes': state['tribes'],
         'plots': list(plots.values()),
-        'jobs': jobs[-500:],
+        'jobs': _recent_jobs(jobs),
         'nuclear_projects': [
             {key: job[key] for key in ('id', 'tribe_id', 'item', 'plot_id', 'start_at', 'end_at', 'status')}
             for job in tournament.state['jobs']
@@ -3689,6 +3835,7 @@ def _perform_action(user, data, request=None):
                     raise ValidationError('This tournament has ended.')
                 tribe = _tribe(tournament.state, user.pk, required=False)
                 watch = Watch(tournament)
+                previous_jobs = {j['id'] for j in tournament.state['jobs']}
                 previous_completed = {j['id'] for j in tournament.state['jobs'] if j['status'] == 'completed'}
                 notice = _execute_action(tournament, tribe, user, action, data, now, request)
                 _refresh_hunger(tournament)
@@ -3699,7 +3846,8 @@ def _perform_action(user, data, request=None):
                 receipt = ActionReceipt.objects.create(
                     tournament=tournament, actor=user, request_id=request_id, fingerprint=fingerprint, action=action
                 )
-                safely_record(record_action, tournament, receipt)
+                queued = [j for j in tournament.state['jobs'] if j['id'] not in previous_jobs]
+                safely_record(record_action, tournament, receipt, queued)
                 # An action may fill a pack, start gathering with an already-full pack, or finish construction.
                 # Record after the receipt establishes the new job's owner identity, in the same transaction.
                 completed = [
