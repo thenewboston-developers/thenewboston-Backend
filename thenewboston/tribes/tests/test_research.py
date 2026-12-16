@@ -48,6 +48,13 @@ def test_new_countries_know_start_recipes_and_require_school_and_ingredients(res
         state = services.get_state(game['alice'], game['tournament'].pk)
         assert {'rope', 'log_ram', 'school', 'workshop'} <= set(own(state)['known_recipes'])
         assert 'catapult' not in own(state)['known_recipes']
+        requirements = own(state)['research']['requirements']
+        assert requirements['bronze'] == {'level': 1, 'ingredients_known': True, 'missing_prerequisites': []}
+        assert requirements['brick_wall'] == {
+            'level': 2,
+            'ingredients_known': False,
+            'missing_prerequisites': ['brick'],
+        }
         with pytest.raises(ValidationError, match='Research catapult'):
             act(game, 'queue_job', kind='build', item='catapult', plot_id=land(game)['id'], tile_x=8, tile_y=8)
         with pytest.raises(ValidationError, match='School 1'):
@@ -109,6 +116,28 @@ def test_cancelled_research_returns_materials_and_leaves_school_standing(researc
             act(game, 'demolish_building', plot_id=plot_id, building_id=school_id)
         with pytest.raises(ValidationError, match='already has a school'):
             act(game, 'queue_job', kind='build', item='school', plot_id=plot_id, tile_x=0, tile_y=0)
+
+
+def test_state_uses_the_same_tournament_costs_for_the_catalog_plots_and_school(research_game):
+    game = research_game
+    place(game, 'school')
+    tournament = fresh(game)
+    tournament.balance_settings = {
+        'land_costs': {'tnb': 75, 'lumber': 3},
+        'settlement_seconds': 90,
+        'school_costs': {'2': {'lumber': 7}},
+    }
+    tournament.save(update_fields=['balance_settings'])
+    with freeze_time(game['start']):
+        state = services.get_state(game['alice'], tournament.pk)
+    balance = state['catalog']['balance']
+    assert balance == resolve_balance(tournament.balance_settings)
+    assert own(state)['research']['next_upgrade']['inputs'] == balance['school_costs']['2']
+    assert state['plots']
+    for plot in state['plots']:
+        assert plot['price'] == 75
+        assert plot['claim_costs'] == {'lumber': 3, 'stone': 20, 'bread': 10}
+        assert plot['settlement_seconds'] == 90
 
 
 def test_school_uses_configured_costs_and_all_six_levels(research_game):
@@ -264,14 +293,13 @@ def test_all_six_eras_can_be_researched_and_school_upgrades_do_not_deadlock(rese
     for level in range(1, 7):
         tribe = tournament.state['tribes'][0]
         while True:
-            remaining = {
-                item
-                for item, recipe in RECIPES.items()
-                if recipe['research_level'] <= level and item not in research.known_recipes(tribe)
-            }
+            known = research.known_recipes(tribe)
+            remaining = {item for item, recipe in RECIPES.items() if recipe['research_level'] <= level} - known
             if not remaining:
                 break
-            ready = sorted(item for item in remaining if not research.missing_prerequisites(tribe, item))
+            ready = sorted(
+                item for item in remaining if not research.missing_prerequisites(known, RECIPES[item]['inputs'])
+            )
             assert ready, f'No research path through {research.level_name(level)}: {remaining}'
             item = ready[0]
             tribe['inventory'].update(RECIPES[item]['inputs'])

@@ -264,7 +264,7 @@ def _start(tournament, tribe, user, data, now):
             'leader_id': leader_id,
             'candidate_id': candidate_id,
             'opened_at': now.isoformat(),
-            # Nothing is decided after the final battle
+            # Voting closes by the tournament deadline
             'closes_at': min(closes_at, tournament.ends_at).isoformat(),
             # Whoever calls the vote is for it
             'votes': {str(user.pk): 'for'},

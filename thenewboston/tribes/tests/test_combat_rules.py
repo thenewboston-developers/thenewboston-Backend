@@ -13,6 +13,25 @@ def placed(item, *, entity_id=1, health=None, level=1, status='ready', **extra):
     return entity
 
 
+def test_standings_count_only_landed_results_and_share_ranks_for_equal_scores():
+    state = {
+        'tribes': [{'id': i, 'name': f'Country {i}'} for i in (3, 2, 1)],
+        'attacks': [
+            {
+                'status': 'landed',
+                'attacker_id': i,
+                'target_tribe_id': 3,
+                'result': {'sent': 15, 'stopped': 5, 'landed': 10},
+            }
+            for i in (2, 1)
+        ],
+    }
+    state['attacks'].append({'status': 'in_flight', 'attacker_id': 3, 'target_tribe_id': 1})
+    rows = combat.standings(state)
+    assert [(row['tribe_id'], row['rank'], row['score']) for row in rows] == [(1, 1, 10), (2, 1, 10), (3, 3, -20)]
+    assert sum(row['outgoing'] for row in rows) == sum(row['incoming'] for row in rows) == 20
+
+
 def test_forecast_uses_weakest_health_first_and_never_spills_to_another_target():
     target = placed('lumber_camp', health=150, level=3)
     defenses = [placed('stone_wall', entity_id=5), placed('barricade', entity_id=2)]

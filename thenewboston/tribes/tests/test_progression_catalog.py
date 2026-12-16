@@ -13,7 +13,6 @@ from thenewboston.tribes.progression import (
     BURNS,
     CATEGORIES,
     DEFENSE_CATEGORIES,
-    NUCLEAR_RESOURCE_REQUIREMENTS,
     RESOURCE_ORIGINS,
     RESOURCE_RESEARCH_LEVELS,
     URANIUM_PATCHES,
@@ -146,7 +145,8 @@ def test_nuclear_dependencies_require_at_least_four_geographic_origins(include_t
     # Derive the requirement from the recipe tree: changing a recipe as well as
     # changing an allocation must keep the four-origin guarantee true.
     direct = (raw_inputs('nuclear_missile') & set(RESOURCE_ORIGINS)) - {'sulfur'}
-    assert direct == set(NUCLEAR_RESOURCE_REQUIREMENTS)
+    # Sulfur can be supplied without a local deposit.
+    assert direct == {'uranium_ore', 'beryllium', 'saltpeter', 'tantalum', 'copper', 'bauxite', 'latex', 'rare_earths'}
     requirements = (*direct, *(('tin',) if include_tin else ()))
     for count in range(1, 5):
         covers = [

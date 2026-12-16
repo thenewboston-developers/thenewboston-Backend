@@ -1809,12 +1809,8 @@ def _produce(tournament, until):
         safely_record(record_completed_work, tournament, completed)
 
 
-def _units(tournament, *, listed=False):
-    """Every finished weapon and defense, each on the plot where it stands.
-
-    A weapon that is listed for sale stays where it is but cannot launch, so it is left out unless asked
-    for.
-    """
+def _units(tournament):
+    """Show all finished units on their plots, including those listed for sale."""
     leaders = {tribe['id']: tribe['leader_id'] for tribe in tournament.state['tribes']}
     return [
         {
@@ -1825,9 +1821,7 @@ def _units(tournament, *, listed=False):
             'controller_id': leaders[plot['tribe_id']],
         }
         for plot, row, entity in _entities(tournament)
-        if entity['item'] in (*UNITS, *DEFENSES)
-        and entity['status'] == 'ready'
-        and (listed or not entity.get('listing_id'))
+        if entity['status'] == 'ready' and (entity['item'] in UNITS or entity['item'] in DEFENSES)
     ]
 
 
@@ -1938,13 +1932,14 @@ def sweep_tournaments():
 
 def _queue_research(tournament, tribe, user, data, now):
     item = _choice(data, 'item', RECIPES)
-    if item in research.known_recipes(tribe):
+    known = research.known_recipes(tribe)
+    if item in known:
         raise ValidationError('Your country already knows this recipe.')
     plot, school = _site(tournament, tribe, 'school')
     level = RECIPES[item].get('research_level', 0)
     if school is None or school['level'] < level:
         raise ValidationError(f'This recipe requires {research.level_name(level)}.')
-    missing = research.missing_prerequisites(tribe, item)
+    missing = research.missing_prerequisites(known, RECIPES[item]['inputs'])
     if missing:
         raise ValidationError(f'Research the ingredients first: {", ".join(map(_name, missing))}.')
     if any(
@@ -2033,7 +2028,7 @@ def _queue(tournament, tribe, user, data, now, *, record=True):
         if item == 'school':
             upgrade = research.school_upgrade(balance_for(tournament), entity['level'])
             inputs, seconds = upgrade['inputs'].copy(), upgrade['seconds']
-            missing = sorted(key for key in inputs if key in RECIPES and key not in research.known_recipes(tribe))
+            missing = research.missing_prerequisites(research.known_recipes(tribe), inputs)
             if missing:
                 raise ValidationError(f'Research the upgrade ingredients first: {", ".join(map(_name, missing))}.')
         elif factory_conversion:
@@ -2292,7 +2287,7 @@ def _membership_work(tournament, tribe, user_id):
     ]
 
 
-def _cancel_membership_work(tournament, tribe, user_id, now):
+def _cancel_membership_work(tournament, tribe, user_id):
     # perform_action has already caught all work up to now under the same lock.
     for job in _membership_work(tournament, tribe, user_id):
         _cancel(tournament, tribe, job, leaving=True)
@@ -2525,44 +2520,60 @@ def _feeds(entity):
     return store_for(resource) if resource else None
 
 
-def _collect(tournament, tribe, user_id, entity):
+def _collect(tournament, tribe, user_id, entity, limit=None):
     """Move what fits of a production building's output into the warehouse, or into the food store from a farm or
     dock. What does not fit stays in the building, and nothing is ever collected into a pack. Answers how much moved.
     """
     resource = BUILDINGS[entity['item']]['resource']
     amount = min(entity['stored'], _room(tournament, tribe, user_id, 'tribe', resource))
+    if limit is not None:
+        amount = min(amount, limit)
     _items(tribe['inventory'], resource, amount)
     entity['stored'] -= amount
     return amount
 
 
-def _collect_all(tournament, tribe, user, data):
-    """Collect what fits from every building that feeds the warehouse, or the food store, or both when no store is
-    named.
+def _collect_all(tournament, tribe, user, data, *, item=None):
+    """Collect one resource, everything for a store, or everything for both stores.
 
     The fullest building goes first, so buildings that have stopped for lack of room start producing again first.
     Answers what to tell the citizen who collected: what moved, and what stayed behind and why.
     """
-    if data.get('store') is None:
+    remaining = None
+    if item is not None:
+        stores = (store_for(item),)
+        if 'quantity' in data:
+            remaining = _integer(data, 'quantity')
+    elif data.get('store') is None:
         stores = tuple(STORE_ROOM)
     else:
         stores = (_choice(data, 'store', tuple(STORE_ROOM)),)
     waiting = [
         entity
         for _, _, entity in _entities(tournament, tribe['id'])
-        if entity['stored'] and _feeds(entity) in stores and entity['status'] != 'constructing'
+        if entity['stored']
+        and entity['status'] != 'constructing'
+        and _feeds(entity) in stores
+        and (item is None or BUILDINGS[entity['item']]['resource'] == item)
     ]
     if not waiting:
+        if item is not None:
+            raise ValidationError(f'No building has {_name(item)} waiting to collect.')
         where = f'for the {_name(stores[0])}' if len(stores) == 1 else 'to be collected'
         raise ValidationError(f'No building has anything waiting {where}.')
     waiting.sort(key=_fullest)
     collected, emptied, left, full = {}, 0, {}, set()
     for entity in waiting:
         resource = BUILDINGS[entity['item']]['resource']
-        amount = _collect(tournament, tribe, user.pk, entity)
+        amount = _collect(tournament, tribe, user.pk, entity, limit=remaining)
         if amount:
             collected[resource] = collected.get(resource, 0) + amount
             emptied += 1
+            if remaining is not None:
+                remaining -= amount
+                if not remaining:
+                    # The order is complete. Leftover stock does not imply the store is full.
+                    break
         if entity['stored']:
             left[resource] = left.get(resource, 0) + entity['stored']
             full.add(_feeds(entity))
@@ -3218,6 +3229,8 @@ def _active_action(tournament, tribe, user, action, data, now):
         return _manage_building(tournament, tribe, user, action, data, now)
     elif action == 'collect_all':
         return _collect_all(tournament, tribe, user, data)
+    elif action == 'collect_resource':
+        return _collect_all(tournament, tribe, user, data, item=_choice(data, 'item', RESOURCES))
     elif action == 'set_order':
         return _set_order(tournament, tribe, user, data)
     elif action in ('create_listing', 'fill_listing', 'cancel_listing'):
@@ -3347,9 +3360,11 @@ def _serialize(tournament, user, request=None):
     for member in people:
         member['avatar'] = avatars.get(member['id'])
         member['wallet_balance'] = balances[member['id']]
+    balance = balance_for(tournament)
     for tribe in state['tribes']:
-        tribe['known_recipes'] = sorted(research.known_recipes(tribe))
-        tribe['research'] = _research_state(tournament, tribe, tribe['id'] == own_id)
+        known = research.known_recipes(tribe)
+        tribe['known_recipes'] = sorted(known)
+        tribe['research'] = _research_state(tournament, tribe, tribe['id'] == own_id, known, balance)
         tribe.pop('refinery_fuel_remainder', None)
         tribe['elections'] = public_elections(tribe, user_id)
         # A vote to replace the leader is the business of the country's own citizens. Nobody else is sent it.
@@ -3369,12 +3384,13 @@ def _serialize(tournament, user, request=None):
             tribe['inventory'] = None
             tribe['food'] = None
     plots = {p['id']: p for p in state['plots']}
+    claim_costs = {k: v for k, v in balance['land_costs'].items() if k != 'tnb'}
     for plot in plots.values():
         plot['buildings'] = []
         plot['claim'] = None
-        plot['claim_costs'] = {k: v for k, v in balance_for(tournament)['land_costs'].items() if k != 'tnb'}
-        plot['price'] = balance_for(tournament)['land_costs']['tnb']
-        plot['settlement_seconds'] = balance_for(tournament)['settlement_seconds']
+        plot['claim_costs'] = claim_costs.copy()
+        plot['price'] = balance['land_costs']['tnb']
+        plot['settlement_seconds'] = balance['settlement_seconds']
         # Terrain and geographic resource types are public, including unclaimed producer regions.
         plot['resources'] = world.resources(tournament, plot)
         if own_id is not None and plot['tribe_id'] == own_id:
@@ -3393,8 +3409,7 @@ def _serialize(tournament, user, request=None):
         if _can_finish_early(job) and job['status'] in ('queued', 'working'):
             job['speed_up_price'] = _finish_price(job, timezone.now())
         jobs.append(job)
-    # Weapons listed for sale are shown where they stand, with their `listing_id`. They fight for nobody.
-    units = _units(tournament, listed=True)
+    units = _units(tournament)
     for unit in units:
         unit.update(_public_health(tournament, unit, unit['tribe_id']))
         unit.pop('target_id', None)
@@ -3451,7 +3466,7 @@ def _serialize(tournament, user, request=None):
     pinned = [m for m in conversations if m.get('pinned')]
     message_avatars = _avatars([m['user_id'] for m in [*messages, *pinned]], request)
     activity = activity_page(user, tournament.pk, request=request)['results'] if own else []
-    game_catalog = catalog(balance_for(tournament))
+    game_catalog = catalog(balance)
     if not world.natural(tournament):
         # In a tournament that began before tiles were counted, a building makes the same wherever on its ground it
         # stands
@@ -3495,13 +3510,12 @@ def _serialize(tournament, user, request=None):
     }
 
 
-def _research_state(tournament, tribe, own):
+def _research_state(tournament, tribe, own, known, balance):
     plot, school = next(
         ((plot, entity) for plot, _, entity in _entities(tournament, tribe['id']) if entity['item'] == 'school'),
         (None, None),
     )
     school_level = school['level'] if school and school['status'] != 'constructing' else 0
-    known = research.known_recipes(tribe)
     job = next(
         (
             job
@@ -3510,15 +3524,16 @@ def _research_state(tournament, tribe, own):
         ),
         None,
     )
-    requirements = {
-        item: {
+    requirements = {}
+    for item, recipe in RECIPES.items():
+        if item in known:
+            continue
+        missing = research.missing_prerequisites(known, recipe['inputs'])
+        requirements[item] = {
             'level': recipe.get('research_level', 0),
-            'ingredients_known': not research.missing_prerequisites(tribe, item),
-            'missing_prerequisites': research.missing_prerequisites(tribe, item),
+            'ingredients_known': not missing,
+            'missing_prerequisites': missing,
         }
-        for item, recipe in RECIPES.items()
-        if item not in known
-    }
     return {
         'school': None
         if school is None
@@ -3535,7 +3550,7 @@ def _research_state(tournament, tribe, own):
             if requirement['level'] <= school_level and requirement['ingredients_known']
         ),
         'requirements': requirements,
-        'next_upgrade': research.school_upgrade(balance_for(tournament), school_level) if school_level else None,
+        'next_upgrade': research.school_upgrade(balance, school_level) if school_level else None,
     }
 
 

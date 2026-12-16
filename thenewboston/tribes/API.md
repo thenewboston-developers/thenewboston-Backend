@@ -1,8 +1,8 @@
 # Tribes country tournaments
 
-Issue [#504](https://github.com/thenewboston-developers/thenewboston-Backend/issues/504) replaces the previous game within the existing `/api/tribes` routes. The backend is authoritative. Clients send no balances, rates, yields, votes on behalf of another player, or battle scores.
+The backend is authoritative for `/api/tribes`. Clients send no balances, rates, yields, votes on behalf of another player, or scores.
 
-The replacement is local development only until the explicit [cutover procedure](CUTOVER.md). Existing production tournaments must pass their actual deadlines and finish settlement with their deployed engine; reconcile payouts, refunds and balances before replacement. Do not deploy this code over their active state. Historical gameplay is retired; no gameplay conversion exists.
+The [one-time cutover procedure](CUTOVER.md) applies only when moving from the pre-country engine. Pre-country tournaments must finish settlement under that engine before their gameplay can be retired. Subsequent country tournament updates preserve existing results.
 
 ## Setup and geography
 
@@ -12,7 +12,7 @@ Administrators create a tournament with title, cover, starts_at, ends_at (defaul
 
 A plot contains 16×16 tiles generated from its private immutable tournament seed and template. `PlotState` stores only mutable deposit balances and placed/reserved buildings; tile arrays never enter the tournament JSON. Terrain is public; the seed is private. Citizens can inspect every deposit in their own country's land: what it holds, what it began with, how fast it grows back and what draws on it. Resource types are public on all plots, including unclaimed land; remaining quantities and competing gatherers remain private to the holder. A construction reservation does not disclose yield. Completed mines expose output and approximate remaining lifetime.
 
-Suggested values remain subject to local playtesting. The stronger defense chosen for the bombard is a 400-point fortress. Weapon ranges are 1–10 plots, with unlimited range for the nuclear missile; footprints are 2×2 or 3×3 tiles. The catalog's `defense_sizes` gives each defense's footprint: a barricade and a stone wall each cover a single tile, so ones of a kind on neighbouring tiles form one line, while a fortress covers 2×2. Country area, travel time and trade balance need larger human playtests before launch.
+Suggested values remain subject to local playtesting. The stronger defense chosen for the bombard is a 400-point fortress. Weapon ranges are 1–10 plots, with unlimited range for the nuclear missile; footprints are 2×2 or 3×3 tiles. The catalog's `defense_sizes` gives each defense's footprint: a barricade and a stone wall each cover a single tile, so ones of a kind on neighbouring tiles form one line, while a fortress covers 2×2. Country area, travel time and trade balance need larger human playtests before further balancing changes.
 
 ## Read endpoints
 
@@ -112,7 +112,8 @@ All IDs are integers. Accounts are `personal` (pack/wallet) or `tribe` (warehous
 | `cancel_builds` | `job_ids`, the player's own buildings, defenses and weapons under construction. Work that is no longer unfinished is skipped, and the answer then carries `notice`, a sentence saying how many were cancelled. Refused when none of it is unfinished |
 | `purchase_land` | `plot_id`, adjacent unclaimed land or sea; country costs and time come from catalog |
 | `collect_building` | `plot_id`, `building_id`; moves what fits into the warehouse, or the food store from a farm or dock. The rest stays in the building |
-| `collect_all` | `store` warehouse/food_store; collects from every building that feeds that store, the fullest first, and leaves what does not fit. The answer to either collect action carries `notice`, a sentence saying what moved, what stayed behind and why |
+| `collect_all` | Optional `store` (warehouse/food_store). Collects from every building feeding that store or both stores if omitted, fullest first. What does not fit stays in the buildings. |
+| `collect_resource` | Required `item` (resource key, e.g. `iron_ore`), optional `quantity` (positive whole number). Collects up to that total across the country's finished buildings producing that resource, fullest first. Omit `quantity` for all of that resource. Only what fits in the corresponding store moves. All three collection actions return a `notice` reporting what moved. |
 | `set_order` | `plot_id`, `building_id`, `item`, `keep`; any citizen. Tells a furnace, workshop or plant (`catalog.standing_orders` lists what each makes) to keep making `item` out of the warehouse by itself until the warehouse holds `keep` of it. A null `item` stops it and returns the materials of the item under way. The answer carries `notice` |
 | `demolish_building` | `plot_id`, `building_id`, leader only; no refund. Buildings and defenses can be demolished; houses, the warehouse, the food store, the treasury, the shipping depot, the marketplace and the town hall cannot, nor a furnace or workshop with work queued or running at it, nor anything unfinished or listed for sale |
 | `demolish_buildings` | `plot_id`, `building_ids`, leader only; the rules of `demolish_building` for several things on one plot. If one of them may not be demolished, none is |
@@ -209,7 +210,9 @@ Players are told what happens while they are away through the site's notificatio
 | `TRIBES_CONTRACT_COMPLETED` | whoever posted a job when its last goods arrive: the poster, or the country's leader when a country job's poster has left it. Not sent to the player who made the last delivery | `contract_id`, `title`, `account`, `reward`, `finished_by` |
 | `TRIBES_FOOD_LOW` | every citizen, when meals fall under one day | `meals`, `hours` |
 | `TRIBES_COUNTRY_HUNGRY` | every citizen, when the meals run out | |
-| `TRIBES_BATTLE_SOON` | every citizen, 24 hours before the end of a tournament longer than that | `ends_at` |
+| `TRIBES_ATTACK_INCOMING` | citizens of the defending country, until the attack lands | `attack_id`, `attacker`, `defender`, `target_id`, `target_item`, `target_plot_id`, `lands_at`, `sent`, `weapons` |
+| `TRIBES_ATTACK_LANDED` | citizens of both countries | incoming attack fields plus `result` |
+| `TRIBES_TOURNAMENT_ENDING` | every citizen, 24 hours before the end of a tournament longer than that | `ends_at` |
 | `TRIBES_TOURNAMENT_FINISHED` | every citizen | `rank`, `score`, `countries`, `level` (countries sharing the rank), and for a citizen who won or shares an award `awards` (their keys, see `awards` in `GET /state`) |
 | `TRIBES_NEW_MESSAGES` | every citizen with unread messages in a conversation: their country's chat, or the letters another country sent theirs | `from_tribe` (the country that wrote, the same as `tribe` for the country chat), `unread_count`, `first_unread_id`, `message_id` and `message_preview` (the latest unread message), `image_count` (its pictures), `author`, `authors` (up to three who wrote what is unread, the latest first) and `author_count` |
 

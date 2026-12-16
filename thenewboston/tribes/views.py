@@ -29,6 +29,12 @@ from .services import (
 )
 
 
+def _query_id(request, key, *, optional=False):
+    if optional and key not in request.query_params:
+        return None
+    return serializers.IntegerField(min_value=1).run_validation(request.query_params.get(key))
+
+
 class CatalogView(APIView):
     permission_classes = (AllowAny,)
 
@@ -53,8 +59,8 @@ class TournamentsView(APIView):
     def get(self, request):
         sweep_tournaments()
         query = Tournament.objects.filter(gameplay_retired_at__isnull=True).order_by('-id')
-        if 'before' in request.query_params:
-            before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
+        before = _query_id(request, 'before', optional=True)
+        if before is not None:
             query = query.filter(pk__lt=before)
         return Response([tournament_summary(s, request.user, request) for s in query[:100]])
 
@@ -64,7 +70,7 @@ class PlotView(APIView):
     permission_classes = (AllowAny,)
 
     def get(self, request, plot_id):
-        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        tournament_id = _query_id(request, 'tournament_id')
         return Response(get_plot(request.user, tournament_id, plot_id, request=request))
 
 
@@ -111,7 +117,7 @@ class InviteCandidatesView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def get(self, request):
-        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        tournament_id = _query_id(request, 'tournament_id')
         query = serializers.CharField(allow_blank=True, max_length=150, trim_whitespace=True).run_validation(
             request.query_params.get('q', '')
         )
@@ -128,7 +134,7 @@ class RemovalCheckView(APIView):
         return Response(check_removal(request.user, request.data))
 
 
-class EmblemSerializer(serializers.Serializer):
+class TournamentImageSerializer(serializers.Serializer):
     image = serializers.ImageField()
     tournament_id = serializers.IntegerField(min_value=1)
 
@@ -139,7 +145,7 @@ class EmblemView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def post(self, request):
-        serializer = EmblemSerializer(data=request.data)
+        serializer = TournamentImageSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         return Response(set_emblem(request.user, request=request, **serializer.validated_data))
 
@@ -148,10 +154,8 @@ class ActivityView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def get(self, request):
-        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
-        before = None
-        if 'before' in request.query_params:
-            before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
+        tournament_id = _query_id(request, 'tournament_id')
+        before = _query_id(request, 'before', optional=True)
         return Response(activity_page(request.user, tournament_id, before, request))
 
 
@@ -162,10 +166,8 @@ class TradesView(APIView):
     permission_classes = (AllowAny,)
 
     def get(self, request):
-        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
-        before = None
-        if 'before' in request.query_params:
-            before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
+        tournament_id = _query_id(request, 'tournament_id')
+        before = _query_id(request, 'before', optional=True)
         return Response(trades_page(tournament_id, before, request))
 
 
@@ -176,7 +178,7 @@ class PricesView(APIView):
     permission_classes = (AllowAny,)
 
     def get(self, request):
-        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
+        tournament_id = _query_id(request, 'tournament_id')
         return Response(price_board(tournament_id))
 
 
@@ -184,19 +186,10 @@ class MessagesView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def get(self, request):
-        tournament_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('tournament_id'))
-        before = None
-        if 'before' in request.query_params:
-            before = serializers.IntegerField(min_value=1).run_validation(request.query_params['before'])
-        tribe_id = None
-        if 'tribe_id' in request.query_params:
-            tribe_id = serializers.IntegerField(min_value=1).run_validation(request.query_params['tribe_id'])
+        tournament_id = _query_id(request, 'tournament_id')
+        before = _query_id(request, 'before', optional=True)
+        tribe_id = _query_id(request, 'tribe_id', optional=True)
         return Response(messages_page(request.user, tournament_id, before, request, tribe_id))
-
-
-class MessageImageSerializer(serializers.Serializer):
-    image = serializers.ImageField()
-    tournament_id = serializers.IntegerField(min_value=1)
 
 
 class MessageImageView(APIView):
@@ -210,7 +203,7 @@ class MessageImageView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def post(self, request):
-        serializer = MessageImageSerializer(data=request.data)
+        serializer = TournamentImageSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         return Response(upload_message_image(request.user, request=request, **serializer.validated_data), status=201)
 
