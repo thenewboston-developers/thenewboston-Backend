@@ -4,6 +4,7 @@ tile is built on that tile."""
 from copy import deepcopy
 from datetime import timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from django.utils.dateparse import parse_datetime
@@ -692,7 +693,9 @@ def production(game, plan):
         plot = next(
             p
             for p in tournament.state['plots']
-            if p['tribe_id'] == 1 and world.supply(tournament, p, BUILDINGS[item]['resource'])
+            if p['tribe_id'] == 1
+            and (p['id'], item) not in made.values()
+            and world.supply(tournament, p, BUILDINGS[item]['resource'])
         )
         row, _ = PlotState.objects.get_or_create(tournament=tournament, plot_id=plot['id'])
         entity = services._entity(tournament.state, item, *site(tournament, plot, item, row), status='ready')
@@ -806,6 +809,87 @@ def test_collect_everything_fills_both_stores_in_one_go_and_names_the_one_that_r
         'found no room in the warehouse for the 50 timber and 40 stone waiting in their buildings.',
         'collected 50 timber and 40 stone from 2 buildings into the warehouse.',
     ]
+
+
+def test_collect_resource_limits_the_total_across_plots_and_retries_only_once(country_game):
+    game = country_game
+    made = production(game, [('iron_mine', 60), ('iron_mine', 80), ('quarry', 100), ('farm', 35)])
+    first, second, quarry, farm = made
+    assert made[first][0] != made[second][0]
+    with freeze_time(game['start']):
+        room = own(services.get_state(game['alice'], game['tournament'].pk))['storage']['materials']
+        seed_goods(game, inventory={'coal': room['capacity'] - room['used'] - 212})
+        request_id = uuid4()
+        state = act(game, 'collect_resource', item='iron_ore', quantity=100, request_id=request_id)
+        assert state['notice'] == 'Collected 100 iron ore into the warehouse.'
+        # The fuller mine goes first even though the quarry is fuller still.
+        retry = act(game, 'collect_resource', item='iron_ore', quantity=100, request_id=request_id)
+        for result in (state, retry):
+            country = own(result)
+            assert country['inventory']['iron_ore'] == 100
+            assert country['storage']['materials']['used'] == room['capacity'] - 112
+            assert {row['id']: row['stored'] for row in country['output']} == {
+                first: 40,
+                second: 0,
+                quarry: 100,
+                farm: 35,
+            }
+        assert (
+            Activity.objects.filter(
+                tournament=game['tournament'],
+                topic='work',
+                text='collected 100 iron ore from 2 buildings into the warehouse.',
+            ).count()
+            == 1
+        )
+        # Another citizen may have collected some of the amount shown on the page.
+        state = act(game, 'collect_resource', item='iron_ore', quantity=100)
+        assert state['notice'] == 'Collected 40 iron ore into the warehouse.'
+        assert own(state)['inventory']['iron_ore'] == 140
+        with pytest.raises(ValidationError, match='No building has iron ore'):
+            act(game, 'collect_resource', item='iron_ore')
+
+
+def test_collect_resource_respects_capacity_and_can_collect_all_of_one_food(country_game):
+    game = country_game
+    production(game, [('lumber_camp', 70), ('quarry', 100), ('farm', 10), ('farm', 30), ('dock', 60)])
+    with freeze_time(game['start']):
+        room = own(services.get_state(game['alice'], game['tournament'].pk))['storage']['materials']
+        seed_goods(game, inventory={'coal': room['capacity'] - room['used'] - 20})
+        state = act(game, 'collect_resource', item='timber', quantity=50)
+        assert state['notice'] == (
+            'Collected 20 timber into the warehouse. 50 timber stayed in the buildings: the warehouse is full.'
+        )
+        state = act(game, 'collect_resource', item='timber')
+        assert state['notice'] == 'Nothing was collected: the warehouse is full. 50 timber stayed in the buildings.'
+        state = act(game, 'collect_resource', item='wheat')
+        assert state['notice'] == 'Collected 40 wheat into the food store.'
+        assert own(state)['inventory']['wheat'] == 40
+        assert own(state)['inventory']['timber'] == 20
+        assert state['viewer']['storage']['used'] == 0
+        assert {row['item']: row['stored'] for row in own(state)['output']} == {
+            'lumber_camp': 50,
+            'quarry': 100,
+            'farm': 0,
+            'dock': 60,
+        }
+
+
+def test_collect_resource_rejects_invalid_requests_and_cannot_take_from_another_country(country_game):
+    game = country_game
+    production(game, [('quarry', 40)])
+    with freeze_time(game['start']):
+        for data in ({}, {'item': 'quarry'}, {'item': 'lumber'}, {'item': None}):
+            with pytest.raises(ValidationError, match='Choose a valid item'):
+                act(game, 'collect_resource', **data)
+        for quantity in (0, -1, 1.5, True, '2', None, services.MAX_AMOUNT + 1):
+            with pytest.raises(ValidationError, match='quantity must be a whole number'):
+                act(game, 'collect_resource', item='stone', quantity=quantity)
+        with pytest.raises(ValidationError, match='No building has stone'):
+            act(game, 'collect_resource', item='stone', user=game['bob'])
+        state = act(game, 'collect_resource', item='stone', quantity=1)
+        assert state['notice'] == 'Collected 1 stone into the warehouse.'
+        assert own(state)['output'][0]['stored'] == 39
 
 
 def test_a_full_building_stops_and_a_single_collection_says_what_stayed(country_game):

@@ -2434,44 +2434,60 @@ def _feeds(entity):
     return store_for(resource) if resource else None
 
 
-def _collect(tournament, tribe, user_id, entity):
+def _collect(tournament, tribe, user_id, entity, limit=None):
     """Move what fits of a production building's output into the warehouse, or into the food store from a farm or
     dock. What does not fit stays in the building, and nothing is ever collected into a pack. Answers how much moved.
     """
     resource = BUILDINGS[entity['item']]['resource']
     amount = min(entity['stored'], _room(tournament, tribe, user_id, 'tribe', resource))
+    if limit is not None:
+        amount = min(amount, limit)
     _items(tribe['inventory'], resource, amount)
     entity['stored'] -= amount
     return amount
 
 
-def _collect_all(tournament, tribe, user, data):
-    """Collect what fits from every building that feeds the warehouse, or the food store, or both when no store is
-    named.
+def _collect_all(tournament, tribe, user, data, *, item=None):
+    """Collect one resource, everything for a store, or everything for both stores.
 
     The fullest building goes first, so buildings that have stopped for lack of room start producing again first.
     Answers what to tell the citizen who collected: what moved, and what stayed behind and why.
     """
-    if data.get('store') is None:
+    remaining = None
+    if item is not None:
+        stores = (store_for(item),)
+        if 'quantity' in data:
+            remaining = _integer(data, 'quantity')
+    elif data.get('store') is None:
         stores = tuple(STORE_ROOM)
     else:
         stores = (_choice(data, 'store', tuple(STORE_ROOM)),)
     waiting = [
         entity
         for _, _, entity in _entities(tournament, tribe['id'])
-        if entity['stored'] and _feeds(entity) in stores and entity['status'] != 'constructing'
+        if entity['stored']
+        and entity['status'] != 'constructing'
+        and _feeds(entity) in stores
+        and (item is None or BUILDINGS[entity['item']]['resource'] == item)
     ]
     if not waiting:
+        if item is not None:
+            raise ValidationError(f'No building has {_name(item)} waiting to collect.')
         where = f'for the {_name(stores[0])}' if len(stores) == 1 else 'to be collected'
         raise ValidationError(f'No building has anything waiting {where}.')
     waiting.sort(key=_fullest)
     collected, emptied, left, full = {}, 0, {}, set()
     for entity in waiting:
         resource = BUILDINGS[entity['item']]['resource']
-        amount = _collect(tournament, tribe, user.pk, entity)
+        amount = _collect(tournament, tribe, user.pk, entity, limit=remaining)
         if amount:
             collected[resource] = collected.get(resource, 0) + amount
             emptied += 1
+            if remaining is not None:
+                remaining -= amount
+                if not remaining:
+                    # The order is complete. Leftover stock does not imply the store is full.
+                    break
         if entity['stored']:
             left[resource] = left.get(resource, 0) + entity['stored']
             full.add(_feeds(entity))
@@ -3084,6 +3100,8 @@ def _active_action(tournament, tribe, user, action, data, now):
         return _manage_building(tournament, tribe, user, action, data, now)
     elif action == 'collect_all':
         return _collect_all(tournament, tribe, user, data)
+    elif action == 'collect_resource':
+        return _collect_all(tournament, tribe, user, data, item=_choice(data, 'item', RESOURCES))
     elif action == 'set_order':
         return _set_order(tournament, tribe, user, data)
     elif action in ('create_listing', 'fill_listing', 'cancel_listing'):
