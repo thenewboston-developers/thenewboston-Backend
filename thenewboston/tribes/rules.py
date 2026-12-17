@@ -29,7 +29,7 @@ FOOD = {'wheat', 'fish', 'bread', 'smoked_fish'}
 MEALS = ('bread', 'smoked_fish')
 FOOD_PER_MEMBER_DAY = 3
 # What a new citizen costs, for each citizen the receiving country already has
-IMMIGRATION_PER_MEMBER = 20
+IMMIGRATION_PER_MEMBER = 0  # Kept in the catalog for older clients.
 STARTING_FOOD_DAYS = 3
 FINITE = {'iron_ore', 'coal', 'stone', 'oil'}
 BASE_RESOURCES = ('timber', 'stone', 'iron_ore', 'coal', 'wheat', 'animal_hide', 'fish', 'oil')

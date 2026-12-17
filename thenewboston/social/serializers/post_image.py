@@ -1,6 +1,5 @@
 from rest_framework import serializers
 
-from thenewboston.general.serializers import PreviewField
 from thenewboston.general.utils.image import process_image
 
 from ..constants import MAX_UNATTACHED_POST_IMAGES_PER_USER
@@ -8,11 +7,9 @@ from ..models import PostImage
 
 
 class PostImageReadSerializer(serializers.ModelSerializer):
-    preview = PreviewField(image_field='image')
-
     class Meta:
         model = PostImage
-        fields = ('height', 'id', 'image', 'preview', 'width')
+        fields = ('id', 'image', 'thumbnail', 'width', 'height')
         read_only_fields = fields
 
 

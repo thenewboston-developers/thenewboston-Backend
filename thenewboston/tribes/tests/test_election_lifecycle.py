@@ -81,48 +81,14 @@ def election_game(bucky_tnb_wallet, dmitry_tnb_wallet, monkeypatch):
         yield game
 
 
-def build_indian_house(game):
-    """Provide immigration capacity through ordinary purchases and construction."""
-    state = services.get_state(game['bob'], game['tournament'].pk)
-    for item in ('timber', 'stone'):
-        listing = next(row for row in state['listings'] if row['item'] == item and row['user_id'] is None)
-        state = act(game, game['bob'], 'fill_listing', listing_id=listing['id'], quantity=20, account='personal')
-    for plot in state['plots']:
-        if plot['tribe_id'] != game['india'] or plot['terrain'] != 'land':
-            continue
-        detail = services.get_plot(game['bob'], game['tournament'].pk, plot['id'])
-        terrain = {(tile['x'], tile['y']): tile['terrain'] for tile in detail['tiles']}
-        for y in range(15):
-            for x in range(15):
-                if all(
-                    terrain[(x + dx, y + dy)] in ('grass', 'forest', 'wilderness', 'frozen')
-                    for dx in range(2)
-                    for dy in range(2)
-                ):
-                    act(
-                        game,
-                        game['bob'],
-                        'queue_job',
-                        kind='build',
-                        item='house',
-                        plot_id=plot['id'],
-                        tile_x=x,
-                        tile_y=y,
-                        source='personal',
-                    )
-                    return
-    raise AssertionError('India must have a non-mineral house footprint.')
-
-
 def test_mid_election_joiner_can_cast_a_counted_private_ballot(election_game):
     game = election_game
     newcomer = baker.make('users.User', username='mid_election_joiner', is_active=True)
-    build_indian_house(game)
     with freeze_time(game['start'] + timedelta(hours=1, minutes=30)):
         with pytest.raises(PermissionDenied, match='Join a country before voting'):
             act(game, newcomer, 'vote', candidate_id=game['bob'].pk)
-        invitation = act(game, game['bob'], 'invite', user_id=newcomer.pk, payer='inviter')['applications'][-1]
-        joined = act(game, newcomer, 'accept_invite', application_id=invitation['id'])
+        joined = act(game, newcomer, 'join_country', tribe_id=game['india'])
+        assert not joined['viewer']['has_asset_access']
         assert joined['viewer']['tribe_id'] == game['india']
         assert TournamentParticipant.objects.filter(tournament=game['tournament'], user=newcomer).exists()
         private = act(game, newcomer, 'vote', candidate_id=newcomer.pk)
@@ -133,7 +99,9 @@ def test_mid_election_joiner_can_cast_a_counted_private_ballot(election_game):
         leader_view = act(game, game['bob'], 'vote', candidate_id=newcomer.pk)
         assert 'votes' not in country(leader_view, game['india'])['elections'][1]
     with freeze_time(game['start'] + timedelta(hours=2)):
-        final = country(services.get_state(newcomer, game['tournament'].pk), game['india'])
+        state = services.get_state(newcomer, game['tournament'].pk)
+        assert state['viewer']['has_asset_access']
+        final = country(state, game['india'])
     assert final['leader_id'] == newcomer.pk
     assert final['elections'][1]['votes'] == {str(game['bob'].pk): newcomer.pk, str(newcomer.pk): newcomer.pk}
     assert final['elections'][1]['outcome'] == 'most_votes'
@@ -191,18 +159,14 @@ def test_removal_opens_after_voting_closes_and_keeps_the_counted_ballot(election
 
 def test_former_leader_can_move_after_successor_is_elected(election_game):
     game = election_game
-    build_indian_house(game)
     with pytest.raises(ValidationError, match='successor'):
-        act(game, game['alice'], 'apply_join', tribe_id=game['india'], payer='personal')
+        act(game, game['alice'], 'join_country', tribe_id=game['india'])
     with freeze_time(game['start'] + timedelta(hours=1)):
         act(game, game['alice'], 'vote', candidate_id=game['carol'].pk)
         act(game, game['carol'], 'vote', candidate_id=game['carol'].pk)
     with freeze_time(game['start'] + timedelta(hours=2)):
-        pending = act(game, game['alice'], 'apply_join', tribe_id=game['india'], payer='personal')
-        assert pending['viewer']['tribe_id'] == game['us']
-        application = pending['applications'][-1]
-        act(game, game['bob'], 'approve_join', application_id=application['id'])
-        moved = services.get_state(game['alice'], game['tournament'].pk)
+        moved = act(game, game['alice'], 'join_country', tribe_id=game['india'])
+        assert not moved['viewer']['has_asset_access']
         assert moved['viewer']['tribe_id'] == game['india']
         old = country(moved, game['us'])
         assert old['leader_id'] == game['carol'].pk
@@ -210,7 +174,7 @@ def test_former_leader_can_move_after_successor_is_elected(election_game):
         assert old['elections'][0]['winner_id'] == game['alice'].pk
         assert old['elections'][1]['votes'][str(game['alice'].pk)] == game['carol'].pk
         assert country(moved, game['india'])['leader_id'] == game['bob'].pk
-        assert next(row for row in moved['applications'] if row['id'] == application['id'])['status'] == 'accepted'
+        assert moved['applications'] == []
         assert TournamentParticipant.objects.filter(tournament=game['tournament'], user=game['alice']).count() == 1
         game['alice_wallet'].refresh_from_db()
-        assert game['alice_wallet'].balance == 980
+        assert game['alice_wallet'].balance == 1000

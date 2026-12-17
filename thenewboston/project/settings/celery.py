@@ -3,6 +3,7 @@ from celery.schedules import crontab
 CELERY_BROKER_URL = 'redis://localhost:6379'
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BEAT_SCHEDULE = {
+    'prepare_post_previews': {'task': 'tasks.prepare_post_previews', 'schedule': 60},
     'sweep_tribes': {'task': 'tasks.sweep_tribes', 'schedule': 30},
     'delete_unsent_tribes_message_images': {
         'task': 'tasks.delete_unsent_tribes_message_images',
@@ -25,11 +26,6 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': 15,
     },
     # A run that could not start before the next one is due is dropped, so runs never pile up
-    'generate_post_image_previews': {
-        'task': 'tasks.generate_post_image_previews',
-        'schedule': 30,
-        'options': {'expires': 30},
-    },
     'generate_avatar_thumbnails': {
         'task': 'tasks.generate_avatar_thumbnails',
         'schedule': 60,

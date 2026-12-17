@@ -276,34 +276,27 @@ def test_membership_entries_name_each_player_once(membership_game):  # noqa: F81
     tournament, _, alice, bob, carol, _ = membership_game
     newcomer = baker.make('users.User', username='newcomer', is_active=True)
     drifter = baker.make('users.User', username='drifter', is_active=True)
-    execute(membership_game, alice, 'apply_join', tribe_id=2, payer='personal')
-    execute(membership_game, bob, 'approve_join', application_id=tournament.state['applications'][-1]['id'])
+    execute(membership_game, alice, 'join_country', tribe_id=2)
     execute(membership_game, bob, 'invite', user_id=newcomer.pk, payer='inviter')
     execute(membership_game, newcomer, 'accept_invite', application_id=tournament.state['applications'][-1]['id'])
     execute(membership_game, bob, 'remove_member', user_id=newcomer.pk)
     execute(membership_game, carol, 'invite', user_id=drifter.pk)
     execute(membership_game, drifter, 'decline_invite', application_id=tournament.state['applications'][-1]['id'])
-    baker.make('wallets.Wallet', balance=100, currency=tournament.currency, owner=newcomer)
-    execute(membership_game, newcomer, 'apply_join', tribe_id=1)
-    execute(membership_game, carol, 'reject_join', application_id=tournament.state['applications'][-1]['id'])
-    execute(membership_game, newcomer, 'apply_join', tribe_id=1)
-    execute(membership_game, newcomer, 'cancel_application', application_id=tournament.state['applications'][-1]['id'])
+    execute(membership_game, newcomer, 'join_country', tribe_id=1)
+    execute(membership_game, carol, 'grant_asset_access', user_id=newcomer.pk)
 
     assert [(who, text) for who, text, _ in record(tournament, 2)] == [
-        (alice.username, 'applied to join.'),
-        (alice.username, 'joined IN and paid the 20 TNB immigration fee.'),
+        (alice.username, 'joined IN.'),
         (bob.username, 'invited newcomer to join.'),
-        ('newcomer', f'joined IN. {bob.username} paid the 40 TNB immigration fee.'),
+        ('newcomer', 'joined IN.'),
         (bob.username, 'removed newcomer from the country.'),
     ]
     assert [(who, text) for who, text, _ in record(tournament, 1)] == [
         (alice.username, 'moved to IN.'),
         ('carol', 'invited drifter to join.'),
         ('drifter', 'declined the invitation to join.'),
-        ('newcomer', 'applied to join.'),
-        ('carol', 'turned down newcomer’s application to join.'),
-        ('newcomer', 'applied to join.'),
-        ('newcomer', 'withdrew their application to join.'),
+        ('newcomer', 'joined US.'),
+        ('carol', 'gave newcomer access to shared assets and payouts.'),
     ]
     # A player's name is shown in front of their entry, so the entry itself never starts with it
     for country in (1, 2):

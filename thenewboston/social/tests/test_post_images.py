@@ -19,7 +19,7 @@ from thenewboston.social.constants import (
     UNATTACHED_POST_IMAGE_LIFETIME,
 )
 from thenewboston.social.models import Post, PostImage
-from thenewboston.social.tasks import delete_unattached_post_images_task
+from thenewboston.social.tasks import _prepare_preview, delete_unattached_post_images_task, prepare_post_previews_task
 
 
 def make_image_file(name='photo.png'):
@@ -49,11 +49,11 @@ class TestPostImageUpload:
         assert response.status_code == 201
         post_image = PostImage.objects.get()
         assert response.data == {
-            'height': None,
             'id': post_image.id,
             'image': post_image.image.url,
-            'preview': None,
             'width': None,
+            'height': None,
+            'thumbnail': None,
         }
         assert post_image.owner == bucky
         assert post_image.post is None
@@ -371,8 +371,8 @@ class TestSingleImageApi:
         assert post_image.owner == bucky
         assert post_image.post_id == response.data['id']
         assert response.data['image'] == post_image.image.url
-        assert [(image['id'], image['image']) for image in response.data['images']] == [
-            (post_image.id, response.data['image'])
+        assert response.data['images'] == [
+            {'id': post_image.id, 'image': response.data['image'], 'width': None, 'height': None, 'thumbnail': None}
         ]
 
     def test_create_sends_coins_with_an_image_file(
@@ -519,6 +519,88 @@ class TestDeleteUnattachedPostImages:
 
         assert delete.call_count == 2
         assert not PostImage.objects.exists()
+
+
+def large_photo():
+    buffer = BytesIO()
+    exif = Image.Exif()
+    exif[274] = 6  # Camera rotated 90 degrees
+    Image.new('RGB', (1600, 800), 'blue').save(buffer, format='JPEG', exif=exif)
+    return SimpleUploadedFile('landscape.jpg', buffer.getvalue(), content_type='image/jpeg')
+
+
+@pytest.mark.django_db
+class TestPostPreviews:
+    def test_backfills_attached_images_once_and_preserves_original(self, bucky, api_client):
+        post = baker.make(Post, owner=bucky)
+        photo = PostImage.objects.create(owner=bucky, post=post, image=large_photo())
+        unattached = make_post_image(bucky)
+        prepare_post_previews_task()
+        photo.refresh_from_db()
+        with Image.open(photo.thumbnail) as preview:
+            assert preview.size == (480, 960)
+            assert preview.format == 'WEBP'
+        with Image.open(photo.image) as original:
+            assert original.size == (1600, 800)
+        response = api_client.get(f'/api/posts/{post.pk}')
+        assert response.data['images'][0] == {
+            'id': photo.pk,
+            'image': photo.image.url,
+            'width': 800,
+            'height': 1600,
+            'thumbnail': photo.thumbnail.url,
+        }
+        with patch.object(default_storage, 'open') as opened:
+            prepare_post_previews_task()
+            opened.assert_not_called()
+        unattached.refresh_from_db()
+        assert unattached.width is None
+
+    def test_a_worker_cannot_publish_a_preview_of_a_replaced_image(self, bucky, django_capture_on_commit_callbacks):
+        post = baker.make(Post, owner=bucky)
+        old = PostImage.objects.create(owner=bucky, post=post, image=large_photo())
+        current = PostImage.objects.get(pk=old.pk)
+        current.image = make_image_file()
+        current.save(update_fields=['image'])
+        with django_capture_on_commit_callbacks(execute=True):
+            _prepare_preview(old)
+        assert old.thumbnail and not default_storage.exists(old.thumbnail.name)
+        current.refresh_from_db()
+        assert not current.thumbnail and current.width is None
+        prepare_post_previews_task()
+        current.refresh_from_db()
+        assert (current.width, current.height) == (4, 4)
+
+    def test_small_files_and_failed_backfill(self, bucky):
+        post = baker.make(Post, owner=bucky)
+        photo = make_post_image(bucky, post)
+        missing = PostImage.objects.create(owner=bucky, post=post, image='missing.jpg')
+        prepare_post_previews_task()
+        photo.refresh_from_db()
+        missing.refresh_from_db()
+        assert (photo.width, photo.height) == (4, 4)
+        assert not photo.thumbnail
+        assert missing.width is None and missing.preview_retry_at > timezone.now()
+
+    @pytest.mark.parametrize('replace', [True, False])
+    def test_replacement_or_deletion_discards_old_preview_after_commit(
+        self, bucky, django_capture_on_commit_callbacks, replace
+    ):
+        post = baker.make(Post, owner=bucky)
+        photo = PostImage.objects.create(owner=bucky, post=post, image=large_photo())
+        prepare_post_previews_task()
+        photo.refresh_from_db()
+        old = photo.thumbnail.name
+        with django_capture_on_commit_callbacks(execute=True):
+            if replace:
+                photo.image = make_image_file()
+                photo.save(update_fields=['image', 'modified_date'])
+                photo.refresh_from_db()
+                assert not photo.thumbnail and photo.width is None and photo.height is None
+            else:
+                photo.delete()
+            assert default_storage.exists(old)
+        assert not default_storage.exists(old)
 
 
 @pytest.fixture

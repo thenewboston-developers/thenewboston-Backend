@@ -105,7 +105,13 @@ def make_game(bucky_tnb_wallet, dmitry_tnb_wallet, monkeypatch):
             ends_at=kickoff + timedelta(days=2),
             max_players=12,
             actor=admin,
-            balance_settings={'overthrow_seconds': int(WINDOW.total_seconds()), **balance},
+            # Test leadership challenges between scheduled elections.
+            balance_settings={
+                'election_count': 2,
+                'election_seconds': 60,
+                'overthrow_seconds': int(WINDOW.total_seconds()),
+                **balance,
+            },
         )
         game = {**people, 'admin': admin, 'clock': clock, 'kickoff': kickoff, 'tournament': tournament}
         for code, key, names in (('US', 'us', CITIZENS), ('IN', 'india', ('erin',))):
@@ -131,17 +137,8 @@ def game(make_game):
     return make_game()
 
 
-def free_house_in_india(game):
-    """A country takes in a citizen only while it has a house free."""
-    tournament = Tournament.objects.get(pk=game['tournament'].pk)
-    country(tournament.state, game['india'])['shelter'] += 1
-    tournament.save(update_fields=['state'])
-
-
 def move_to_india(game, name):
-    applied = act(game, name, 'apply_join', tribe_id=game['india'])
-    application = next(row for row in applied['applications'] if row['status'] == 'pending')
-    act(game, 'erin', 'approve_join', application_id=application['id'])
+    act(game, name, 'join_country', tribe_id=game['india'])
 
 
 def test_any_citizen_calls_a_vote_and_is_counted_for_it(game):
@@ -328,7 +325,6 @@ def test_the_leader_cannot_remove_citizens_while_the_vote_is_open(game):
 
 
 def test_a_citizen_who_leaves_takes_their_vote_and_the_votes_left_can_decide_it(game):
-    free_house_in_india(game)
     start(game, 'carol', 'carol')
     vote(game, 'dave', 'for')
     assert vote(game, 'bob', 'against')['overthrows'][-1]['status'] == 'open'
@@ -342,7 +338,6 @@ def test_a_citizen_who_leaves_takes_their_vote_and_the_votes_left_can_decide_it(
 
 
 def test_a_vote_ends_when_the_proposed_leader_leaves_the_country(game):
-    free_house_in_india(game)
     start(game, 'carol', 'bob')
     move_to_india(game, 'bob')
     after = own(game)
@@ -414,12 +409,6 @@ def test_a_vote_ends_with_the_tournament(game):
 
 def test_citizens_are_called_to_vote_and_told_how_it_ended(game):
     tournament = game['tournament']
-    newcomer = baker.make('users.User', username='waiting_newcomer', is_active=True)
-    baker.make('wallets.Wallet', balance=100, currency=Wallet.objects.get(owner=game['bob']).currency, owner=newcomer)
-    game['newcomer'] = newcomer
-    application = act(game, 'newcomer', 'apply_join', tribe_id=game['us'])['applications'][-1]
-    [waiting] = told(game['alice'], 'APPLICATION_RECEIVED')
-
     opened = start(game, 'bob', 'carol')
     country_named = {'id': game['us'], 'name': 'United States', 'country_code': 'US'}
     people = {
@@ -467,14 +456,9 @@ def test_citizens_are_called_to_vote_and_told_how_it_ended(game):
             'members': 4,
             **people,
         }
-    # The application that waited for Alice now waits for Carol
-    assert told(game['alice'], 'APPLICATION_RECEIVED') == []
-    [inherited] = told(game['carol'], 'APPLICATION_RECEIVED')
-    assert inherited.payload == {**waiting.payload, 'application_id': application['id']}
 
 
 def test_a_citizen_who_leaves_loses_their_call_to_vote(game):
-    free_house_in_india(game)
     start(game, 'carol', 'dave')
     assert len(told(game['bob'], 'OVERTHROW_OPENED')) == 1
     move_to_india(game, 'bob')

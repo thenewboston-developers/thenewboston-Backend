@@ -29,7 +29,7 @@ from thenewboston.users.models import User
 from . import unread
 from .awards import winners
 from .contracts import COMPLETED, OPEN
-from .membership import fee_account
+from .membership import asset_members, fee_account
 from .overthrow import PASSED, SUPERSEDED
 from .rules import FOOD_PER_MEMBER_DAY, MEALS
 
@@ -294,8 +294,7 @@ class Watch:
             old = self.before['homes'].get(user_id)
             if old is None or old['id'] != new['id']:
                 unread.start_reading(self.tournament, user_id, new['id'])
-        if self.action != 'assign':
-            # Whoever joins by request is told so by the answer to it, and finds the vote on the page it opens
+        if self.action not in ('assign', 'join_country', 'accept_invite'):
             return
         announced = _noted(self.state, 'elections')
         for user_id, new in self.homes.items():
@@ -467,12 +466,13 @@ class Watch:
 
     def _food(self):
         for tribe in self.tribes.values():
-            if not tribe['members']:
+            supported = asset_members(tribe)
+            if not supported:
                 continue
             key = str(tribe['id'])
             was_hungry = self.before['countries'].get(tribe['id'], {}).get('hungry', False)
             meals = _meals(tribe)
-            daily = len(tribe['members']) * FOOD_PER_MEMBER_DAY
+            daily = len(supported) * FOOD_PER_MEMBER_DAY
             low = _noted(self.state, 'food_low').get(key)
             if tribe['hungry']:
                 if not was_hungry and self._cooled(_noted(self.state, 'hungry').get(key)):

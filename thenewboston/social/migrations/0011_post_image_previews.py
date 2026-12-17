@@ -12,21 +12,21 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='postimage',
             name='height',
-            field=models.PositiveIntegerField(blank=True, null=True),
+            field=models.PositiveIntegerField(editable=False, null=True),
         ),
         migrations.AddField(
             model_name='postimage',
-            name='preview',
-            field=models.ImageField(blank=True, upload_to='previews/'),
+            name='preview_retry_at',
+            field=models.DateTimeField(editable=False, null=True),
         ),
         migrations.AddField(
             model_name='postimage',
-            name='preview_source',
-            field=models.CharField(blank=True, max_length=100),
+            name='thumbnail',
+            field=models.ImageField(blank=True, editable=False, upload_to='images/previews/'),
         ),
         migrations.AddField(
             model_name='postimage',
             name='width',
-            field=models.PositiveIntegerField(blank=True, null=True),
+            field=models.PositiveIntegerField(editable=False, null=True),
         ),
     ]

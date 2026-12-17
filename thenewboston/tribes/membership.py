@@ -1,8 +1,4 @@
-"""Elections and atomic, paid country membership changes.
-
-Called with the tournament locked and production caught up. Applications never
-change the applicant's current country until a free house and payment are both in place.
-"""
+"""Elections and citizenship. Called with the tournament locked and production caught up."""
 
 import copy
 import random
@@ -21,6 +17,8 @@ from .rules import IMMIGRATION_PER_MEMBER
 
 MEMBERSHIP_ACTIONS = {
     'vote',
+    'join_country',
+    'grant_asset_access',
     'apply_join',
     'invite',
     'accept_invite',
@@ -71,6 +69,45 @@ def open_election(tribe, now):
     )
 
 
+def open_extra_election(tournament, tribe, now):
+    """Give active citizens a ballot without replacing or overlapping a scheduled election."""
+    if open_election(tribe, now):
+        return
+    elections = tribe['elections']
+    deadline = now + timedelta(seconds=balance_for(tournament)['election_seconds'])
+    pending = [
+        parse_datetime(election['opens_at'])
+        for election in elections
+        if not election['closed'] and parse_datetime(election['opens_at']) > now
+    ]
+    # Never disturb or overlap a scheduled vote. Closed ballots and their IDs stay intact.
+    closes_at = min(deadline, tournament.ends_at, *pending)
+    elections.append(
+        {
+            'id': max((election['id'] for election in elections), default=0) + 1,
+            'opens_at': now.isoformat(),
+            'closes_at': closes_at.isoformat(),
+            'open_citizenship': True,
+            'votes': {},
+            'closed': False,
+            'winner_id': None,
+        }
+    )
+    elections.sort(key=lambda election: parse_datetime(election['closes_at']))
+
+
+def asset_members(tribe):
+    """Pre-existing members and founders keep their original rights."""
+    return [member for member in tribe['members'] if member.get('has_asset_access', True)]
+
+
+def elect(tribe, winner_id):
+    tribe['leader_id'] = winner_id
+    if winner_id is not None:
+        winner = next(member for member in tribe['members'] if member['id'] == winner_id)
+        winner.pop('has_asset_access', None)
+
+
 def advance_elections(tournament, until):
     from .overthrow import election_closed
     from .services import _log
@@ -93,6 +130,9 @@ def advance_elections(tournament, until):
             winner = random.SystemRandom().choice(tied) if tied else None
             if winner is None:
                 outcome = 'vacant'
+            elif not votes and election.get('open_citizenship') and tribe['leader_id'] in members:
+                winner = tribe['leader_id']
+                outcome = 'incumbent'
             elif not votes:
                 outcome = 'no_votes'
             elif len(tied) > 1:
@@ -108,12 +148,14 @@ def advance_elections(tournament, until):
                 # Names as they were at closing, so the result still reads after members move away.
                 usernames={str(member_id): username for member_id, username in members.items()},
             )
-            tribe['leader_id'] = winner
+            elect(tribe, winner)
             _log(tournament, tribe['id'], None, _closing_text(election['id'], outcome, members.get(winner)))
             election_closed(tournament, tribe, election)
 
 
 def _closing_text(number, outcome, winner):
+    if outcome == 'incumbent':
+        return f'Election {number} closed. No ballots counted, so {winner} remains the leader.'
     if outcome == 'vacant':
         return f'Election {number} closed with no citizens to elect.'
     if outcome == 'no_votes':
@@ -184,12 +226,12 @@ def _open_application(state, user_id):
 
 
 def immigration_fee(tribe):
-    """What joining a country costs now. It grows with every citizen, so it can change while a request waits."""
+    """Deprecated fee field for older clients. Joining is free at every population."""
     return IMMIGRATION_PER_MEMBER * len(tribe['members'])
 
 
 def wallet_balances(user_ids):
-    """TNB each of these players holds now, read without locking. Used to warn early: the charge itself checks again."""
+    """TNB each of these players holds now, read without locking."""
     held = dict(
         Wallet.objects.filter(owner_id__in=list(user_ids), currency__ticker='TNB').values_list('owner_id', 'balance')
     )
@@ -197,11 +239,7 @@ def wallet_balances(user_ids):
 
 
 def fee_account(application):
-    """Which account pays the fee of this request: `personal` (the applicant), `inviter` or `tribe`.
-
-    An invited player never pays. An invitation that still names their wallet, sent while a leader could choose
-    that, is paid by the country that invited them.
-    """
+    """Legacy display field for requests. No account is charged on joining."""
     if application['kind'] == 'invitation' and application['payer'] == 'personal':
         return 'tribe'
     return application['payer']
@@ -241,11 +279,11 @@ def _invite_blocker(tournament, tribe, applicant, enrolled=None):
             return 'Already invited. Waiting for their answer.'
         return 'Has already applied to join. Answer their application instead.'
     if current:
-        return f'Citizen of {current["name"]}. Players already in this tournament apply to move instead.'
+        return f'Citizen of {current["name"]}. Players can switch countries directly.'
     if enrolled is None:
         enrolled = TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists()
     if enrolled:
-        return 'Already in this tournament. They can apply to join instead.'
+        return 'Already in this tournament. They can join directly.'
     if pending:
         return 'Has an open invitation or application to another country.'
     return None
@@ -357,53 +395,21 @@ def _new_application(tournament, tribe, user, action, data, now):
     )
 
 
-def _join(tournament, application, target, now, user, data):
+def _join(tournament, target, now, user):
     from .overthrow import member_left
-    from .services import _cancel_membership_work, _log, _pay, _player, _tribe, _wallets
+    from .services import _cancel_membership_work, _log, _player, _tribe
 
     state = tournament.state
-    applicant = _active_user(application['user_id'])
-    payer = fee_account(application)
-    if application['kind'] == 'application' and data.get('payer') not in (None, payer):
-        # The applicant pays, so a leader cannot move the fee onto the treasury when approving. An application sent
-        # before this rule that asked the treasury to pay is still paid the way it asked.
-        raise ValidationError('Whoever applied pays the fee from their own wallet.')
+    # Only the caller can join. The payload never selects the new citizen or a payer.
+    applicant = _active_user(user.pk)
     old = _tribe(state, applicant.pk, required=False)
     if old and old['id'] == target['id']:
         raise ValidationError('This player already belongs to that country.')
     if old and old['leader_id'] == applicant.pk:
         raise ValidationError('An elected leader must wait for a successor before moving.')
-    if len(target['members']) >= target['shelter']:
-        raise ValidationError('This country needs a free house before accepting another citizen.')
-    enrolled = TournamentParticipant.objects.filter(tournament=tournament, user=applicant).exists()
-    if not enrolled and tournament.participants.count() >= tournament.max_players:
-        raise ValidationError('This tournament has reached its player limit.')
-    fee = immigration_fee(target)
-    if application['kind'] == 'invitation':
-        # An invitation keeps the fee it was sent at. The country may have grown since, and the invited player can
-        # never agree to a higher fee themself, so a rise must not hold them up.
-        fee = min(fee, application.get('max_fee', fee))
-    elif user.pk == fee_payer_id({**application, 'payer': payer}, target) and data.get('max_fee') is not None:
-        # Whoever answers for the paying account is the one acting, so the fee on their screen is what they agree to
-        _fee_limit(data, fee)
-    elif fee > application.get('max_fee', fee):
-        raise ValidationError(
-            f'The fee has risen to {fee} TNB, above the {application["max_fee"]} TNB that was agreed. '
-            'Whoever pays it has to agree to the new fee first.'
-        )
-    payer_id = application['inviter_id'] if payer == 'inviter' else applicant.pk
-    if payer == 'inviter' and (application['kind'] != 'invitation' or payer_id is None):
-        raise ValidationError('An inviter must explicitly agree to pay when inviting the player.')
-    account = 'tribe' if payer == 'tribe' else 'personal'
-    wallets = _wallets(tournament, [payer_id]) if account == 'personal' else {}
-    if account == 'tribe' and target['treasury'] < fee:
-        raise ValidationError('Not enough TNB in the destination treasury.')
-    if account == 'personal' and wallets[payer_id].balance < fee:
-        raise ValidationError('Not enough TNB in the chosen payer wallet.')
-    # All of this runs within the outer action transaction. A later failure also
-    # rolls back payment, work cancellation, and the membership change together.
-    _pay(tournament, target, payer_id, account, fee, wallets, 'immigration')
-    tournament.system_revenue += fee
+    if old and tournament.status == 'active' and len(old['members']) == 1:
+        # A country awaiting its first election still needs a citizen at settlement.
+        raise ValidationError('The last citizen cannot leave an active country.')
     if old:
         _cancel_membership_work(tournament, old, applicant.pk)
         old['members'] = [member for member in old['members'] if member['id'] != applicant.pk]
@@ -411,19 +417,24 @@ def _join(tournament, application, target, now, user, data):
         _log(tournament, old['id'], applicant.pk, f'moved to {target["name"]}.')
         member_left(tournament, old, applicant.pk, now)
     _player(state, applicant)
-    target['members'].append({'id': applicant.pk, 'username': applicant.username})
+    member = {'id': applicant.pk, 'username': applicant.username}
+    invitation = _open_application(state, applicant.pk)
+    invited = invitation and invitation['kind'] == 'invitation' and invitation['tribe_id'] == target['id']
+    if tournament.status == 'active' and not invited:
+        member['has_asset_access'] = False
+    target['members'].append(member)
     TournamentParticipant.objects.get_or_create(tournament=tournament, user=applicant)
-    application['status'] = 'accepted'
-    application['payer'] = payer
-    application['fee'] = fee
-    if not fee:
-        paid = '.'
-    elif payer == 'personal':
-        paid = f' and paid the {fee:,} TNB immigration fee.'
-    else:
-        inviter = next((member['username'] for member in target['members'] if member['id'] == payer_id), 'The inviter')
-        paid = f'. {"The treasury" if payer == "tribe" else inviter} paid the {fee:,} TNB immigration fee.'
-    _log(tournament, target['id'], applicant.pk, f'joined {target["name"]}{paid}')
+    if tournament.status == 'upcoming':
+        if old:
+            old['shelter'] = len(old['members'])
+        target['shelter'] = len(target['members'])
+    if tournament.status == 'active' and target['leader_id'] is None:
+        open_extra_election(tournament, target, now)
+    for row in state['applications']:
+        if row['status'] == 'pending' and row['user_id'] == applicant.pk and row['kind'] == 'invitation':
+            row['status'] = 'accepted' if row['tribe_id'] == target['id'] else 'declined'
+            row['fee'] = 0
+    _log(tournament, target['id'], applicant.pk, f'joined {target["name"]}.')
 
 
 def membership_action(tournament, tribe, user, action, data, now):
@@ -445,8 +456,23 @@ def membership_action(tournament, tribe, user, action, data, now):
         election['votes'][str(user.pk)] = candidate_id
         # Never write candidate identities to the public activity log while voting.
         return True
-    if action in ('invite', 'apply_join'):
+    if action == 'join_country':
+        target = _find(state['tribes'], _integer(data, 'tribe_id'), 'Country')
+        _join(tournament, target, now, user)
+        return True
+    if action in ('apply_join', 'approve_join', 'reject_join', 'confirm_fee', 'cancel_application'):
+        # Sending a request under the old rules never authorized an instant move or cancellation of work.
+        raise ValidationError('Applications have ended. Refresh the page to join a country directly for free.')
+    if action == 'invite':
         _new_application(tournament, tribe, user, action, data, now)
+        return True
+    if action == 'grant_asset_access':
+        _leader(tribe, user.pk)
+        member = _find(tribe['members'], _integer(data, 'user_id'), 'Member')
+        if tournament.status != 'active' or member.get('has_asset_access', True):
+            raise ValidationError('This citizen already has access to shared assets.')
+        member.pop('has_asset_access')
+        _log(tournament, tribe['id'], user.pk, f'gave {member["username"]} access to shared assets and payouts.')
         return True
     if action == 'remove_member':
         member = removable_member(tribe, user, data, now)
@@ -489,8 +515,8 @@ def membership_action(tournament, tribe, user, action, data, now):
             raise ValidationError('The destination leader must respond to this application.')
         if action == 'cancel_application' and application['kind'] != 'application':
             raise ValidationError('Decline the invitation instead.')
-    if action in ('approve_join', 'accept_invite'):
-        _join(tournament, application, target, now, user, data)
+    if action == 'accept_invite':
+        _join(tournament, target, now, user)
     else:
         status = {'reject_join': 'rejected', 'decline_invite': 'declined', 'cancel_application': 'cancelled'}[action]
         application['status'] = status

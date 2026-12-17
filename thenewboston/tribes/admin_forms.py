@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from .countries import COUNTRIES
 from .images import MAX_COVER_BYTES, validate_cover_image
-from .models import Tournament, TournamentParticipant
+from .models import Tournament
 
 
 class TournamentCoverField(forms.ImageField):
@@ -31,10 +31,11 @@ class TournamentForm(forms.ModelForm):
 
     class Meta:
         model = Tournament
-        fields = ('title', 'cover_image', 'starts_at', 'ends_at', 'max_players', 'balance_settings')
+        fields = ('title', 'cover_image', 'starts_at', 'ends_at', 'balance_settings')
         help_texts = {
             'balance_settings': 'Optional JSON overrides for land_costs, settlement_seconds, election_count, '
             'election_seconds and overthrow_seconds. election_count includes the initial election. '
+            'With the default count of one, a second ballot opens at kickoff for active players. '
             'See tribes/API.md.',
         }
 
@@ -42,12 +43,11 @@ class TournamentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         zone = timezone.get_current_timezone_name()
         if 'starts_at' in self.fields:
-            self.fields['starts_at'].help_text = f'Enter the date and time in {zone}. Rosters lock at this time.'
+            self.fields[
+                'starts_at'
+            ].help_text = f'Enter the date and time in {zone}. Organizer assignments lock at this time.'
         if 'ends_at' in self.fields:
             self.fields['ends_at'].help_text += f' Dates and times use {zone}.'
-        if 'max_players' in self.fields:
-            self.fields['max_players'].min_value = 1
-            self.fields['max_players'].max_value = 10000
 
     def clean(self):
         data = super().clean()
@@ -58,19 +58,6 @@ class TournamentForm(forms.ModelForm):
             data['ends_at'] = data.get('ends_at') or starts_at + timedelta(days=7)
             if data['ends_at'] <= starts_at:
                 self.add_error('ends_at', 'The tournament must end after it starts.')
-        max_players = data.get('max_players')
-        if max_players is not None:
-            if max_players < 1:
-                self.add_error('max_players', 'Allow at least one player.')
-            elif max_players > 10000:
-                self.add_error('max_players', 'Allow at most 10,000 players.')
-            elif (
-                self.instance.pk
-                and max_players < TournamentParticipant.objects.filter(tournament=self.instance).count()
-            ):
-                self.add_error(
-                    'max_players', 'Remove enrolled players before lowering the limit below the current roster.'
-                )
         return data
 
 
@@ -85,7 +72,7 @@ class EnrollPlayerForm(forms.Form):
         label='Registered username',
         help_text='Enter an existing active account username. Matching is case-insensitive.',
     )
-    tribe_id = forms.ChoiceField(required=False, label='Real country')
+    tribe_id = forms.ChoiceField(required=False, label='Country')
 
     def __init__(self, *args, tournament, **kwargs):
         super().__init__(*args, **kwargs)
@@ -117,7 +104,7 @@ class CreateCountryForm(forms.Form):
 
 class AssignPlayerForm(forms.Form):
     user_id = forms.ChoiceField(label='Enrolled player')
-    tribe_id = forms.ChoiceField(required=False, label='Real country')
+    tribe_id = forms.ChoiceField(required=False, label='Country')
 
     def __init__(self, *args, tournament, participants, **kwargs):
         super().__init__(*args, **kwargs)

@@ -12,6 +12,8 @@ logger = logging.getLogger(__name__)
 
 # Decoding and resizing take up to about 12 bytes of memory per pixel, and the worker shares a small server with the API
 MAX_PIXELS = 12_000_000
+# A file this small loads fast enough the way it is
+MIN_FILE_SIZE = 10_000
 ORIENTATION_TAG = 0x0112
 RGB_MODES = {'P', 'RGB', 'RGBA'}
 RESIZABLE_MODES = {'L', 'LA', 'RGB', 'RGBA'}
@@ -44,7 +46,7 @@ def make_preview(data: bytes, *, max_size: int) -> Preview:
         is_animated = getattr(image, 'is_animated', False) and image.format != 'MPO'
         # Pillow clips grayscale of more than 8 bits per pixel to white instead of scaling it
         is_deep_grayscale = image.mode.startswith(('F', 'I'))
-        if is_animated or is_deep_grayscale or is_too_large:
+        if is_animated or is_deep_grayscale or is_too_large or len(data) < MIN_FILE_SIZE:
             return Preview(file=None, height=height, width=width)
 
         # The preview is in RGB, so a profile for any other color space (such as CMYK) would distort it
@@ -74,7 +76,7 @@ def _read(image) -> bytes | None:
         return None
 
 
-def refresh_previews(queryset, *, image_field: str, limit: int, max_size: int, preview_field: str, save_size=False):
+def refresh_previews(queryset, *, image_field: str, limit: int, max_size: int, preview_field: str):
     """
     Make the previews that are missing or were made from a file that has been replaced since, newest rows first.
 
@@ -111,16 +113,14 @@ def refresh_previews(queryset, *, image_field: str, limit: int, max_size: int, p
             logger.warning('Unable to make a preview of %s', image.name, exc_info=True)
             continue
 
-        values = {'height': preview.height, 'width': preview.width} if save_size else {}
-        if preview.file:
-            field = instance._meta.get_field(preview_field)
-            try:
-                name = field.generate_filename(instance, preview.file.name)
-                values[preview_field] = field.storage.save(name, preview.file)
-            except Exception:
-                logger.warning('Unable to store a preview of %s', image.name, exc_info=True)
-                current.update(**{source_field: ''})
-                return
+        if not preview.file:
+            continue
 
-        if values:
-            current.update(**values)
+        field = instance._meta.get_field(preview_field)
+        try:
+            name = field.storage.save(field.generate_filename(instance, preview.file.name), preview.file)
+        except Exception:
+            logger.warning('Unable to store a preview of %s', image.name, exc_info=True)
+            current.update(**{source_field: ''})
+            return
+        current.update(**{preview_field: name})

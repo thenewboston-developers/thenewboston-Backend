@@ -1169,7 +1169,8 @@ def test_a_new_elected_leader_controls_existing_weapons_without_a_final_battle(c
         [unit] = services.get_state(game['alice'], game['tournament'].pk)['units']
         assert unit['controller_id'] == game['alice'].pk
         tournament = fresh(game)
-        tournament.state['tribes'][0]['elections'].append(
+        # Move the existing second election forward so there is no extra ballot at the end.
+        tournament.state['tribes'][0]['elections'][1].update(
             {
                 'id': 2,
                 'opens_at': (game['start'] + timedelta(minutes=20)).isoformat(),

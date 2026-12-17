@@ -27,7 +27,10 @@ def country_game(bucky_tnb_wallet, dmitry_tnb_wallet, monkeypatch):
     )
     admin = baker.make('users.User', is_staff=True, is_superuser=True)
     start = timezone.now() + timedelta(hours=1)
-    tournament = services.create_tournament(title='Countries', starts_at=start, max_players=100, actor=admin)
+    # Run these economy and member-removal scenarios between elections.
+    tournament = services.create_tournament(
+        title='Countries', starts_at=start, actor=admin, balance_settings={'election_count': 2, 'election_seconds': 60}
+    )
     alice, bob = bucky_tnb_wallet.owner, dmitry_tnb_wallet.owner
     services.create_country(tournament.pk, country_code='US', actor=admin)
     services.create_country(tournament.pk, country_code='IN', actor=admin)

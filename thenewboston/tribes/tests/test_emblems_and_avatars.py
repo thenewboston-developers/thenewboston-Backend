@@ -155,9 +155,17 @@ def test_players_carry_their_current_avatar_and_tnb(tribes_game):
         wallet.refresh_from_db()
     held = {wallet.owner_id: wallet.balance for wallet in (game['alice_wallet'], game['bob_wallet'])}
     assert own['members'] == [
-        {'id': alice.pk, 'username': 'bucky', 'avatar': f'{MEDIA}images/alice.png', 'wallet_balance': held[alice.pk]}
+        {
+            'id': alice.pk,
+            'username': 'bucky',
+            'avatar': f'{MEDIA}images/alice.png',
+            'wallet_balance': held[alice.pk],
+            'has_asset_access': True,
+        }
     ]
-    assert rival['members'] == [{'id': bob.pk, 'username': 'dmitry', 'avatar': None, 'wallet_balance': held[bob.pk]}]
+    assert rival['members'] == [
+        {'id': bob.pk, 'username': 'dmitry', 'avatar': None, 'wallet_balance': held[bob.pk], 'has_asset_access': True}
+    ]
     assert state['viewer']['avatar'] == f'{MEDIA}images/alice.png'
     assert [(m['username'], m['avatar']) for m in state['messages']] == [
         ('bucky', f'{MEDIA}images/alice.png'),

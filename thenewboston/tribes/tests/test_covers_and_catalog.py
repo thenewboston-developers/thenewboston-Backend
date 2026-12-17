@@ -235,7 +235,7 @@ def test_cover_services_enforce_permissions_and_cutoff(cover_admin, cover_tourna
     )  # Admin redirects non-staff to its login.
 
 
-def test_invalid_service_upload_and_capacity_do_not_replace_existing_cover(cover_admin, cover_tournament):
+def test_invalid_service_upload_and_dates_do_not_replace_existing_cover(cover_admin, cover_tournament):
     _, actor = cover_admin
     tournament = cover_tournament
     values = {'title': tournament.title, 'starts_at': tournament.starts_at, 'max_players': tournament.max_players}
@@ -247,9 +247,9 @@ def test_invalid_service_upload_and_capacity_do_not_replace_existing_cover(cover
         )
     for _ in range(2):
         services.add_participant(tournament.pk, baker.make('users.User').pk, actor=actor)
-    with pytest.raises(ActionValidationError, match='Capacity'):
+    with pytest.raises(ActionValidationError):
         services.update_tournament(
-            tournament.pk, actor=actor, cover_image=image_upload(), **{**values, 'max_players': 1}
+            tournament.pk, actor=actor, cover_image=image_upload(), **{**values, 'ends_at': tournament.starts_at}
         )
     tournament.refresh_from_db()
     assert tournament.cover_image.name == original
