@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from django.db import close_old_connections, connections, transaction
 
+from thenewboston.tribes import services
 from thenewboston.tribes.models import ActionReceipt
 from thenewboston.tribes.tests.test_integrity import (
     action,
@@ -41,6 +42,36 @@ def post_as(user, tournament, action_name, *, request_id=None, **fields):
         format='json',
     )
     return response.status_code, response.data
+
+
+def test_state_and_plot_can_render_the_same_country_concurrently(active_game, monkeypatch):
+    game = active_game
+    tournament = game['tournament']
+    plot = next(p for p in tournament.state['plots'] if p['tribe_id'] == game['alice_tribe'])
+    rendering = Barrier(2)
+
+    def overlap(function):
+        def render(*args, **kwargs):
+            # Both reads must release the tournament lock before calculating resource previews.
+            assert not transaction.get_connection().in_atomic_block
+            rendering.wait(timeout=10)
+            return function(*args, **kwargs)
+
+        return render
+
+    monkeypatch.setattr(services, '_gathering', overlap(services._gathering))
+    monkeypatch.setattr(services, '_supplies', overlap(services._supplies))
+
+    def read_plot():
+        response = client_for(game['alice_wallet'].owner).get(
+            f'/api/tribes/plots/{plot["id"]}', {'tournament_id': tournament.pk}
+        )
+        assert response.status_code == 200
+        return response.data
+
+    state, details = race(lambda: snapshot(game['alice'], tournament), read_plot)
+    summary = next(p for p in state['plots'] if p['id'] == plot['id'])
+    assert set(summary['gathering']) == {s['resource'] for s in details['supplies']}
 
 
 def test_duplicate_simultaneous_deposits_charge_once(active_game):
