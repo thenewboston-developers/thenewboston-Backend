@@ -1,13 +1,40 @@
+from time import monotonic
+
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
 from thenewboston.general.consumers import AuthenticatedUserConsumer
 from thenewboston.general.enums import MessageType
+from thenewboston.users import presence
 
 from ..models import Notification
 
 
 class NotificationConsumer(AuthenticatedUserConsumer):
+    presence_connection = None
+
+    def connect(self):
+        super().connect()
+        user = self.scope['user']
+        # Even during a compatibility rollout, only a verified owner can announce their presence.
+        if self.group_name and user.is_authenticated and str(user.pk) == self.user_id:
+            self.presence_connection = f'{user.pk}:{self.channel_name}'
+            self.refresh_presence()
+
+    def disconnect(self, close_code):
+        if self.presence_connection:
+            presence.disconnect(self.presence_connection)
+        super().disconnect(close_code)
+
+    def receive_json(self, content, **kwargs):
+        if self.presence_connection and content == {'type': 'heartbeat'} and monotonic() >= self.next_heartbeat:
+            self.refresh_presence()
+
+    def refresh_presence(self):
+        # Ignore bursts from a single socket so they cannot flood Redis.
+        self.next_heartbeat = monotonic() + 10
+        presence.heartbeat(self.presence_connection)
+
     def create_notification(self, event):
         """
         Send notification creation details to the client. The event is expected to contain the 'payload' with

@@ -15,6 +15,14 @@ from ..validators import username_validator
 User = get_user_model()
 
 
+class UserDirectorySerializer(BaseModelSerializer):
+    is_online = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = ('id', 'username', 'avatar', 'is_online')
+
+
 class UserDiscoverySerializer(BaseModelSerializer):
     class Meta:
         model = User

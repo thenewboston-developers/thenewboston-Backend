@@ -54,6 +54,23 @@ class TestPostFilters:
         assert [post['id'] for post in second.data['results']] == [regular.id]
         assert second.data['next'] is None
 
+    def test_feed_loads_history_and_catches_up_without_gaps_or_transfers(self, api_client, feed_posts, bucky):
+        regular, _, tipped, _ = feed_posts
+        newer = baker.make(Post, owner=bucky, content='Newer')
+        newest = baker.make(Post, owner=bucky, content='Newest')
+
+        def get_page(**cursor):
+            response = api_client.get('/api/posts', {'is_transfer': 'false', 'page_size': 1, **cursor})
+            assert response.status_code == 200
+            return [post['id'] for post in response.data['results']]
+
+        assert get_page(before_id=newer.id) == [tipped.id]
+        assert get_page(before_id=tipped.id) == [regular.id]
+        assert get_page(after_id=tipped.id) == [newer.id]
+        assert get_page(after_id=newer.id) == [newest.id]
+        assert get_page(after_id=newest.id) == []
+        assert get_page(after_id=0) == [regular.id]
+
     @pytest.mark.parametrize('filter_name', ['owner', 'user'])
     def test_profile_filters_keep_transfers_unless_explicitly_excluded(
         self, api_client, bucky, feed_posts, filter_name
