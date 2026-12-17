@@ -3377,12 +3377,12 @@ def _serialize(tournament, user, request=None):
 
 def _with_resources(tournament, snapshot):
     """Compute terrain and production previews from the captured world, without further database reads."""
+    now = snapshot.pop('captured_at')
     viewer = snapshot['viewer']
     own_id = viewer['tribe_id'] if viewer else None
     gathering = {}
     if own_id is not None:
         own = _find(snapshot['tribes'], own_id, 'Country')
-        now = parse_datetime(snapshot['server_time'])
         groups = _harvest_groups(tournament, now, read_only=True)
         gathering = _gathering(tournament, own, viewer['id'], now, groups)
         own['output'] = _output(tournament, own, groups)
@@ -3391,6 +3391,8 @@ def _with_resources(tournament, snapshot):
         plot['resources'] = world.resources(tournament, plot)
         if plot['id'] in gathering:
             plot['gathering'] = gathering[plot['id']]
+    # The client calibrates its countdowns at receipt. Exclude time spent computing previews.
+    snapshot['server_time'] = timezone.now().isoformat()
     return snapshot
 
 
@@ -3524,7 +3526,7 @@ def _state_snapshot(tournament, user, request):
         game_catalog = {**game_catalog, 'work_reach': None, 'tile_yield': None}
     return {
         'tournament': tournament_summary(tournament, user, request),
-        'server_time': now.isoformat(),
+        'captured_at': now,
         'catalog': game_catalog,
         'viewer': viewer,
         'tribes': state['tribes'],
