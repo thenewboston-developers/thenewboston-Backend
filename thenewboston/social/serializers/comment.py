@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from thenewboston.currencies.serializers.currency import CurrencyTinySerializer
 from thenewboston.general.utils.transfers import transfer_coins
-from thenewboston.users.serializers.user import UserReadSerializer
+from thenewboston.users.serializers.user import UserReadSerializer, UserWithThumbnailSerializer
 from thenewboston.wallets.models import Wallet
 
 from ..models import Comment
@@ -11,7 +11,7 @@ from ..utils.mentions import sync_mentioned_users
 
 
 class CommentReadSerializer(serializers.ModelSerializer):
-    owner = UserReadSerializer(read_only=True)
+    owner = UserWithThumbnailSerializer(read_only=True)
     price_currency = CurrencyTinySerializer(read_only=True)
     mentioned_users = UserReadSerializer(many=True, read_only=True)
 

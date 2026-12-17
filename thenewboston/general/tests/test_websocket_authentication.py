@@ -38,6 +38,7 @@ PUBLIC_PATHS = (
     '/ws/connect-five/chat/1',
     '/ws/connect-five/public',
     '/ws/exchange-orders',
+    '/ws/feed',
     '/ws/frontend-deployments',
     '/ws/trades',
 )

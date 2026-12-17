@@ -15,6 +15,7 @@ from thenewboston.users.serializers.user import UserReadSerializer
 from ..pagination import CommentPagination
 from ..serializers.comment import CommentReadSerializer, CommentUpdateSerializer, CommentWriteSerializer
 from ..utils.images import get_post_image_thumbnail
+from ..utils.live import stream_comment
 from ..utils.mentions import notify_mentioned_users_in_comment
 from ..utils.querysets import get_comment_read_queryset
 
@@ -32,6 +33,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         comment = get_comment_read_queryset().select_related('post__owner').get(pk=comment.pk)
         safely_record(record_comment_created, comment)
         read_serializer = CommentReadSerializer(comment, context={'request': request})
+        stream_comment(comment=comment, comment_data=read_serializer.data, is_new=True)
 
         if new_mentions:
             transaction.on_commit(
@@ -87,7 +89,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         comment = serializer.save()
 
         new_mentions = getattr(comment, '_new_mention_ids', None)
-        comment = get_comment_read_queryset().get(pk=comment.pk)
+        comment = get_comment_read_queryset().select_related('post').get(pk=comment.pk)
         if new_mentions:
             transaction.on_commit(
                 lambda comment=comment, new_mentions=new_mentions: notify_mentioned_users_in_comment(
@@ -96,5 +98,6 @@ class CommentViewSet(viewsets.ModelViewSet):
             )
 
         read_serializer = CommentReadSerializer(comment, context={'request': request})
+        stream_comment(comment=comment, comment_data=read_serializer.data, is_new=False)
 
         return Response(read_serializer.data)

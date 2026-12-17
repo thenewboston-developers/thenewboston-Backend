@@ -26,13 +26,17 @@ class UserDirectoryThrottle(UserRateThrottle):
 @permission_classes([AllowAny])
 @throttle_classes([UserDirectoryThrottle])
 def user_directory(request):
-    """Show all active accounts, with connected users first across the entire directory."""
+    """Show all active accounts, with connected users first. With `?online=true`, show only the connected ones."""
     online_ids = online_user_ids()
     # The first directory request can arrive before this browser's socket connects.
     if request.user.is_authenticated and request.user.is_active:
         online_ids.add(request.user.pk)
     online = Q(pk__in=online_ids)
-    users = User.objects.filter(is_active=True).only('id', 'username', 'avatar')
+    users = User.objects.filter(is_active=True).only(
+        'id', 'username', 'avatar', 'avatar_thumbnail', 'avatar_thumbnail_source'
+    )
+    if request.query_params.get('online') == 'true':
+        users = users.filter(online)
     ordered = users.annotate(is_online=online).order_by('-is_online', Lower('username'), 'pk')
     paginator = UserDirectoryPagination()
     page = paginator.paginate_queryset(ordered, request)

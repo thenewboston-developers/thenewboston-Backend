@@ -23,6 +23,7 @@ app = Celery(
         'thenewboston.reversi.tasks',
         'thenewboston.social.tasks',
         'thenewboston.tribes.tasks',
+        'thenewboston.users.tasks',
         'thenewboston.video_poker.tasks',
     ],
 )

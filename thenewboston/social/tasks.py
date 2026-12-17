@@ -1,38 +1,27 @@
 import logging
 from datetime import timedelta
-from io import BytesIO
-from uuid import uuid4
 
-from django.core.files.base import ContentFile
 from django.db.models import Q
 from django.utils import timezone
-from PIL import Image, ImageOps
 
+from thenewboston.general.utils.previews import make_preview
 from thenewboston.project.celery import app
 
-from .constants import UNATTACHED_POST_IMAGE_LIFETIME
+from .constants import POST_IMAGE_PREVIEW_SIZE, UNATTACHED_POST_IMAGE_LIFETIME
 from .models import PostImage
 
 logger = logging.getLogger(__name__)
 
 
 def _prepare_preview(row):
-    with row.image.open('rb') as source, Image.open(source) as image:
-        width, height = image.size
-        if image.getexif().get(274) in {5, 6, 7, 8}:
-            width, height = height, width
-        # Keep animation and transparency intact. Avoid decoding very large originals on the shared worker.
-        if max(width, height) > 960 and width * height <= 24_000_000 and not getattr(image, 'is_animated', False):
-            image.thumbnail((960, 960), Image.Resampling.LANCZOS)
-            preview = ImageOps.exif_transpose(image)
-            output = BytesIO()
-            preview.save(output, 'WEBP', quality=82, method=3)
-            if output.tell() < source.size:
-                row.thumbnail.save(f'{uuid4()}.webp', ContentFile(output.getvalue()), save=False)
+    with row.image.open('rb') as source:
+        preview = make_preview(source.read(), max_size=POST_IMAGE_PREVIEW_SIZE)
+    if preview.file:
+        row.thumbnail.save(preview.file.name, preview.file, save=False)
 
     # A post may have changed or disappeared while the worker was reading the original from storage.
     saved = PostImage.objects.filter(pk=row.pk, image=row.image.name, width__isnull=True).update(
-        width=width, height=height, thumbnail=row.thumbnail.name, preview_retry_at=None
+        width=preview.width, height=preview.height, thumbnail=row.thumbnail.name, preview_retry_at=None
     )
     if not saved:
         row.discard_preview()

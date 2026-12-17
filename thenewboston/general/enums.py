@@ -2,15 +2,22 @@ from enum import Enum
 
 
 class MessageType(Enum):
+    CREATE_COMMENT = 'create.comment'
     CREATE_EXCHANGE_ORDER = 'create.exchange_order'
     CREATE_CONNECT_FIVE_CHAT_MESSAGE = 'create.connect_five_chat_message'
     CREATE_NOTIFICATION = 'create.notification'
+    CREATE_POST = 'create.post'
     CREATE_TRADE = 'create.trade'
+    DELETE_COMMENT = 'delete.comment'
     DELETE_NOTIFICATION = 'delete.notification'
+    DELETE_POST = 'delete.post'
+    UPDATE_COMMENT = 'update.comment'
     UPDATE_CONNECT_FIVE_CHALLENGE = 'update.connect_five_challenge'
     UPDATE_CONNECT_FIVE_MATCH = 'update.connect_five_match'
     UPDATE_EXCHANGE_ORDER = 'update.exchange_order'
     UPDATE_FRONTEND_DEPLOYMENT = 'update.frontend_deployment'
+    UPDATE_POST = 'update.post'
+    UPDATE_POST_LIKES = 'update.post_likes'
     UPDATE_WALLET = 'update.wallet'
 
 
