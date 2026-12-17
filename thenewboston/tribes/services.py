@@ -526,8 +526,12 @@ def activity_page(user, tournament_id, before=None, request=None):
     tribe = _tribe(tournament.state, user.pk, required=False)
     if tribe is None:
         raise PermissionDenied('A country’s record is private to its citizens.')
+    return _country_activity(tournament, tribe['id'], before, request)
+
+
+def _country_activity(tournament, tribe_id, before=None, request=None):
     query = (
-        tournament.activity.filter(tribe_id=tribe['id'], pk__gte=tournament.state.get('activity_start_id', 0))
+        tournament.activity.filter(tribe_id=tribe_id, pk__gte=tournament.state.get('activity_start_id', 0))
         .select_related('user')
         .order_by('-id')
     )
@@ -3407,6 +3411,32 @@ def _recent_jobs(jobs):
 
 
 def _serialize(tournament, user, request=None):
+    return _with_resources(tournament, _state_snapshot(tournament, user, request))
+
+
+def _with_resources(tournament, snapshot):
+    """Compute terrain and production previews from the captured world, without further database reads."""
+    now = snapshot.pop('captured_at')
+    viewer = snapshot['viewer']
+    own_id = viewer['tribe_id'] if viewer else None
+    gathering = {}
+    if own_id is not None:
+        own = _find(snapshot['tribes'], own_id, 'Country')
+        groups = _harvest_groups(tournament, now, read_only=True)
+        gathering = _gathering(tournament, own, viewer['id'], now, groups)
+        own['output'] = _output(tournament, own, groups)
+    for plot in snapshot['plots']:
+        # Terrain and geographic resource types are public, including unclaimed producer regions.
+        plot['resources'] = world.resources(tournament, plot)
+        if plot['id'] in gathering:
+            plot['gathering'] = gathering[plot['id']]
+    # The client calibrates its countdowns at receipt. Exclude time spent computing previews.
+    snapshot['server_time'] = timezone.now().isoformat()
+    return snapshot
+
+
+def _state_snapshot(tournament, user, request):
+    """Read the world rows, balances, membership and messages while the tournament is still locked."""
     from .membership import fee_account, immigration_fee, public_elections, wallet_balances
     from .overthrow import public_overthrows, wait_until
 
@@ -3415,9 +3445,6 @@ def _serialize(tournament, user, request=None):
     own = _tribe(state, user_id, required=False)
     own_id = own['id'] if own else None
     now = timezone.now()
-    # Everything that draws on the ground right now, worked out once for all that is told about it
-    groups = _harvest_groups(tournament, now, read_only=True) if own else {}
-    gathering = _gathering(tournament, own, user_id, now, groups) if own else {}
     wait = wait_until(tournament, own, user_id) if own else None
     people = [m for t in state['tribes'] for m in t['members']]
     avatars = _avatars([m['id'] for m in people] + [user_id], request)
@@ -3442,7 +3469,7 @@ def _serialize(tournament, user, request=None):
         # The capital is chosen at kickoff. Where a country's town stands is no secret: its plots show their buildings.
         tribe.setdefault('capital_id', None)
         tribe['sites'] = _sites(tournament, tribe) if tribe['id'] == own_id else None
-        tribe['output'] = _output(tournament, tribe, groups) if tribe['id'] == own_id else None
+        tribe['output'] = None
         tribe['orders'] = _orders(tournament, tribe) if tribe['id'] == own_id else None
         tribe['emblem_image'] = _media_url(tribe.get('emblem_image'), request)
         tribe.pop('food_fraction', None)
@@ -3458,10 +3485,6 @@ def _serialize(tournament, user, request=None):
         plot['claim_costs'] = claim_costs.copy()
         plot['price'] = balance['land_costs']['tnb']
         plot['settlement_seconds'] = balance['settlement_seconds']
-        # Terrain and geographic resource types are public, including unclaimed producer regions.
-        plot['resources'] = world.resources(tournament, plot)
-        if own_id is not None and plot['tribe_id'] == own_id:
-            plot['gathering'] = gathering[plot['id']]
     for plot, row, entity in _entities(tournament):
         plots[plot['id']]['buildings'].append(entity['item'])
     for job in state['jobs']:
@@ -3538,7 +3561,7 @@ def _serialize(tournament, user, request=None):
     # A pinned message can be older than the latest messages, so the pinned ones travel on their own as well
     pinned = [m for m in conversations if m.get('pinned')]
     message_avatars = _avatars([m['user_id'] for m in [*messages, *pinned]], request)
-    activity = activity_page(user, tournament.pk, request=request)['results'] if own else []
+    activity = _country_activity(tournament, own_id, request=request)['results'] if own else []
     game_catalog = catalog(balance)
     if not world.natural(tournament):
         # In a tournament that began before tiles were counted, a building makes the same wherever on its ground it
@@ -3546,7 +3569,7 @@ def _serialize(tournament, user, request=None):
         game_catalog = {**game_catalog, 'work_reach': None, 'tile_yield': None}
     return {
         'tournament': tournament_summary(tournament, user, request),
-        'server_time': timezone.now().isoformat(),
+        'captured_at': now,
         'catalog': game_catalog,
         'viewer': viewer,
         'tribes': state['tribes'],
@@ -3698,39 +3721,42 @@ def _orders(tournament, tribe):
     ]
 
 
-@transaction.atomic
 def get_state(user=None, tournament_id=None, request=None):
     from .accounting import TribesMaintenance, processing_enabled
 
-    if not processing_enabled():
-        raise TribesMaintenance()
-    if tournament_id is None:
-        raise ValidationError({'tournament_id': 'Select a tournament.'})
-    try:
-        tournament_id = int(tournament_id)
-    except (ValueError, TypeError):
-        raise ValidationError('Enter a valid tournament ID.')
-    tournament = advance_tournament(tournament_id)
-    if tournament.gameplay_retired_at:
-        raise NotFound('This tournament’s gameplay has been retired; its accounting records are retained.')
-    return _serialize(tournament, user, request)
+    with transaction.atomic():
+        if not processing_enabled():
+            raise TribesMaintenance()
+        if tournament_id is None:
+            raise ValidationError({'tournament_id': 'Select a tournament.'})
+        try:
+            tournament_id = int(tournament_id)
+        except (ValueError, TypeError):
+            raise ValidationError('Enter a valid tournament ID.')
+        tournament = advance_tournament(tournament_id)
+        if tournament.gameplay_retired_at:
+            raise NotFound('This tournament’s gameplay has been retired; its accounting records are retained.')
+        snapshot = _state_snapshot(tournament, user, request)
+    return _with_resources(tournament, snapshot)
 
 
-@transaction.atomic
 def get_plot(user, tournament_id, plot_id, request=None):
     from .accounting import TribesMaintenance, processing_enabled
 
-    if not processing_enabled():
-        raise TribesMaintenance()
-    tournament = advance_tournament(tournament_id)
-    if tournament.gameplay_retired_at:
-        raise NotFound('This tournament’s gameplay has been retired.')
-    plot = _find(tournament.state['plots'], plot_id, 'Plot')
+    with transaction.atomic():
+        if not processing_enabled():
+            raise TribesMaintenance()
+        tournament = advance_tournament(tournament_id)
+        if tournament.gameplay_retired_at:
+            raise NotFound('This tournament’s gameplay has been retired.')
+        plot = _find(tournament.state['plots'], plot_id, 'Plot')
+        # Capture all plots together. Hauling and production can depend on neighbouring plots.
+        row = _world_rows(tournament).get(plot_id)
+        now = timezone.now()
     user_id = user.pk if user is not None and user.is_authenticated else None
     tribe = _tribe(tournament.state, user_id, required=False)
     own = tribe is not None and plot['tribe_id'] == tribe['id']
     tiles, _ = world.layout(tournament, plot)
-    row = _world_rows(tournament).get(plot_id)
     buildings = [world.public_building(tournament, plot, e, row, own) for e in row.buildings] if row else []
     areas = _haul_areas(tournament).get(tribe['id'], ()) if own else ()
     if own and row:
@@ -3747,7 +3773,7 @@ def get_plot(user, tournament_id, plot_id, request=None):
         'tiles': [{k: v for k, v in tile.items() if k != 'resource'} for tile in tiles],
         'buildings': buildings,
         # What lies in the ground is told to the citizens of the country that holds the plot, and to nobody else
-        'supplies': _supplies(tournament, plot, timezone.now()) if own else None,
+        'supplies': _supplies(tournament, plot, now) if own else None,
         # The parts of the plot the country's wagons reach, from yards on it and on the plots next to it
         'hauling': _hauling(plot, areas) if own else None,
         # How many tiles past its walls a production building works, where buildings work the tiles around them

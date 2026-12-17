@@ -49,16 +49,17 @@ class AdjustableTimestampsModel(TrackerMixin, CustomModel):
             return
 
         adjusted_moment = trade_at + MIN_TIME_INCREMENT
-        # In most cases we will not make changes to timestamps, because orders probably come after trade has started
+        # Crossing a trade boundary is expected. Log the old value before adjusting it and avoid
+        # formatting the instance, which can include wallet owners and balances.
         if was_adding and self.created_date < adjusted_moment:
+            logger.info('Adjusting %s.created_date from %s to %s', self._meta.label, self.created_date, adjusted_moment)
             self.created_date = adjusted_moment
-            # It is not really a warning, but we use it to track what happens in real world
-            logger.warning('Adjusting created_date from %s to %s for %s', self.created_date, adjusted_moment, self)
 
         if (was_adding or had_changes) and self.modified_date < adjusted_moment:
+            logger.info(
+                'Adjusting %s.modified_date from %s to %s', self._meta.label, self.modified_date, adjusted_moment
+            )
             self.modified_date = adjusted_moment
-            # It is not really a warning, but we use it to track what happens in real world
-            logger.warning('Adjusting modified_date from %s to %s for %s', self.modified_date, adjusted_moment, self)
 
     def save(self, *args, should_adjust_timestamps=True, **kwargs):
         if self.has_changes() and not self.has_changed('modified_date'):  # allow explicit modified_date
