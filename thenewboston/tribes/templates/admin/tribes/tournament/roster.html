@@ -15,14 +15,14 @@
     <p><a href="{{ change_url }}">Tournament settings</a> &middot;
       <a href="{% url 'admin:tribes_tournament_history' tournament.pk %}">Admin history</a></p>
     <div class="module">
-      <h2>{{ participant_count }} / {{ tournament.max_players }} players enrolled</h2>
+      <h2>{{ participant_count }} players enrolled</h2>
       <p>Starts {{ tournament.starts_at|date:"M j, Y, g:i A" }}. Ends {{ tournament.ends_at|date:"M j, Y, g:i A" }}. All times use <strong>{{ timezone_name }}</strong>. Status: {{ tournament.status }}.</p>
       {% if is_locked %}
         <p><strong>This tournament has started. Starting assignments are locked. Players manage membership and elect leaders in the game.</strong></p>
       {% elif can_manage %}
-        <p>Add country templates, then enroll registered players in their real country. Starting citizens join free, and each has a house from kickoff.</p>
-        <p>Players elect their first leader before kickoff; administrators do not appoint leaders. Each later citizen needs a free house and an immigration payment.</p>
-        <p>A country with no players at kickoff is left out of the tournament, because nobody could join it without a leader.</p>
+        <p>Add country templates. Any signed-in player can join a country free before kickoff and during play. You can also place starting citizens here.</p>
+        <p>Citizens can vote as soon as they join during an open election. The first election closes at kickoff.</p>
+        <p>Countries stay open even with no citizens at kickoff. Neither houses nor tournament size limit membership.</p>
       {% else %}
         <p>You have read-only access to this tournament.</p>
       {% endif %}
@@ -35,7 +35,7 @@
           {% for tribe in tribes %}
             <tr>
               <td>{{ tribe.name }}</td><td>{{ tribe.leader_name }}</td>
-              <td>{{ tribe.members|length }}{% if not tribe.members and not is_locked %} (left out at kickoff unless you assign players){% endif %}</td>
+              <td>{{ tribe.members|length }}</td>
               <td>{% for member in tribe.members %}{{ member.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
             </tr>
           {% empty %}<tr><td colspan="4">No countries yet. Choose the first country template below.</td></tr>{% endfor %}
@@ -44,7 +44,7 @@
     </div>
     <div class="module">
       <h2>Enrolled and unassigned ({{ unassigned|length }})</h2>
-      {% if unassigned and not is_locked %}<p><strong>Assign these players before the start. Starting assignments close at kickoff; later joins need leader approval and an immigration payment.</strong></p>{% endif %}
+      {% if unassigned and not is_locked %}<p><strong>These players can choose a country themselves, even after kickoff.</strong></p>{% endif %}
       <ul>{% for user in unassigned %}<li>{{ user.username }}</li>{% empty %}<li>No unassigned players.</li>{% endfor %}</ul>
     </div>
     {% if can_manage %}

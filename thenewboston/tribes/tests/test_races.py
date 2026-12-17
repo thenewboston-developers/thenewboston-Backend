@@ -186,28 +186,25 @@ def test_different_tournaments_cannot_spend_the_same_wallet_balance(active_game)
     assert game['tournament'].total_deposited + second.total_deposited == 600
 
 
-def test_concurrent_admission_cannot_exceed_capacity(tribes_game):
+def test_concurrent_joins_ignore_a_legacy_limit_and_never_duplicate_membership(tribes_game):
     from model_bakery import baker
-    from rest_framework.exceptions import ValidationError
-
-    from thenewboston.tribes.services import add_participant, update_tournament
 
     game = tribes_game
     tournament = game['tournament']
-    update_tournament(
-        tournament.pk, title=tournament.title, starts_at=tournament.starts_at, max_players=3, actor=game['admin']
-    )
-    users = [baker.make('users.User') for _ in range(2)]
+    tournament.max_players = 2
+    tournament.save(update_fields=['max_players'])
+    first, second = baker.make('users.User', is_active=True, _quantity=2)
 
-    def admit(user):
-        try:
-            add_participant(tournament.pk, user.pk, actor=game['admin'])
-            return True
-        except ValidationError:
-            return False
+    def admit(user, country):
+        return post_as(user, tournament, 'join_country', tribe_id=country)[0]
 
-    assert sorted(race(*[lambda user=user: admit(user) for user in users])) == [False, True]
-    assert tournament.participants.count() == 3
+    assert race(lambda: admit(first, game['alice_tribe']), lambda: admit(second, game['alice_tribe'])) == [200, 200]
+    assert tournament.participants.count() == 4
+    third = baker.make('users.User', is_active=True)
+    assert race(lambda: admit(third, game['alice_tribe']), lambda: admit(third, game['bob_tribe'])) == [200, 200]
+    tournament.refresh_from_db()
+    assert tournament.participants.count() == 5
+    assert sum(m['id'] == third.pk for t in tournament.state['tribes'] for m in t['members']) == 1
 
 
 def test_parallel_tournament_settlement_refunds_shared_wallets_once(active_game):

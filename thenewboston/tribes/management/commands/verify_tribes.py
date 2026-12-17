@@ -20,8 +20,6 @@ def verify_tournament(tournament):
         return reserve
     state = tournament.state
     participants = set(tournament.participants.values_list('user_id', flat=True))
-    if len(participants) > tournament.max_players:
-        raise CommandError(f'Tournament {tournament.pk}: roster exceeds capacity.')
     seen = set()
     for country in state.get('tribes', []):
         members = [member['id'] for member in country['members']]
@@ -31,8 +29,6 @@ def verify_tournament(tournament):
             raise CommandError(f'Tournament {tournament.pk}: unenrolled country member.')
         if country.get('leader_id') is not None and country['leader_id'] not in members:
             raise CommandError(f'Tournament {tournament.pk}: leader is not a country member.')
-        if 'shelter' in country and len(members) > country['shelter']:
-            raise CommandError(f'Tournament {tournament.pk}: more citizens than houses.')
         seen.update(members)
     for listing in state.get('listings', []):
         if listing['quantity'] < 0 or listing['price'] <= 0:

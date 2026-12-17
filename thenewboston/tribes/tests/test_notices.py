@@ -17,7 +17,7 @@ from thenewboston.tribes.accounting_models import TribesControl
 from thenewboston.wallets.models import Wallet
 
 from .test_country_economy import act as work, add_citizen, fresh, land, resource_plot, seed_goods
-from .test_election_lifecycle import act, build_indian_house
+from .test_election_lifecycle import act
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -208,65 +208,24 @@ def test_the_result_of_an_election_takes_the_place_of_the_call_to_vote(election_
 # Requests to join
 
 
-def test_an_application_reaches_the_leader_and_its_answer_reaches_the_applicant(election_game, streamed):
+def test_joining_notifies_the_new_citizen_of_the_open_vote(election_game):
     game = election_game
-    build_indian_house(game)
-    # The applicant pays the immigration fee
-    baker.make('wallets.Wallet', balance=100, currency=game['alice_wallet'].currency, owner=game['carol'])
-    with freeze_time(APPLYING(game)):
-        application = act(game, game['carol'], 'apply_join', tribe_id=game['india'], payer='personal')['applications'][
-            -1
-        ]
-        [received] = told(game['bob'], 'APPLICATION_RECEIVED')
-        assert received.payload == payload(
-            game,
-            'APPLICATION_RECEIVED',
-            INDIA,
-            application_id=application['id'],
-            applicant=person(game['carol']),
-            status='pending',
-        )
-        assert not received.is_read
-        assert told(game['carol'], 'APPLICATION_ANSWERED') == []
-
-        act(game, game['bob'], 'approve_join', application_id=application['id'])
-        [answer] = told(game['carol'], 'APPLICATION_ANSWERED')
-        assert answer.payload == payload(
-            game,
-            'APPLICATION_ANSWERED',
-            INDIA,
-            application_id=application['id'],
-            leader=person(game['bob']),
-            status='accepted',
-        )
-        # What waited for the leader shows how it ended, on the pages they have open too
-        [received] = told(game['bob'], 'APPLICATION_RECEIVED')
-        assert (received.payload['status'], received.is_read) == ('accepted', True)
-        assert streamed[-2:] == [received.pk, answer.pk]
-
-
-def test_a_rejected_application_is_answered_and_one_taken_back_only_stops_waiting(election_game):
-    game = election_game
-    baker.make('wallets.Wallet', balance=100, currency=game['alice_wallet'].currency, owner=game['carol'])
-    with freeze_time(APPLYING(game)):
-        first = act(game, game['carol'], 'apply_join', tribe_id=game['india'])['applications'][-1]
-        act(game, game['bob'], 'reject_join', application_id=first['id'])
-        [answer] = told(game['carol'], 'APPLICATION_ANSWERED')
-        assert answer.payload['status'] == 'rejected'
-
-        second = act(game, game['carol'], 'apply_join', tribe_id=game['india'])['applications'][-1]
-        act(game, game['carol'], 'cancel_application', application_id=second['id'])
-        rejected, cancelled = told(game['bob'], 'APPLICATION_RECEIVED')
-        assert (rejected.payload['status'], rejected.is_read) == ('rejected', True)
-        assert (cancelled.payload['status'], cancelled.is_read) == ('cancelled', True)
-        assert told(game['carol'], 'APPLICATION_ANSWERED') == [answer]
+    guest = baker.make('users.User', is_active=True)
+    with freeze_time(game['start'] + timedelta(hours=1)):
+        act(game, guest, 'join_country', tribe_id=game['india'])
+        [call] = told(guest, 'ELECTION_OPENED')
+        assert call.payload['tribe']['id'] == game['india']
+        assert call.payload['election_id'] == 2
+        assert told(game['bob'], 'APPLICATION_RECEIVED') == []
+        act(game, guest, 'join_country', tribe_id=game['us'])
+        [call] = told(guest, 'ELECTION_OPENED')
+        assert call.payload['tribe']['id'] == game['us']
 
 
 def test_an_invitation_reaches_the_player_and_their_answer_reaches_the_inviter(election_game):
     game = election_game
     guest = baker.make('users.User', username='invited_guest', is_active=True)
     shy = baker.make('users.User', username='invited_shy', is_active=True)
-    build_indian_house(game)
     with freeze_time(game['start'] + timedelta(hours=2)):
         invitation = act(game, game['bob'], 'invite', user_id=guest.pk, payer='inviter')['applications'][-1]
         [received] = told(guest)
@@ -298,22 +257,15 @@ def test_an_invitation_reaches_the_player_and_their_answer_reaches_the_inviter(e
         assert told(game['bob'], 'INVITATION_ANSWERED')[-1].payload['invitee'] == person(shy)
 
 
-def test_a_new_leader_inherits_the_applications_that_wait(election_game):
+def test_a_direct_join_resolves_an_invitation_to_another_country(election_game):
     game = election_game
-    newcomer = baker.make('users.User', username='waiting_newcomer', is_active=True)
-    baker.make('wallets.Wallet', balance=100, currency=game['alice_wallet'].currency, owner=newcomer)
-    with freeze_time(game['start'] + timedelta(hours=1)):
-        application = act(game, newcomer, 'apply_join', tribe_id=game['us'])['applications'][-1]
-        [received] = told(game['alice'], 'APPLICATION_RECEIVED')
-        act(game, game['alice'], 'vote', candidate_id=game['carol'].pk)
-        act(game, game['carol'], 'vote', candidate_id=game['carol'].pk)
-    with freeze_time(game['start'] + timedelta(hours=2)):
-        services.advance_tournament(game['tournament'].pk)
-        services.advance_tournament(game['tournament'].pk)
-    assert told(game['alice'], 'APPLICATION_RECEIVED') == []
-    [inherited] = told(game['carol'], 'APPLICATION_RECEIVED')
-    assert inherited.payload == {**received.payload, 'application_id': application['id']}
-    assert inherited.payload['applicant'] == person(newcomer)
+    guest = baker.make('users.User', is_active=True)
+    act(game, game['bob'], 'invite', user_id=guest.pk)
+    state = act(game, guest, 'join_country', tribe_id=game['us'])
+    assert state['applications'][-1]['status'] == 'declined'
+    assert state['viewer']['has_asset_access'] is False
+    [reply] = told(game['bob'], 'INVITATION_ANSWERED')
+    assert reply.payload['status'] == 'declined'
 
 
 def test_a_removed_citizen_is_told_who_removed_them(election_game):
@@ -340,7 +292,7 @@ def test_an_action_that_is_rolled_back_tells_nobody(election_game, monkeypatch, 
         before = (Notification.objects.count(), list(streamed))
         monkeypatch.setattr(services, '_conserve', refuse)
         with pytest.raises(ValidationError, match='Refused'):
-            act(game, game['carol'], 'apply_join', tribe_id=game['india'])
+            act(game, game['carol'], 'join_country', tribe_id=game['india'])
     assert (Notification.objects.count(), streamed) == before
 
 
@@ -353,8 +305,8 @@ def test_a_failure_to_notify_never_stops_the_game(election_game, monkeypatch):
 
     monkeypatch.setattr(notices.Watch, '_report', fail)
     with freeze_time(APPLYING(game)):
-        state = act(game, game['carol'], 'apply_join', tribe_id=game['india'])
-    assert state['applications'][-1]['status'] == 'pending'
+        state = act(game, game['carol'], 'join_country', tribe_id=game['india'])
+    assert state['viewer']['tribe_id'] == game['india']
     assert told(game['bob'], 'APPLICATION_RECEIVED') == []
 
 

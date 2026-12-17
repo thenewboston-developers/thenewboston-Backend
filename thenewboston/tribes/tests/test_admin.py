@@ -88,7 +88,7 @@ def test_create_tournament_initializes_game_and_defaults_duration(tournament_adm
     assert b'name="state"' not in page.content
 
 
-def test_setup_rejects_invalid_dates_and_capacity(tournament_admin):
+def test_setup_rejects_invalid_dates_without_a_capacity_field(tournament_admin):
     client, _ = tournament_admin
     starts_at = timezone.now() + timedelta(days=2)
     ends_at = starts_at - timedelta(days=1)
@@ -103,7 +103,7 @@ def test_setup_rejects_invalid_dates_and_capacity(tournament_admin):
     )
     assert response.status_code == 200
     assert 'ends_at' in response.context['adminform'].form.errors
-    assert 'max_players' in response.context['adminform'].form.errors
+    assert 'max_players' not in response.context['adminform'].form.fields
     assert not Tournament.objects.exists()
 
 
@@ -122,7 +122,7 @@ def test_staff_creation_and_roster_permissions_are_separate():
     assert tournament.participants.filter(user=player).exists()
 
 
-def test_settings_updates_preserve_rosters_and_validate_capacity(tournament_admin, upcoming_tournament):
+def test_settings_updates_preserve_rosters_and_ignore_old_capacity(tournament_admin, upcoming_tournament):
     client, actor = tournament_admin
     first, second = baker.make('users.User', is_active=True, _quantity=2)
     for user in (first, second):
@@ -131,8 +131,7 @@ def test_settings_updates_preserve_rosters_and_validate_capacity(tournament_admi
     saved_state = tournament.state
     url = reverse('admin:tribes_tournament_change', args=[tournament.pk])
     response = client.post(url, setup_payload(tournament.starts_at, max_players='1'))
-    assert response.status_code == 200
-    assert 'max_players' in response.context['adminform'].form.errors
+    assert response.status_code == 302
     end = timezone.localtime(tournament.starts_at + timedelta(days=3)).replace(microsecond=0)
     response = client.post(
         url,
@@ -148,7 +147,7 @@ def test_settings_updates_preserve_rosters_and_validate_capacity(tournament_admi
     assert response.status_code == 302
     tournament.refresh_from_db()
     assert tournament.title == 'Updated cup'
-    assert tournament.max_players == 8
+    assert tournament.max_players is None
     assert tournament.ends_at == end
     assert tournament.state['tribes'][0]['members'] == saved_state['tribes'][0]['members']
     assert tournament.state['tribes'][0]['leader_id'] is None
@@ -180,7 +179,7 @@ def test_roster_workflow_and_admin_audit(tournament_admin, upcoming_tournament):
     page = client.get(reverse('admin:tribes_tournament_roster', args=[tournament.pk]))
     assert page.status_code == 200
     assert b'United States' in page.content and b'India' in page.content
-    assert b'0 (left out at kickoff unless you assign players)' in page.content
+    assert b'Countries stay open even with no citizens at kickoff.' in page.content
     assert b'name="captain-user_id"' not in page.content
 
 
@@ -200,16 +199,15 @@ def test_starting_country_population_is_housed_without_old_eight_member_limit(to
     assert tournament.total_deposited == tournament.system_revenue == 0
 
 
-def test_capacity_errors_are_shown_without_overbooking(tournament_admin, upcoming_tournament):
+def test_admin_enrollment_ignores_a_legacy_limit(tournament_admin, upcoming_tournament):
     client, actor = tournament_admin
     upcoming_tournament.max_players = 1
     upcoming_tournament.save(update_fields=['max_players'])
     first, second = baker.make('users.User', is_active=True, _quantity=2)
     services.add_participant(upcoming_tournament.pk, first.pk, actor=actor)
     response = roster_action(client, upcoming_tournament, 'enroll', username=second.username, tribe_id='')
-    assert response.status_code == 200
-    assert b'This tournament is full' in response.content
-    assert upcoming_tournament.participants.count() == 1
+    assert response.status_code == 302
+    assert upcoming_tournament.participants.count() == 2
 
 
 def test_admin_reassignment_is_scoped_to_one_tournament(tournament_admin, upcoming_tournament):
@@ -310,7 +308,7 @@ def test_remove_country_requires_confirmation_and_keeps_enrollment(tournament_ad
     assert tournament.state['tribes'] == []
     assert tournament.participants.filter(user=player).exists()
     page = client.get(reverse('admin:tribes_tournament_roster', args=[tournament.pk]))
-    assert b'Assign these players before the start' in page.content
+    assert b'These players can choose a country themselves' in page.content
 
 
 def test_stale_setup_form_reports_service_rejection(tournament_admin, upcoming_tournament):
