@@ -63,6 +63,7 @@ class TournamentAdmin(admin.ModelAdmin):
     search_fields = ('title',)
     ordering = ('-starts_at', '-pk')
     readonly_fields = ('status', 'roster_size', 'currency', 'total_deposited', 'total_withdrawn', 'system_revenue')
+    setup_fields = ('starts_at', 'ends_at', 'max_players', 'balance_settings')
     actions = None
 
     def get_queryset(self, request):
@@ -94,26 +95,34 @@ class TournamentAdmin(admin.ModelAdmin):
         return format_html('<a href="{}">Manage roster</a>', reverse('admin:tribes_tournament_roster', args=[obj.pk]))
 
     def has_change_permission(self, request, obj=None):
-        allowed = super().has_change_permission(request, obj)
-        return allowed and (obj is None or (obj.status == 'upcoming' and obj.starts_at > timezone.now()))
+        return super().has_change_permission(request, obj) and (obj is None or not obj.gameplay_retired_at)
+
+    def get_readonly_fields(self, request, obj=None):
+        if obj and obj.setup_locked:
+            return self.readonly_fields + self.setup_fields
+        return self.readonly_fields
 
     def has_delete_permission(self, request, obj=None):
         return False
 
     def save_model(self, request, obj, form, change):
-        values = {
-            field: form.cleaned_data[field]
-            for field in ('title', 'starts_at', 'ends_at', 'max_players', 'balance_settings')
-        }
+        values = {'title': form.cleaned_data['title']}
         # A missing upload retains the current file; ClearableFileInput returns False for an explicit clear.
         if form.cleaned_data.get('cover_image') is False:
             values['cover_image'] = False
         elif 'cover_image' in request.FILES:
             values['cover_image'] = form.cleaned_data['cover_image']
-        if change:
-            saved = services.update_tournament(obj.pk, actor=request.user, **values)
+        if change and 'starts_at' not in form.fields:
+            # Reject a setup form left open across kickoff, including split date/time widgets.
+            if any(key in self.setup_fields or key.startswith(('starts_at_', 'ends_at_')) for key in request.POST):
+                raise PermissionDenied
+            saved = services.update_tournament_card(obj.pk, actor=request.user, **values)
         else:
-            saved = services.create_tournament(actor=request.user, **values)
+            values.update({field: form.cleaned_data[field] for field in self.setup_fields})
+            if change:
+                saved = services.update_tournament(obj.pk, actor=request.user, **values)
+            else:
+                saved = services.create_tournament(actor=request.user, **values)
         obj.__dict__.update(saved.__dict__)
 
     def changeform_view(self, request, object_id=None, form_url='', extra_context=None):
@@ -177,7 +186,8 @@ class TournamentAdmin(admin.ModelAdmin):
             raise Http404
         if not self.has_view_or_change_permission(request, tournament):
             raise PermissionDenied
-        can_manage = self.has_change_permission(request, tournament)
+        is_locked = tournament.setup_locked
+        can_manage = not is_locked and self.has_change_permission(request, tournament)
         if request.method == 'POST' and not can_manage:
             raise PermissionDenied
         participants = list(TournamentParticipant.objects.filter(tournament=tournament).select_related('user'))
@@ -219,7 +229,7 @@ class TournamentAdmin(admin.ModelAdmin):
             'original': tournament,
             'tournament': tournament,
             'can_manage': can_manage,
-            'is_locked': tournament.status != 'upcoming' or tournament.starts_at <= timezone.now(),
+            'is_locked': is_locked,
             'participant_count': len(participants),
             'tribes': tribes,
             'unassigned': [participant.user for participant in participants if participant.user_id not in assignments],
