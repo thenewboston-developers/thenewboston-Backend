@@ -103,6 +103,9 @@ class UserUpdateSerializer(BaseModelSerializer):
                 # User explicitly sent empty string to clear avatar
                 instance.avatar.delete(save=False)
                 instance.avatar = ''
+                instance.avatar_thumbnail.delete(save=False)
+                instance.avatar_thumbnail = ''
+                instance.avatar_thumbnail_source = ''
                 validated_data.pop('avatar', None)
             elif 'avatar' in validated_data and validated_data['avatar']:
                 validated_data['avatar'] = process_image(validated_data['avatar'])

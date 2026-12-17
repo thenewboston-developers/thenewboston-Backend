@@ -53,7 +53,9 @@ def replace_cover_image(*, post, image_file):
         return PostImage.objects.create(owner=post.owner, post=post, image=process_image(image_file), position=0)
 
     cover.image = process_image(image_file)
-    cover.save(update_fields=['image', 'modified_date'])
+    # The size of the old image. The new one is measured along with making its preview.
+    cover.height = cover.width = None
+    cover.save(update_fields=['height', 'image', 'modified_date', 'width'])
     return cover
 
 

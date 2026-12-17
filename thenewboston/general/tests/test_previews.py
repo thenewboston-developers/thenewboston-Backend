@@ -2,11 +2,11 @@ from io import BytesIO
 from unittest.mock import patch
 
 import pytest
-from botocore.exceptions import EndpointConnectionError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from model_bakery import baker
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from thenewboston.general.utils import previews
 from thenewboston.general.utils.previews import make_preview
@@ -83,7 +83,24 @@ class TestMakePreview:
         assert make_preview(buffer.getvalue(), max_size=400) == (None, 1, 1)
 
         monkeypatch.setattr(previews, 'MAX_PIXELS', 100)
-        assert make_preview(make_image((20, 10)), max_size=5) == (None, 10, 20)
+        oversized = make_image((20, 10))
+        # Turning it down must not cost the memory that the limit is there to save
+        with patch.object(PngImagePlugin.PngImageFile, 'load') as load:
+            assert make_preview(oversized, max_size=5) == (None, 10, 20)
+        load.assert_not_called()
+
+    def test_a_photo_that_comes_with_a_second_version_of_itself_gets_a_preview(self):
+        photo, other = (Image.effect_noise((800, 600), 80).convert('RGB') for _ in range(2))
+        buffer = BytesIO()
+        photo.save(buffer, format='MPO', append_images=[other], save_all=True)
+
+        assert open_preview(make_preview(buffer.getvalue(), max_size=400)).size == (400, 300)
+
+    def test_deep_grayscale_is_left_as_it_is(self):
+        buffer = BytesIO()
+        Image.new('I;16', (300, 200), 30_000).save(buffer, format='PNG')
+
+        assert make_preview(buffer.getvalue(), max_size=100) == (None, 200, 300)
 
 
 @pytest.mark.django_db
@@ -146,14 +163,18 @@ class TestPostImagePreviews:
         assert good.preview
         assert not broken.preview
 
-    def test_an_unreachable_storage_leaves_the_images_for_the_next_run(self, bucky):
+    @pytest.mark.parametrize('method', ('open', 'save'))
+    @pytest.mark.parametrize(
+        'error',
+        (
+            ClientError({'Error': {'Code': 'SlowDown', 'Message': 'Reduce your request rate.'}}, 'GetObject'),
+            EndpointConnectionError(endpoint_url='s3'),
+        ),
+    )
+    def test_trouble_with_the_storage_leaves_the_images_for_the_next_run(self, bucky, error, method):
         post_image = self.make_post_image(bucky)
 
-        with patch.object(
-            type(default_storage._wrapped or default_storage),
-            'open',
-            side_effect=EndpointConnectionError(endpoint_url='s3'),
-        ):
+        with patch.object(type(default_storage._wrapped or default_storage), method, side_effect=error):
             generate_post_image_previews_task()
         post_image.refresh_from_db()
         assert not post_image.preview_source
@@ -161,6 +182,16 @@ class TestPostImagePreviews:
         generate_post_image_previews_task()
         post_image.refresh_from_db()
         assert post_image.preview
+
+    def test_an_image_that_kills_the_worker_is_not_tried_again(self, bucky):
+        post_image = self.make_post_image(bucky)
+
+        with patch.object(previews, 'make_preview', side_effect=SystemExit), pytest.raises(SystemExit):
+            generate_post_image_previews_task()
+
+        post_image.refresh_from_db()
+        assert post_image.preview_source == post_image.image.name
+        assert not post_image.preview
 
     def test_images_that_are_not_part_of_a_post_wait(self, bucky):
         post_image = self.make_post_image(bucky, post=None)
@@ -190,3 +221,20 @@ def test_avatars_get_a_thumbnail_that_a_new_avatar_retires(bucky, dmitry):
     bucky.avatar = ''
     bucky.save()
     assert UserWithThumbnailSerializer(bucky).data['avatar_thumbnail'] is None
+
+
+@pytest.mark.django_db
+def test_removing_an_avatar_removes_its_thumbnail(authenticated_api_client, bucky):
+    bucky.avatar = ContentFile(make_image((600, 600)), 'me.png')
+    bucky.save()
+    generate_avatar_thumbnails_task()
+    bucky.refresh_from_db()
+    thumbnail = bucky.avatar_thumbnail.name
+    assert default_storage.exists(thumbnail)
+
+    response = authenticated_api_client.patch(f'/api/users/{bucky.pk}', {'avatar': ''}, format='multipart')
+
+    assert response.status_code == 200
+    bucky.refresh_from_db()
+    assert (bucky.avatar, bucky.avatar_thumbnail, bucky.avatar_thumbnail_source) == ('', '', '')
+    assert not default_storage.exists(thumbnail)
