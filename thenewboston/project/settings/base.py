@@ -74,6 +74,7 @@ INSTALLED_APPS = [
 # MIDDLEWARE is list because we need to insert a middleware in `post.py`
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.gzip.GZipMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',

@@ -11,6 +11,8 @@ if IS_DEPLOYED:  # type: ignore # noqa: F821
             'OPTIONS': {
                 'location': 'media',  # folder inside the bucket for media files
                 'file_overwrite': False,
+                # A file never changes under its name, so browsers can keep it instead of asking for it again
+                'object_parameters': {'CacheControl': 'public, max-age=31536000, immutable'},
                 'default_acl': None,
             },
         },

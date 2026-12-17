@@ -2,9 +2,10 @@ import logging
 
 from django.utils import timezone
 
+from thenewboston.general.utils.previews import refresh_previews
 from thenewboston.project.celery import app
 
-from .constants import UNATTACHED_POST_IMAGE_LIFETIME
+from .constants import POST_IMAGE_PREVIEW_SIZE, UNATTACHED_POST_IMAGE_LIFETIME
 from .models import PostImage
 
 logger = logging.getLogger(__name__)
@@ -27,3 +28,16 @@ def delete_unattached_post_images_task():
             post_image.image.storage.delete(post_image.image.name)
         except Exception:
             logger.warning('Unable to delete the file of unattached post image %s', post_image.pk, exc_info=True)
+
+
+@app.task(name='tasks.generate_post_image_previews')
+def generate_post_image_previews_task():
+    """Make the small versions that posts show, a few at a time to leave the server room for its other work."""
+    refresh_previews(
+        PostImage.objects.filter(post__isnull=False),
+        image_field='image',
+        limit=10,
+        max_size=POST_IMAGE_PREVIEW_SIZE,
+        preview_field='preview',
+        save_size=True,
+    )

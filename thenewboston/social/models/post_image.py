@@ -10,6 +10,11 @@ class PostImage(CreatedModified):
     post = models.ForeignKey('social.Post', on_delete=models.CASCADE, related_name='images', blank=True, null=True)
     image = models.ImageField(upload_to='images/')
     position = models.PositiveSmallIntegerField(default=0)
+    # Made by `generate_post_image_previews`, along with the size of the image, from the file named in `preview_source`
+    preview = models.ImageField(upload_to='previews/', blank=True)
+    preview_source = models.CharField(max_length=100, blank=True)
+    height = models.PositiveIntegerField(blank=True, null=True)
+    width = models.PositiveIntegerField(blank=True, null=True)
 
     class Meta:
         ordering = ('position', 'id')

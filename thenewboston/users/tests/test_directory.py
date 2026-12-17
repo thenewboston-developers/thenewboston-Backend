@@ -39,8 +39,8 @@ def test_public_directory_ranks_all_active_accounts_before_pagination(api_client
     assert response.data['online_count'] == 2
     assert response.data['previous'] is None
     assert response.data['results'] == [
-        {'id': rob.pk, 'username': 'rob', 'is_online': True, 'avatar': rob.avatar.url},
-        {'id': zoe.pk, 'username': 'Zoe', 'is_online': True, 'avatar': None},
+        {'id': rob.pk, 'username': 'rob', 'is_online': True, 'avatar': rob.avatar.url, 'avatar_thumbnail': None},
+        {'id': zoe.pk, 'username': 'Zoe', 'is_online': True, 'avatar': None, 'avatar_thumbnail': None},
     ]
 
     second = api_client.get(response.data['next'])
@@ -49,6 +49,20 @@ def test_public_directory_ranks_all_active_accounts_before_pagination(api_client
     assert second.data['online_count'] == 2
     assert [user['username'] for user in second.data['results']] == ['Amy', 'amy']
     assert not any(user['is_online'] for user in second.data['results'])
+
+
+def test_directory_can_leave_out_everyone_who_is_offline(authenticated_api_client):
+    baker.make(User, username='offline')
+    inactive = baker.make(User, username='gone', is_active=False)
+    zoe = baker.make(User, username='Zoe')
+    for user in (zoe, inactive):
+        presence.heartbeat(f'{user.pk}:socket')
+
+    response = authenticated_api_client.get(URL, {'online': 'true'})
+
+    assert [user['username'] for user in response.data['results']] == ['bucky', 'Zoe']
+    assert response.data['count'] == response.data['online_count'] == 2
+    assert response.data['next'] is None
 
 
 def test_directory_bounds_results_and_counts_the_signed_in_viewer_before_socket_opens(authenticated_api_client):
@@ -98,4 +112,7 @@ def test_directory_still_lists_accounts_when_presence_is_unavailable(api_client,
 
     assert response.status_code == 200
     assert response.data['online_count'] == 0
-    assert response.data['results'] == [{'id': bucky.pk, 'username': 'bucky', 'avatar': None, 'is_online': False}]
+    assert response.data['results'] == [
+        {'id': bucky.pk, 'username': 'bucky', 'avatar': None, 'avatar_thumbnail': None, 'is_online': False}
+    ]
+    assert api_client.get(URL, {'online': 'true'}).data['results'] == []

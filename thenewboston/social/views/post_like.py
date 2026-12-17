@@ -19,6 +19,7 @@ from ..filters.post_like import PostLikeFilter
 from ..models import Follower, Post, PostLike
 from ..serializers.post_like import PostLikeReadSerializer
 from ..utils.images import get_post_image_thumbnail
+from ..utils.live import stream_like
 
 
 class PostLikeViewSet(viewsets.ReadOnlyModelViewSet):
@@ -55,6 +56,7 @@ class PostActionViewSet(GenericViewSet):
             return Response({'detail': 'You have already liked this post.'}, status=status.HTTP_400_BAD_REQUEST)
 
         safely_record(record_post_liked, like)
+        stream_like(is_liked=True, post=post, user=request.user)
 
         if post.owner != request.user:
             self.notify_post_owner(post=post, liker=request.user, request=request)
@@ -89,6 +91,7 @@ class PostActionViewSet(GenericViewSet):
         try:
             like = PostLike.objects.get(post=post, user=request.user)
             like.delete()
+            stream_like(is_liked=False, post=post, user=request.user)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except PostLike.DoesNotExist:
             return Response({'detail': 'You have not liked this post.'}, status=status.HTTP_400_BAD_REQUEST)

@@ -48,7 +48,13 @@ class TestPostImageUpload:
 
         assert response.status_code == 201
         post_image = PostImage.objects.get()
-        assert response.data == {'id': post_image.id, 'image': post_image.image.url}
+        assert response.data == {
+            'height': None,
+            'id': post_image.id,
+            'image': post_image.image.url,
+            'preview': None,
+            'width': None,
+        }
         assert post_image.owner == bucky
         assert post_image.post is None
         assert default_storage.exists(post_image.image.name)
@@ -365,7 +371,9 @@ class TestSingleImageApi:
         assert post_image.owner == bucky
         assert post_image.post_id == response.data['id']
         assert response.data['image'] == post_image.image.url
-        assert response.data['images'] == [{'id': post_image.id, 'image': response.data['image']}]
+        assert [(image['id'], image['image']) for image in response.data['images']] == [
+            (post_image.id, response.data['image'])
+        ]
 
     def test_create_sends_coins_with_an_image_file(
         self, authenticated_api_client, bucky, dmitry, tnb_currency, bucky_tnb_wallet

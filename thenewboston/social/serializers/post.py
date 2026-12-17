@@ -8,7 +8,7 @@ from thenewboston.general.enums import NotificationType
 from thenewboston.general.utils.text import truncate_text
 from thenewboston.general.utils.transfers import transfer_coins
 from thenewboston.notifications.models import Notification
-from thenewboston.users.serializers.user import UserReadSerializer
+from thenewboston.users.serializers.user import UserReadSerializer, UserWithThumbnailSerializer
 from thenewboston.wallets.models import Wallet
 
 from ..constants import MAX_POST_IMAGES
@@ -30,7 +30,7 @@ class PostReadSerializer(serializers.ModelSerializer):
     # The first of `images`, kept for clients that show one image per post
     image = serializers.ImageField(source='cover_image', read_only=True)
     images = PostImageReadSerializer(many=True, read_only=True)
-    owner = UserReadSerializer(read_only=True)
+    owner = UserWithThumbnailSerializer(read_only=True)
     recipient = UserReadSerializer(read_only=True)
     price_currency = CurrencyTinySerializer(read_only=True)
     mentioned_users = UserReadSerializer(many=True, read_only=True)

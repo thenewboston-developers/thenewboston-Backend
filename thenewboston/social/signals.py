@@ -5,6 +5,7 @@ from thenewboston.general.enums import NotificationType
 from thenewboston.notifications.models import Notification
 
 from .models import Comment, Post
+from .utils.live import stream_comment_removal, stream_post_removal
 
 
 def is_post_deletion(origin):
@@ -32,6 +33,15 @@ def delete_comment_notifications(sender, instance, origin=None, **kwargs):
     ).delete()
 
 
+def announce_post_deletion(sender, instance, **kwargs):
+    stream_post_removal(instance)
+
+
+def announce_comment_deletion(sender, instance, origin=None, **kwargs):
+    if not is_post_deletion(origin):
+        stream_comment_removal(instance)
+
+
 def connect_signals():
     # Notifications keep a snapshot of the post or comment instead of a foreign key. Without these receivers deleting
     # either one (through the API, the admin or the deletion of an account) leaves notifications that lead nowhere.
@@ -39,3 +49,6 @@ def connect_signals():
     post_delete.connect(
         delete_comment_notifications, sender=Comment, dispatch_uid='social.delete_comment_notifications'
     )
+    # Receivers again instead of the views, so the open feeds also follow what is deleted in the admin
+    post_delete.connect(announce_post_deletion, sender=Post, dispatch_uid='social.announce_post_deletion')
+    post_delete.connect(announce_comment_deletion, sender=Comment, dispatch_uid='social.announce_comment_deletion')

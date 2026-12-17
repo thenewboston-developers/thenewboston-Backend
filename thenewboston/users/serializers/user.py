@@ -5,7 +5,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from thenewboston.general.constants import DEFAULT_INVITATION_LIMIT, INVITE_SYSTEM_ENABLED
-from thenewboston.general.serializers import BaseModelSerializer
+from thenewboston.general.serializers import BaseModelSerializer, PreviewField
 from thenewboston.general.utils.image import process_image, validate_image_max_dimensions
 from thenewboston.invitations.models import Invitation, InvitationLimit
 
@@ -16,11 +16,12 @@ User = get_user_model()
 
 
 class UserDirectorySerializer(BaseModelSerializer):
+    avatar_thumbnail = PreviewField(image_field='avatar')
     is_online = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = User
-        fields = ('id', 'username', 'avatar', 'is_online')
+        fields = ('id', 'username', 'avatar', 'avatar_thumbnail', 'is_online')
 
 
 class UserDiscoverySerializer(BaseModelSerializer):
@@ -61,6 +62,15 @@ class UserReadSerializer(BaseModelSerializer):
             return obj.connect_five_stats.elo
         except ObjectDoesNotExist:
             return None
+
+
+class UserWithThumbnailSerializer(UserReadSerializer):
+    """For lists that show many small avatars at once, such as posts with their comments."""
+
+    avatar_thumbnail = PreviewField(image_field='avatar')
+
+    class Meta(UserReadSerializer.Meta):
+        fields = (*UserReadSerializer.Meta.fields, 'avatar_thumbnail')
 
 
 class UserUpdateSerializer(BaseModelSerializer):

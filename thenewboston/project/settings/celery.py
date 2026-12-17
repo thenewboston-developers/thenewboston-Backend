@@ -24,6 +24,17 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'tasks.deliver_product_analytics',
         'schedule': 15,
     },
+    # A run that could not start before the next one is due is dropped, so runs never pile up
+    'generate_post_image_previews': {
+        'task': 'tasks.generate_post_image_previews',
+        'schedule': 30,
+        'options': {'expires': 30},
+    },
+    'generate_avatar_thumbnails': {
+        'task': 'tasks.generate_avatar_thumbnails',
+        'schedule': 60,
+        'options': {'expires': 60},
+    },
     'delete_expired_guest_games': {
         'task': 'tasks.delete_expired_guest_games',
         'schedule': 60 * 60,

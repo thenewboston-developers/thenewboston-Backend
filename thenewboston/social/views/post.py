@@ -12,9 +12,11 @@ from thenewboston.product_analytics.events import record_post_created, safely_re
 
 from ..filters.post import PostFilter
 from ..models import Post
+from ..serializers.popular_post import PopularPostSerializer
 from ..serializers.post import PostReadSerializer, PostWriteSerializer
+from ..utils.live import stream_post
 from ..utils.mentions import notify_mentioned_users_in_post
-from ..utils.querysets import get_post_read_queryset
+from ..utils.querysets import get_popular_posts_queryset, get_post_read_queryset
 
 
 class PostViewSet(viewsets.ModelViewSet):
@@ -33,6 +35,7 @@ class PostViewSet(viewsets.ModelViewSet):
         post = get_post_read_queryset().get(pk=post.pk)
         safely_record(record_post_created, post)
         read_serializer = PostReadSerializer(post, context={'request': request})
+        stream_post(is_new=True, post=post, post_data=read_serializer.data)
 
         if mentioned_user_ids:
             transaction.on_commit(
@@ -55,6 +58,11 @@ class PostViewSet(viewsets.ModelViewSet):
             queryset = get_post_read_queryset().order_by('-created_date')
 
         return queryset
+
+    @action(detail=False)
+    def popular(self, request):
+        posts = get_popular_posts_queryset()
+        return Response(PopularPostSerializer(posts, many=True, context={'request': request}).data)
 
     @action(detail=True, methods=['get'], url_path='tip-amounts')
     def tip_amounts(self, request, pk=None):
@@ -81,5 +89,6 @@ class PostViewSet(viewsets.ModelViewSet):
             )
 
         read_serializer = PostReadSerializer(post, context={'request': request})
+        stream_post(is_new=False, post=post, post_data=read_serializer.data)
 
         return Response(read_serializer.data)

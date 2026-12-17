@@ -58,6 +58,7 @@ PUBLIC_READ_URLS = (
     '/api/mints?currency={currency.id}',
     '/api/post-likes?post={post.id}',
     '/api/posts',
+    '/api/posts/popular',
     '/api/posts/{post.id}',
     '/api/posts/{post.id}/tip-amounts',
     '/api/posts?user={bucky.id}',
