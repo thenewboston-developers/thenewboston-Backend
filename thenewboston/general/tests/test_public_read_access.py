@@ -68,6 +68,7 @@ PUBLIC_READ_URLS = (
     '/api/trades',
     '/api/user-wallets/{dmitry.id}',
     '/api/user/{bucky.id}/stats',
+    '/api/users/discover?q=buc',
     '/api/users/{bucky.id}',
     '/api/whitepapers/{whitepaper.id}',
     '/api/whitepapers?currency={currency.id}',

@@ -4,13 +4,14 @@ from rest_framework.routers import SimpleRouter
 from .views.gaming import GamingAPIView
 from .views.stats import StatsAPIView
 from .views.user import UserViewSet
-from .views.user_search import user_search
+from .views.user_search import discover_users, user_search
 
 router = SimpleRouter(trailing_slash=False)
 router.register('users', UserViewSet)
 
 urlpatterns = [
-    # Keep users/search before router.urls to prevent it from being matched as users/<pk>
+    # Keep named user routes before router.urls so they are not matched as users/<pk>.
+    path('users/discover', discover_users, name='user-discover'),
     path('users/search', user_search, name='user-search'),
     path('', include(router.urls)),
     path('user/<int:user_id>/games', GamingAPIView.as_view(), name='user-games'),

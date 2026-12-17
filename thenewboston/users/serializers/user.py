@@ -15,6 +15,12 @@ from ..validators import username_validator
 User = get_user_model()
 
 
+class UserDiscoverySerializer(BaseModelSerializer):
+    class Meta:
+        model = User
+        fields = ('id', 'username', 'avatar', 'bio')
+
+
 class UserReadSerializer(BaseModelSerializer):
     connect_five_elo = serializers.SerializerMethodField()
 
