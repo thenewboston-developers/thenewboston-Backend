@@ -11,6 +11,7 @@ from channels.layers import get_channel_layer
 from channels.routing import ProtocolTypeRouter, URLRouter
 from channels.testing import WebsocketCommunicator
 from django.db import OperationalError
+from redis import RedisError
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.backends import TokenBackend
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
@@ -21,9 +22,10 @@ from thenewboston.authentication.websocket import ACCESS_TOKEN_SUBPROTOCOL, Acce
 from thenewboston.connect_five.consumers import ConnectFiveConsumer
 from thenewboston.general.consumers import authenticated_user
 from thenewboston.general.enums import MessageType
-from thenewboston.notifications.consumers import NotificationConsumer
+from thenewboston.notifications.consumers import NotificationConsumer, notification
 from thenewboston.project.asgi import application
 from thenewboston.project.routing import websocket_urlpatterns
+from thenewboston.users import presence
 from thenewboston.wallets.consumers import WalletConsumer
 
 pytestmark = pytest.mark.asyncio
@@ -105,6 +107,14 @@ def in_memory_channel_layer(settings):
     settings.CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}
 
 
+@pytest.fixture(autouse=True)
+def socket_presence(monkeypatch):
+    # Keep the in-memory channel layer isolated from any real online users.
+    tracker = Mock()
+    monkeypatch.setattr(notification, 'presence', tracker)
+    return tracker
+
+
 @pytest.fixture
 def enforcement_on(settings):
     settings.ENFORCE_WEBSOCKET_AUTHENTICATION = True
@@ -137,6 +147,39 @@ async def connect():
 
     for communicator in communicators:
         await communicator.disconnect()
+
+
+@committed_users
+async def test_notification_presence_follows_authenticated_socket(connect, bucky, socket_presence, monkeypatch):
+    now = 1000
+    monkeypatch.setattr(notification, 'monotonic', lambda: now)
+    path = f'/ws/notifications/{bucky.pk}'
+    socket, connected, _ = await connect(path, offer(get_access_token(bucky)))
+    assert connected
+
+    # Notifications serve as a synchronization point after the preceding socket events.
+    await sync_to_async(stream_notification)(bucky)
+    await socket.receive_json_from()
+    connection = socket_presence.heartbeat.call_args.args[0]
+    assert connection.startswith(f'{bucky.pk}:')
+    now += 45
+    await socket.send_json_to({'type': 'heartbeat'})
+    await socket.send_json_to({'type': 'heartbeat'})
+    await sync_to_async(stream_notification)(bucky)
+    assert (await socket.receive_json_from())['type'] == 'create.notification'
+    assert socket_presence.heartbeat.call_count == 2
+    await socket.disconnect()
+    socket_presence.disconnect.assert_called_once_with(connection)
+
+
+@committed_users
+async def test_presence_failure_preserves_notification_delivery(connect, bucky, monkeypatch):
+    monkeypatch.setattr(notification, 'presence', presence)
+    monkeypatch.setattr(presence, '_client', Mock(side_effect=RedisError))
+    socket, connected, _ = await connect(f'/ws/notifications/{bucky.pk}', offer(get_access_token(bucky)))
+    assert connected
+    await sync_to_async(stream_notification)(bucky)
+    assert (await socket.receive_json_from())['type'] == 'create.notification'
 
 
 @pytest.mark.usefixtures('enforcement_on')
@@ -311,7 +354,7 @@ class TestEnforcementOff:
 
     @pytest.mark.parametrize(('path', 'stream', 'message_type'), PRIVATE_SOCKETS)
     async def test_connection_without_token_is_accepted_and_logged(
-        self, connect, authentication_log, bucky, path, stream, message_type
+        self, connect, authentication_log, bucky, path, stream, message_type, socket_presence
     ):
         path = path.format(user_id=bucky.id)
 
@@ -321,6 +364,7 @@ class TestEnforcementOff:
         assert subprotocol is None
         await sync_to_async(stream)(bucky)
         assert (await communicator.receive_json_from())['type'] == message_type
+        socket_presence.heartbeat.assert_not_called()
         assert authentication_log() == [
             f'Accepted unauthenticated websocket connection to {path!r}: no access token '
             '(ENFORCE_WEBSOCKET_AUTHENTICATION is off)'
