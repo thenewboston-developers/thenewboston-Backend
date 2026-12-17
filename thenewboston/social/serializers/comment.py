@@ -118,6 +118,9 @@ class CommentWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('If price_currency is given, price_amount must also be provided.')
 
         if price_amount is not None and price_currency is not None:
+            if data['post'].owner_id == user.pk:
+                raise serializers.ValidationError('You cannot tip your own post.')
+
             try:
                 Wallet.objects.get(owner=user, currency=price_currency)
             except Wallet.DoesNotExist:
