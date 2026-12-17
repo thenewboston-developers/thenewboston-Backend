@@ -378,7 +378,7 @@ def _locked_tournament(tournament_id):
 def _editable_tournament(tournament_id, actor):
     _require_admin(actor)
     tournament = _locked_tournament(tournament_id)
-    if tournament.status != 'upcoming' or timezone.now() >= tournament.starts_at:
+    if tournament.setup_locked:
         raise ValidationError('The tournament has started. Its schedule and roster are locked.')
     return tournament
 
@@ -910,6 +910,30 @@ def create_tournament(*, title, starts_at, max_players, actor, ends_at=None, cov
     )
 
 
+def _save_tournament_with_cover(tournament, cover_image, *, update_fields=None):
+    old_cover = tournament.cover_image.name
+    if cover_image is not None:
+        tournament.cover_image = prepare_cover_image(cover_image) if cover_image else ''
+    tournament.save(update_fields=update_fields)
+    if old_cover and old_cover != tournament.cover_image.name:
+        transaction.on_commit(lambda: _delete_cover(old_cover))
+    return tournament
+
+
+@transaction.atomic
+def update_tournament_card(tournament_id, *, title, actor, cover_image=None):
+    """Edit the public card without writing a snapshot of the running game back to the row."""
+    from .accounting import assert_writes_enabled
+
+    assert_writes_enabled()
+    _require_admin(actor)
+    tournament = _locked_tournament(tournament_id)
+    if tournament.gameplay_retired_at:
+        raise ValidationError('Retired tournaments are read only.')
+    tournament.title = _text({'title': title}, 'title', 120, required=True)
+    return _save_tournament_with_cover(tournament, cover_image, update_fields=['title', 'cover_image'])
+
+
 @transaction.atomic
 def update_tournament(
     tournament_id, *, title, starts_at, max_players, actor, ends_at=None, cover_image=None, balance_settings=None
@@ -923,9 +947,6 @@ def update_tournament(
         raise ValidationError('Capacity cannot be below the current roster size.')
     if balance_settings is not None:
         values['balance_settings'] = _balance_configuration(balance_settings)
-    if cover_image is not None:
-        values['cover_image'] = prepare_cover_image(cover_image) if cover_image else ''
-    old_cover = tournament.cover_image.name
     schedule = _election_schedule(tournament)
     for key, value in values.items():
         setattr(tournament, key, value)
@@ -939,10 +960,7 @@ def update_tournament(
                     'election_seconds are locked.'
                 )
             configure_elections(tournament, tribe, timezone.now())
-    tournament.save()
-    if old_cover and old_cover != tournament.cover_image.name:
-        transaction.on_commit(lambda: _delete_cover(old_cover))
-    return tournament
+    return _save_tournament_with_cover(tournament, cover_image)
 
 
 @transaction.atomic

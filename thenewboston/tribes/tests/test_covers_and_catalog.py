@@ -6,6 +6,7 @@ from io import BytesIO
 from uuid import UUID
 
 import pytest
+from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
@@ -123,6 +124,71 @@ def test_admin_edit_retains_replaces_and_clears_cover_without_changing_roster(co
     assert tournament.state['tribes'][0]['country_code'] == 'CA'
     assert tournament.participants.filter(user=user).exists()
     assert client_for().get('/api/tribes/tournaments').data[0]['cover_image'] is None
+
+
+def test_staff_can_change_live_card_without_touching_gameplay(active_game):
+    tournament = active_game['tournament']
+    before = Tournament.objects.values().get(pk=tournament.pk)
+    roster = set(tournament.participants.values_list('user_id', flat=True))
+    editor = baker.make('users.User', is_staff=True)
+    editor.user_permissions.add(Permission.objects.get(codename='change_tournament', content_type__app_label='tribes'))
+    client = Client()
+    client.force_login(editor)
+    url = reverse('admin:tribes_tournament_change', args=[tournament.pk])
+
+    assert client.post(url, {'title': 'Live cup', 'cover_image': image_upload()}).status_code == 302
+    tournament.refresh_from_db()
+    first = tournament.cover_image.name
+    storage = tournament.cover_image.storage
+    assert first.endswith('.jpg') and storage.exists(first)
+    assert client.post(url, {'title': 'Renamed cup'}).status_code == 302
+    tournament.refresh_from_db()
+    assert tournament.title == 'Renamed cup'
+    assert tournament.cover_image.name == first
+
+    assert client.post(url, {'title': 'Final card', 'cover_image': image_upload(color='green')}).status_code == 302
+    tournament.refresh_from_db()
+    second = tournament.cover_image.name
+    assert second != first and storage.exists(second)
+    assert not storage.exists(first)
+    assert Tournament.objects.values().get(pk=tournament.pk) == {**before, 'title': 'Final card', 'cover_image': second}
+    assert set(tournament.participants.values_list('user_id', flat=True)) == roster
+
+    public = client_for().get('/api/tribes/tournaments').data[0]
+    assert public['title'] == 'Final card'
+    assert public['cover_image'] == f'http://testserver/media/{second}'
+    assert client.post(url, {'title': 'Final card', 'cover_image-clear': 'on'}).status_code == 302
+    tournament.refresh_from_db()
+    assert not tournament.cover_image
+    assert not storage.exists(second)
+
+
+def test_live_card_rejects_viewers_and_invalid_replacements(cover_admin, cover_tournament):
+    client, actor = cover_admin
+    tournament = cover_tournament
+    url = reverse('admin:tribes_tournament_change', args=[tournament.pk])
+    viewer = baker.make('users.User', is_staff=True)
+    viewer.user_permissions.add(Permission.objects.get(codename='view_tournament', content_type__app_label='tribes'))
+    with freeze_time(tournament.starts_at):
+        tournament = services.update_tournament_card(
+            tournament.pk, actor=actor, title='Kickoff', cover_image=image_upload()
+        )
+        original = tournament.cover_image.name
+        response = client.post(url, {'title': 'Broken', 'cover_image': SimpleUploadedFile('fake.png', b'broken')})
+        assert response.status_code == 200
+        assert 'cover_image' in response.context['adminform'].form.errors
+        client.force_login(viewer)
+        assert client.post(url, {'title': 'Unauthorized', 'cover_image-clear': 'on'}).status_code == 403
+        with pytest.raises(PermissionDenied):
+            services.update_tournament_card(tournament.pk, actor=viewer, title='Unauthorized', cover_image=False)
+        with pytest.raises(ValidationError):
+            services.update_tournament_card(
+                tournament.pk, actor=actor, title='Broken', cover_image=SimpleUploadedFile('fake.png', b'broken')
+            )
+    tournament.refresh_from_db()
+    assert tournament.title == 'Kickoff'
+    assert tournament.cover_image.name == original
+    assert tournament.cover_image.storage.exists(original)
 
 
 @pytest.mark.parametrize('kind', ['invalid', 'unsupported', 'oversized', 'too_many_pixels'])

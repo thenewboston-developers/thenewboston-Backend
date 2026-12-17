@@ -249,8 +249,33 @@ def test_due_tournament_settings_and_roster_are_read_only(tournament_admin, upco
             == 403
         )
         assert client.post(change_url, setup_payload(timezone.now() + timedelta(days=1))).status_code == 403
-        assert client.get(change_url).status_code == 200
+        card = client.get(change_url)
+        assert card.status_code == 200
+        assert set(card.context['adminform'].form.fields) == {'title', 'cover_image'}
+        assert client.post(change_url, {'title': 'Kickoff cup'}).status_code == 302
+        upcoming_tournament.refresh_from_db()
+        assert upcoming_tournament.title == 'Kickoff cup'
+        assert upcoming_tournament.status == 'upcoming'
     assert not upcoming_tournament.participants.exists()
+
+
+def test_finished_card_can_be_renamed_but_retired_games_stay_read_only(tournament_admin, upcoming_tournament):
+    client, actor = tournament_admin
+    tournament = upcoming_tournament
+    url = reverse('admin:tribes_tournament_change', args=[tournament.pk])
+    tournament.status = 'finished'
+    tournament.save(update_fields=['status'])
+    assert client.post(url, {'title': 'Final results', 'state': '{}', 'status': 'active'}).status_code == 302
+    original_state = tournament.state
+    tournament.refresh_from_db()
+    assert tournament.title == 'Final results'
+    assert tournament.status == 'finished'
+    assert tournament.state == original_state
+    tournament.gameplay_retired_at = timezone.now()
+    tournament.save(update_fields=['gameplay_retired_at'])
+    assert client.post(url, {'title': 'New title'}).status_code == 403
+    with pytest.raises(ValidationError, match='Retired'):
+        services.update_tournament_card(tournament.pk, title='New title', actor=actor)
 
 
 def test_roster_requires_model_permission_and_csrf(upcoming_tournament, tournament_admin):

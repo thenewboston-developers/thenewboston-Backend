@@ -27,6 +27,11 @@ class Tournament(models.Model):
     def __str__(self):
         return self.title
 
+    @property
+    def setup_locked(self):
+        # The first tick may not have changed the status yet at kickoff.
+        return self.status != 'upcoming' or timezone.now() >= self.starts_at
+
     class Meta:
         constraints: ClassVar[list] = [
             models.CheckConstraint(

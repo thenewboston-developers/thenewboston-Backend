@@ -18,7 +18,7 @@
       <h2>{{ participant_count }} / {{ tournament.max_players }} players enrolled</h2>
       <p>Starts {{ tournament.starts_at|date:"M j, Y, g:i A" }}. Ends {{ tournament.ends_at|date:"M j, Y, g:i A" }}. All times use <strong>{{ timezone_name }}</strong>. Status: {{ tournament.status }}.</p>
       {% if is_locked %}
-        <p><strong>This tournament has started. Starting assignments and settings are read only. Players manage membership and elect leaders in the game.</strong></p>
+        <p><strong>This tournament has started. Starting assignments are locked. Players manage membership and elect leaders in the game.</strong></p>
       {% elif can_manage %}
         <p>Add country templates, then enroll registered players in their real country. Starting citizens join free, and each has a house from kickoff.</p>
         <p>Players elect their first leader before kickoff; administrators do not appoint leaders. Each later citizen needs a free house and an immigration payment.</p>
