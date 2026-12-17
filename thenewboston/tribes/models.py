@@ -11,7 +11,8 @@ from .wording import TOPICS
 class Tournament(models.Model):
     title = models.CharField(max_length=120)
     cover_image = models.ImageField(upload_to='images/tribes/covers/', blank=True)
-    max_players = models.PositiveIntegerField()
+    # Retain old limits for the historical record only. Open tournaments have no capacity.
+    max_players = models.PositiveIntegerField(null=True, blank=True, editable=False)
     status = models.CharField(max_length=16, default='upcoming')
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()

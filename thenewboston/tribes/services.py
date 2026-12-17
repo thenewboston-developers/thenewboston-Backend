@@ -38,6 +38,7 @@ from . import awards, combat, contracts, research, unread, uranium, wording, wor
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
 from .images import prepare_cover_image, prepare_message_image
+from .membership import asset_members
 from .mentions import sync_mentions
 from .models import (
     ActionReceipt,
@@ -274,7 +275,7 @@ def tournament_summary(tournament, user=None, request=None):
         'status': tournament.status,
         'starts_at': tournament.starts_at.isoformat(),
         'ends_at': tournament.ends_at.isoformat(),
-        'max_players': tournament.max_players,
+        'max_players': tournament.max_players if tournament.status == 'finished' else None,
         'player_count': tournament.participants.count(),
         'is_participant': bool(user_id and tournament.participants.filter(user_id=user_id).exists()),
     }
@@ -383,9 +384,8 @@ def _editable_tournament(tournament_id, actor):
     return tournament
 
 
-def _configuration(*, title, starts_at, ends_at, max_players):
+def _configuration(*, title, starts_at, ends_at):
     title = _text({'title': title}, 'title', 120, required=True)
-    max_players = _integer({'max_players': max_players}, 'max_players', maximum=10_000)
     if starts_at is None or timezone.is_naive(starts_at):
         raise ValidationError('Choose a start time with a time zone.')
     if starts_at <= timezone.now():
@@ -393,7 +393,7 @@ def _configuration(*, title, starts_at, ends_at, max_players):
     ends_at = ends_at or starts_at + timedelta(days=7)
     if timezone.is_naive(ends_at) or ends_at <= starts_at:
         raise ValidationError('The end time must be after the start time.')
-    return {'title': title, 'starts_at': starts_at, 'ends_at': ends_at, 'max_players': max_players}
+    return {'title': title, 'starts_at': starts_at, 'ends_at': ends_at, 'max_players': None}
 
 
 def _election_schedule(tournament):
@@ -898,12 +898,15 @@ def _conserve(tournament):
 
 
 @transaction.atomic
-def create_tournament(*, title, starts_at, max_players, actor, ends_at=None, cover_image=None, balance_settings=None):
+def create_tournament(
+    *, title, starts_at, actor, max_players=None, ends_at=None, cover_image=None, balance_settings=None
+):
     from .accounting import assert_writes_enabled
 
     assert_writes_enabled()
     _require_admin(actor, 'add_tournament')
-    values = _configuration(title=title, starts_at=starts_at, ends_at=ends_at, max_players=max_players)
+    # Older callers can still supply max_players. It no longer changes the tournament.
+    values = _configuration(title=title, starts_at=starts_at, ends_at=ends_at)
     values['balance_settings'] = _balance_configuration({} if balance_settings is None else balance_settings)
     return Tournament.objects.create(
         **values, state=new_state(), cover_image=prepare_cover_image(cover_image) if cover_image else ''
@@ -936,15 +939,13 @@ def update_tournament_card(tournament_id, *, title, actor, cover_image=None):
 
 @transaction.atomic
 def update_tournament(
-    tournament_id, *, title, starts_at, max_players, actor, ends_at=None, cover_image=None, balance_settings=None
+    tournament_id, *, title, starts_at, actor, max_players=None, ends_at=None, cover_image=None, balance_settings=None
 ):
     from .accounting import assert_writes_enabled
 
     assert_writes_enabled()
     tournament = _editable_tournament(tournament_id, actor)
-    values = _configuration(title=title, starts_at=starts_at, ends_at=ends_at, max_players=max_players)
-    if tournament.participants.count() > max_players:
-        raise ValidationError('Capacity cannot be below the current roster size.')
+    values = _configuration(title=title, starts_at=starts_at, ends_at=ends_at)
     if balance_settings is not None:
         values['balance_settings'] = _balance_configuration(balance_settings)
     schedule = _election_schedule(tournament)
@@ -1006,8 +1007,6 @@ def add_participant(tournament_id, user_id, *, actor):
     tournament = _editable_tournament(tournament_id, actor)
     if tournament.participants.filter(user_id=user_id).exists():
         return tournament
-    if tournament.participants.count() >= tournament.max_players:
-        raise ValidationError('This tournament is full.')
     user = User.objects.filter(pk=user_id, is_active=True).first()
     if user is None:
         raise ValidationError('Choose an active registered user.')
@@ -1166,7 +1165,7 @@ def _start(tournament):
     state['next_upkeep_at'] = (tournament.starts_at + timedelta(hours=1)).isoformat()
     for tribe in state['tribes']:
         tribe['starting_population'] = len(tribe['members'])
-        # One house holds one citizen, and `shelter` counts the country's houses
+        # Founders start with a house each. Later arrivals do not need an empty house.
         tribe['shelter'] = len(tribe['members'])
         _found_town(tournament, tribe)
         tribe['inventory']['bread' if COUNTRIES[tribe['country_code']]['food'] == 'wheat' else 'smoked_fish'] = (
@@ -1180,7 +1179,8 @@ def _start(tournament):
             'The tournament began. Every founding citizen has a house and three days of food.',
         )
     population = sum(len(t['members']) for t in state['tribes'])
-    for item, (per_player, price) in OPENING_STOCK.items():
+    opening_stock = OPENING_STOCK if population else {}
+    for item, (per_player, price) in opening_stock.items():
         state['listings'].append(
             {
                 'id': _id(state),
@@ -1764,7 +1764,7 @@ def _refresh_hunger(tournament):
 def _upkeep(tournament):
     for tribe in tournament.state['tribes']:
         # Fractional hourly meals persist so small countries pay the same three per day.
-        owed = tribe.get('food_fraction', 0) + len(tribe['members']) * FOOD_PER_MEMBER_DAY / 24
+        owed = tribe.get('food_fraction', 0) + len(asset_members(tribe)) * FOOD_PER_MEMBER_DAY / 24
         whole = math.floor(owed + 1e-9)
         tribe['food_fraction'] = max(0, owed - whole)
         for item in MEALS:
@@ -1866,7 +1866,7 @@ def _finish(tournament):
     # What the job board still holds goes back before the treasuries are shared out
     contracts.settle(tournament, refunds)
     for tribe in state['tribes']:
-        members = sorted(m['id'] for m in tribe['members'])
+        members = sorted(m['id'] for m in asset_members(tribe))
         if not members and tribe['treasury']:
             raise RuntimeError('A country with treasury funds must retain a member for settlement.')
         if members:
@@ -1875,7 +1875,9 @@ def _finish(tournament):
                 refunds[user_id] = refunds.get(user_id, 0) + share + int(index < remainder)
         left = tribe['treasury']
         tribe['treasury'] = 0
-        split = f' The {wording.tnb(left)} left in the treasury was split equally among its citizens.' if left else ''
+        split = (
+            f' The {wording.tnb(left)} left in the treasury was split equally among eligible citizens.' if left else ''
+        )
         _log(tournament, tribe['id'], None, f'The tournament ended.{split}')
     if any(refunds.values()):
         wallets = _wallets(tournament, refunds)
@@ -1889,7 +1891,7 @@ def _finish(tournament):
 
 def _advance(tournament, now):
     from .accounting import processing_enabled
-    from .membership import advance_elections
+    from .membership import advance_elections, open_extra_election
     from .overthrow import advance_overthrows
 
     if not processing_enabled():
@@ -1903,9 +1905,16 @@ def _advance(tournament, now):
         tournament.state['research_version'] = 1
     watch = Watch(tournament)
     starting = tournament.status == 'upcoming' and now >= tournament.starts_at
+    # No automatic moves or charges for old applications. Watch settles their notifications under this lock.
+    for row in tournament.state.get('applications', []):
+        if row['kind'] == 'application' and row['status'] == 'pending':
+            row['status'] = 'cancelled'
+    # Even countries with no founding citizens can welcome players after kickoff.
     if starting:
-        # Joining a country needs its leader's approval, so a country without citizens at kickoff could never grow.
-        tournament.state['tribes'] = [tribe for tribe in tournament.state['tribes'] if tribe['members']]
+        for tribe in tournament.state['tribes']:
+            # The default schedule has a single ballot which closes at kickoff.
+            if len(tribe['elections']) == 1 and not tribe['elections'][0]['closed']:
+                open_extra_election(tournament, tribe, tournament.starts_at)
     advance_elections(tournament, min(now, tournament.ends_at))
     advance_overthrows(tournament, min(now, tournament.ends_at))
     if starting:
@@ -3220,7 +3229,37 @@ def _upgrade_pack(tournament, tribe, user, data):
     return f'Your pack is now level {level + 1} and holds {holds}.'
 
 
+def _check_asset_access(tournament, tribe, user, action, data):
+    """Joining opens citizenship immediately. Shared assets need an invitation, election or leader approval."""
+    member = _find(tribe['members'], user.pk, 'Member')
+    if member.get('has_asset_access', True):
+        return
+    if action in ('cancel_job', 'move_job'):
+        # Players can only cancel or move their own work, which is cancelled on a country change.
+        return
+    if action == 'queue_job' and (
+        data.get('kind') == 'gather' or (data.get('kind') == 'craft' and data.get('source') == 'personal')
+    ):
+        return
+    if action in ('upgrade_pack', 'transfer_items') and data.get('source', 'personal') == 'personal':
+        return
+    trades = ('create_listing', 'fill_listing', 'fill_listings', 'post_contract', 'deliver_contract')
+    if action in trades and data.get('account', 'personal') == 'personal':
+        return
+    # Cancellation must use the actual owner account, never an account named by the caller.
+    if action == 'cancel_listing':
+        listing = _find(tournament.state['listings'], _integer(data, 'listing_id'), 'Listing')
+        if listing['account'] == 'personal':
+            return
+    if action == 'cancel_contract':
+        contract = _find(tournament.state.get('contracts', []), _integer(data, 'contract_id'), 'Job')
+        if contract['account'] == 'personal':
+            return
+    raise PermissionDenied('Ask the elected leader for access to shared assets and payouts.')
+
+
 def _active_action(tournament, tribe, user, action, data, now):
+    _check_asset_access(tournament, tribe, user, action, data)
     if action in ('treasury_deposit', 'treasury_withdraw'):
         amount = _integer(data, 'amount')
         wallet = _wallets(tournament, [user.pk])[user.pk]
@@ -3385,6 +3424,7 @@ def _serialize(tournament, user, request=None):
     # What each citizen holds in TNB is public on their profile already, so every country's roster shows it
     balances = wallet_balances([m['id'] for m in people])
     for member in people:
+        member.setdefault('has_asset_access', True)
         member['avatar'] = avatars.get(member['id'])
         member['wallet_balance'] = balances[member['id']]
     balance = balance_for(tournament)
@@ -3453,6 +3493,7 @@ def _serialize(tournament, user, request=None):
             **player,
             'avatar': avatars.get(user_id),
             'tribe_id': own_id,
+            'has_asset_access': bool(own) and any(m['id'] == user_id for m in asset_members(own)),
             'is_participant': tournament.participants.filter(user_id=user_id).exists(),
             'wallet_balance': wallet.balance if wallet else 0,
             'storage': _storage(tournament, own, user_id, 'personal')
@@ -3474,8 +3515,10 @@ def _serialize(tournament, user, request=None):
     waiting = [a for a in applications if a['status'] == 'pending']
     for application, avatar in zip(waiting, _avatars_of([a['user_id'] for a in waiting], request)):
         application['avatar'] = avatar
-        # The account that will be charged, so nobody is shown an invited player paying
+        # Legacy invitation clients still read the old payer and fee fields.
         application['payer'] = fee_account(application)
+        if application['kind'] == 'invitation':
+            application['max_fee'] = 0
     # A leader is told whether an applicant who pays their own fee can cover it now, so a failed approval is never
     # the first they hear of it. Only the answer travels: the balance itself stays private.
     leading = bool(own) and own['leader_id'] == user_id
@@ -3929,6 +3972,7 @@ def check_transfer(user, data):
             raise PermissionDenied('Join a country before starting work or trades.')
         if tournament.status != 'active':
             raise ValidationError('Production, trading and treasury access open at kickoff.')
+        _check_asset_access(tournament, tribe, user, 'transfer_items', data)
         fits = _transfer(tournament, tribe, user, data, check=True)
     except APIException as error:
         return {'ok': False, 'full': False, 'detail': _reason(error)}

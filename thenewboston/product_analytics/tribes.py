@@ -49,6 +49,8 @@ ACTIONS = PRODUCTIVE_ACTIONS | {
     'demolish_building',
     'demolish_buildings',
     'vote',
+    'join_country',
+    'grant_asset_access',
     'apply_join',
     'invite',
     'accept_invite',

@@ -58,12 +58,12 @@ class ReadOnlyAdmin(admin.ModelAdmin):
 class TournamentAdmin(admin.ModelAdmin):
     form = TournamentForm
     change_form_template = 'admin/tribes/tournament/change_form.html'
-    list_display = ('title', 'status', 'starts_at', 'ends_at', 'roster_size', 'max_players', 'roster_link')
+    list_display = ('title', 'status', 'starts_at', 'ends_at', 'roster_size', 'roster_link')
     list_filter = ('status',)
     search_fields = ('title',)
     ordering = ('-starts_at', '-pk')
     readonly_fields = ('status', 'roster_size', 'currency', 'total_deposited', 'total_withdrawn', 'system_revenue')
-    setup_fields = ('starts_at', 'ends_at', 'max_players', 'balance_settings')
+    setup_fields = ('starts_at', 'ends_at', 'balance_settings')
     actions = None
 
     def get_queryset(self, request):
@@ -71,7 +71,7 @@ class TournamentAdmin(admin.ModelAdmin):
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = [
-            (None, {'fields': ('title', 'cover_image', 'starts_at', 'ends_at', 'max_players')}),
+            (None, {'fields': ('title', 'cover_image', 'starts_at', 'ends_at')}),
             ('Playtest balance', {'fields': ('balance_settings',)}),
         ]
         if obj:

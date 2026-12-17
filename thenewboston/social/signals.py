@@ -4,7 +4,11 @@ from django.db.models.signals import post_delete
 from thenewboston.general.enums import NotificationType
 from thenewboston.notifications.models import Notification
 
-from .models import Comment, Post
+from .models import Comment, Post, PostImage
+
+
+def delete_post_preview(sender, instance, **kwargs):
+    instance.discard_preview()
 
 
 def is_post_deletion(origin):
@@ -33,6 +37,7 @@ def delete_comment_notifications(sender, instance, origin=None, **kwargs):
 
 
 def connect_signals():
+    post_delete.connect(delete_post_preview, sender=PostImage, dispatch_uid='social.delete_post_preview')
     # Notifications keep a snapshot of the post or comment instead of a foreign key. Without these receivers deleting
     # either one (through the API, the admin or the deletion of an account) leaves notifications that lead nowhere.
     post_delete.connect(delete_post_notifications, sender=Post, dispatch_uid='social.delete_post_notifications')

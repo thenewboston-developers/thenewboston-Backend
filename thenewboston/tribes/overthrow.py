@@ -109,7 +109,9 @@ def _settle(tournament, tribe, row, now):
     in_favor, against, members = tally(tribe, row)
     leader, candidate = _name(row, row['leader_id']), _name(row, row['candidate_id'])
     if in_favor * 2 > members:
-        tribe['leader_id'] = row['candidate_id']
+        from .membership import elect
+
+        elect(tribe, row['candidate_id'])
         _close(
             tournament,
             tribe,

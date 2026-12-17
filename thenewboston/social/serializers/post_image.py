@@ -9,7 +9,7 @@ from ..models import PostImage
 class PostImageReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = PostImage
-        fields = ('id', 'image')
+        fields = ('id', 'image', 'thumbnail', 'width', 'height')
         read_only_fields = fields
 
 
