@@ -20,7 +20,7 @@ PUBLIC_PATHS = (
     '/ws/frontend-deployments',
     '/ws/trades',
 )
-PRIVATE_PATHS = ('/ws/notifications/{}', '/ws/wallet/{}', '/ws/connect-five/{}')
+PRIVATE_PATHS = ('/ws/notifications/{}', '/ws/wallet/{}', '/ws/connect-five/{}', '/ws/direct-messages/{}')
 
 
 def check_handshake(path, protocols, expected_status):
@@ -88,5 +88,5 @@ class Command(BaseCommand):
             check_handshake(path.format(0), protocols, rejected_status)
         mode = 'enforced' if enforced else 'compatibility'
         self.stdout.write(
-            self.style.SUCCESS(f'WebSocket authentication verified: {mode}; 22 public/private handshakes.')
+            self.style.SUCCESS(f'WebSocket authentication verified: {mode}; 26 public/private handshakes.')
         )
