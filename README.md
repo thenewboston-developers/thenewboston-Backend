@@ -188,6 +188,12 @@ Fund decisions, game completion, and wallet changes share a database transaction
 
 Run `poetry run pytest thenewboston/connect_five/tests thenewboston/game_rewards/tests thenewboston/wallets/tests` for computer gameplay, reward integration, and concurrent wallet/fund checks.
 
+# Games page
+
+`GET /api/games/hub` gives the Games page what the catalogue itself cannot: `plays` (finished and running games per game, in total and over the last seven days), `top_earners` (the five members the reward fund has paid the most), `latest_wins` (its six latest payouts), `your_matches` (the visitor's own board games that are pending or being played, the ones waiting for them first) and `open_casino_game`. It needs no account. A signed-in member gets their own matches, a guest the ones of their guest session (`X-Guest-Token`), and everyone else empty lists. The public numbers are cached for three minutes; the personal part is read on every request and the response is never stored by a shared cache.
+
+Run `poetry run pytest thenewboston/game_hub/tests` for it.
+
 # Tribes
 
 Tribes runs country tournaments under [`/api/tribes`](thenewboston/tribes/API.md). Citizens elect leaders, research recipes, gather resources, build towns and trade. Leaders can launch attacks throughout the tournament. At the deadline, the server freezes the running standings, refunds open orders and jobs, and divides the remaining treasury among citizens. System revenue moves to the community game fund once per tournament.
