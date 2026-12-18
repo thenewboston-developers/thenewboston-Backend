@@ -35,7 +35,7 @@ from thenewboston.product_analytics.tribes import (
 from thenewboston.users.models import User
 from thenewboston.wallets.models import Wallet
 
-from . import awards, combat, contracts, research, unread, uranium, wording, world
+from . import awards, career, combat, contracts, research, unread, uranium, wording, world
 from .balance import balance_for, validate_balance_settings
 from .countries import COUNTRIES, world_plots
 from .images import prepare_cover_image, prepare_message_image
@@ -1969,6 +1969,8 @@ def _finish(tournament):
     tournament.status = 'finished'
     tournament.save()
     transfer_tournament_revenue(tournament)
+    # What each citizen takes into their career is written down with the result
+    career.record_finished(tournament)
 
 
 def _advance(tournament, now):
@@ -2040,6 +2042,8 @@ def sweep_tournaments():
             failed.append(tournament_id)
         else:
             processed.append(tournament_id)
+    # A tournament that ended before careers were kept, or whose careers could not be written then, is caught up here
+    career.record_pending()
     return {'processed': processed, 'failed': failed}
 
 
@@ -3555,10 +3559,13 @@ def _state_snapshot(tournament, user, request):
     avatars = _avatars(people_ids, request)
     # What each citizen holds in TNB is public on their profile already, so every country's roster shows it
     balances = wallet_balances(people_ids)
+    # The level a citizen has reached over all their tournaments stands beside their name
+    career_levels = career.levels_of([m['id'] for m in people])
     for member in people:
         member.setdefault('has_asset_access', True)
         member['avatar'] = avatars.get(member['id'])
         member['wallet_balance'] = balances[member['id']]
+        member['level'] = career_levels[member['id']]
     balance = balance_for(tournament)
     for tribe in state['tribes']:
         known = research.known_recipes(tribe)
@@ -3729,6 +3736,8 @@ def _state_snapshot(tournament, user, request):
         'battle': state['battle'],
         # Awards are revealed at the tournament deadline.
         'awards': awards.board(tournament.state, user_id) if tournament.status == 'finished' else [],
+        # The reader's career: its level, what this tournament is worth to it so far, and what it added once over
+        'career': career.for_state(tournament, user_id, request),
     }
 
 

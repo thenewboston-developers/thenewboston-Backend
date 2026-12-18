@@ -161,10 +161,18 @@ def test_players_carry_their_current_avatar_and_tnb(tribes_game):
             'avatar': f'{MEDIA}images/alice.png',
             'wallet_balance': held[alice.pk],
             'has_asset_access': True,
+            'level': 1,
         }
     ]
     assert rival['members'] == [
-        {'id': bob.pk, 'username': 'dmitry', 'avatar': None, 'wallet_balance': held[bob.pk], 'has_asset_access': True}
+        {
+            'id': bob.pk,
+            'username': 'dmitry',
+            'avatar': None,
+            'wallet_balance': held[bob.pk],
+            'has_asset_access': True,
+            'level': 1,
+        }
     ]
     assert state['viewer']['avatar'] == f'{MEDIA}images/alice.png'
     assert [(m['username'], m['avatar']) for m in state['messages']] == [

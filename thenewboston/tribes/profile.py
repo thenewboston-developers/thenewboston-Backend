@@ -10,7 +10,7 @@ from django.core.cache import cache
 from django.db.models import Case, JSONField, When
 from django.db.models.fields.json import KeyTransform
 
-from . import awards, combat
+from . import awards, career, combat
 from .models import Tournament
 from .services import _media_url
 
@@ -62,7 +62,8 @@ def player_record(user_id, request=None):
     Each tournament names the player's `country` there (null for a player who is in no country), the country's
     `standing` among all of them (null until the tournament starts, and for a player without a country) and the
     `awards` the player won or shares, which are named only once the tournament is finished. A finished tournament
-    shows the country and the place it ended with. Retired tournaments are left out, as everywhere else.
+    shows the country and the place it ended with. Retired tournaments are left out, as everywhere else. `career` is
+    the level and the lifetime totals the finished ones add up to.
     """
     entered = (
         Tournament.objects.filter(participants__user_id=user_id, gameplay_retired_at__isnull=True)
@@ -119,4 +120,5 @@ def player_record(user_id, request=None):
             'best': best and {'rank': best['standing']['rank'], 'tied': best['standing']['tied']},
             'awards': sum(len(row['awards']) for row in tournaments),
         },
+        'career': career.summary(user_id),
     }

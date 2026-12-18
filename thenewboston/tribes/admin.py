@@ -21,6 +21,7 @@ from .admin_forms import (
 from .models import (
     ActionReceipt,
     Activity,
+    CareerEntry,
     MarketTrade,
     MoneyEntry,
     Tournament,
@@ -273,6 +274,13 @@ class MarketTradeAdmin(ReadOnlyAdmin):
     list_display = ('id', 'tournament', 'item', 'quantity', 'price', 'total', 'buyer', 'seller', 'created_at')
     list_filter = ('item',)
     list_select_related = ('tournament', 'buyer', 'seller')
+
+
+@admin.register(CareerEntry)
+class CareerEntryAdmin(ReadOnlyAdmin):
+    list_display = ('id', 'tournament', 'user', 'country_name', 'rank', 'xp', 'award_count', 'ended_at')
+    list_select_related = ('tournament', 'user')
+    search_fields = ('user__username',)
 
 
 @admin.register(TournamentRestart)

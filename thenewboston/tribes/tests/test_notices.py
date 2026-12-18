@@ -541,9 +541,14 @@ def test_every_citizen_is_told_a_day_before_the_tournament_ends_and_then_how_it_
     # it first, and she hears that she won the award for gathering the only goods of the tournament
     [result] = told(alice, 'TOURNAMENT_FINISHED')
     outcome = {'score': 0, 'countries': 2, 'level': 1, 'decided_by': 'territory'}
-    assert result.payload == payload(game, 'TOURNAMENT_FINISHED', UNITED_STATES, rank=1, **outcome, awards=['gatherer'])
+    # Her ten wheat are worth 60 XP, and the bonuses for finishing, placing and the award never add more than her work
+    career = {'level_before': 1, 'level': 1, 'title': 'Newcomer', 'new_title': False}
+    assert result.payload == payload(
+        game, 'TOURNAMENT_FINISHED', UNITED_STATES, rank=1, **outcome, awards=['gatherer'], career={'xp': 120, **career}
+    )
     [other] = told(bob, 'TOURNAMENT_FINISHED')
-    assert other.payload == payload(game, 'TOURNAMENT_FINISHED', INDIA, rank=2, **outcome)
+    # Bob made nothing, so the tournament adds nothing to his career
+    assert other.payload == payload(game, 'TOURNAMENT_FINISHED', INDIA, rank=2, **outcome, career={'xp': 0, **career})
     # What asked for something that can no longer be done is gone
     for user in (alice, bob):
         assert told(user, 'TOURNAMENT_ENDING', 'QUEUE_EMPTY', 'ELECTION_OPENED', 'FOOD_LOW', 'COUNTRY_HUNGRY') == []

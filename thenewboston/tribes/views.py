@@ -1,13 +1,16 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import career
 from .membership import invite_candidates
 from .models import Tournament
 from .prices import price_board
@@ -241,3 +244,41 @@ class MessagesReadView(APIView):
         serializer = MessagesReadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         return Response(mark_messages_read(request.user, request=request, **serializer.validated_data))
+
+
+class CareerView(APIView):
+    """A player's career in Tribes: their level, lifetime totals and every finished tournament behind them.
+
+    It is public, as a finished tournament's results are. Without `user_id` it is the signed-in player's own.
+    """
+
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        user_id = _query_id(request, 'user_id', optional=True)
+        if user_id is None:
+            if not request.user.is_authenticated:
+                raise NotAuthenticated()
+            user = request.user
+        else:
+            user = get_object_or_404(get_user_model(), pk=user_id)
+        return Response(career.overview(user, request))
+
+
+class LeaderboardView(APIView):
+    """The players of Tribes ranked by one figure of their careers, over all time or the last thirty days."""
+
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        period = serializers.ChoiceField(choices=list(career.PERIODS)).run_validation(
+            request.query_params.get('period', 'all')
+        )
+        sort = serializers.ChoiceField(choices=list(career.SORTS)).run_validation(
+            request.query_params.get('sort', 'xp')
+        )
+        limit = serializers.IntegerField(min_value=1, max_value=career.LISTED).run_validation(
+            request.query_params.get('limit', career.LISTED)
+        )
+        user_id = request.user.pk if request.user.is_authenticated else None
+        return Response(career.board(period, sort, user_id, limit, request))

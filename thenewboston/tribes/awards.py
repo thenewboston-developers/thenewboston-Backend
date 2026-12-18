@@ -64,14 +64,20 @@ def _names(state):
     return {member['id']: member['username'] for tribe in state.get('tribes', []) for member in tribe['members']}
 
 
+def figures(state):
+    """Every citizen's figure for every award, by citizen."""
+    claims = _claims(state)
+    return {user_id: _figures(state, user_id, claims) for user_id in _homes(state)}
+
+
 def _ranked(state):
     """Every award's citizens with something to show for it, best first: `(rank, user_id, figure)`."""
-    claims, names = _claims(state), _names(state)
-    figures = {user_id: _figures(state, user_id, claims) for user_id in _homes(state)}
+    names = _names(state)
+    counted = figures(state)
     tables = {}
     for award in AWARDS:
         rows = sorted(
-            ((row[award], user_id) for user_id, row in figures.items() if row[award] > 0),
+            ((row[award], user_id) for user_id, row in counted.items() if row[award] > 0),
             key=lambda row: (-row[0], names[row[1]].lower(), row[1]),
         )
         table, previous, rank = [], None, 0
