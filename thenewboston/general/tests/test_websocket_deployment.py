@@ -89,7 +89,7 @@ def test_verification_checks_public_private_and_other_user_handshakes(monkeypatc
 
     call_command('verify_websocket_authentication', expect_enforcement='on' if enforced else 'off', stdout=output)
 
-    assert check.call_count == 22
+    assert check.call_count == 26
     rejected = 403 if enforced else 101
     token_strings = set()
     for call in check.call_args_list:
@@ -106,7 +106,7 @@ def test_verification_checks_public_private_and_other_user_handshakes(monkeypatc
         token = AccessToken(token_string)
         assert token['exp'] - token['iat'] <= 60
         assert token_string not in output.getvalue()
-    assert '22 public/private handshakes' in output.getvalue()
+    assert '26 public/private handshakes' in output.getvalue()
 
 
 def test_verification_refuses_unexpected_rollout_mode(monkeypatch, settings):

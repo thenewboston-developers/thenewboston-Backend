@@ -157,6 +157,23 @@ Computer games are free, and signed-out visitors can play them with the guest se
 
 Run the game tests with `poetry run pytest thenewboston/hex/tests`.
 
+# Direct messages
+
+Two members have one private conversation, which begins with the first message. The API names a conversation by the other member's user id, so it can be opened before anything was written:
+
+- `GET /api/conversations` lists the member's conversations, the one with the latest message first, with `unread_count` for the whole inbox. `GET /api/conversations/unread-count` returns that count alone.
+- `GET /api/conversations/<user_id>/messages` returns `{conversation, has_more, results}` with the latest messages, oldest first. `?before=<message id>` reads further back and `?limit=` (40 by default, 100 at most) sets the page.
+- `POST /api/conversations/<user_id>/messages` sends `{content, client_id}`. `content` holds up to 4,000 characters of plain text. `client_id` is an optional UUID that the client makes up: sending it again returns the stored message instead of a second one, which makes a retry after a network failure safe.
+- `PATCH` and `DELETE /api/conversations/<user_id>/messages/<message_id>` edit and delete a message. Only its sender can, and a deleted message is gone for both members.
+- `POST /api/conversations/<user_id>/read` records that the member has read the conversation, up to `message_id` when one is given. The other member sees how far, as `user_last_read_message_id`.
+- `POST` and `DELETE /api/conversations/<user_id>/block` block the messages of a member and let them through again. While either of the two blocks the other, neither can send or edit. Nothing is deleted and both can still read.
+
+A member can send 60 messages a minute and begin 20 new conversations a day; answering someone does not count. Messages do not create notifications: the inbox keeps its own unread count.
+
+Each member has a private stream at `ws/direct-messages/<user_id>`, authenticated like the notification stream. It carries `create.direct_message`, `update.direct_message`, `delete.direct_message` and `update.conversation` (read receipts and blocks). Every event holds the conversation the way its receiver sees it and their `total_unread_count`. A client reports that its member is typing by sending `{"type": "typing", "user": <user id>}` on the same stream; the other member receives `update.direct_message_typing`, at most once every two seconds, and only when the two already have a conversation that is not blocked.
+
+Run `poetry run pytest thenewboston/direct_messages/tests` for the API, the stream and the limits.
+
 # Computer games and the community game fund
 
 Connect Five now supports private computer matches at easy, normal, and hard difficulty. Create one with `POST /api/connect-five/matches/computer`, a UUID `request_id`, `difficulty`, and `time_limit_seconds` (300, 600, 900, or 1800). Reuse the request ID after a network failure. Both sides start with two of each special; computer matches have no stakes, paid purchases, or ranked statistics. Moves and resignations require `expected_version`. The detail response includes `active_side`, `winner_side`, `version`, and `server_time`; the frontend polls private computer matches. Celery runs computer turns and the existing timeout sweep retries missed work. Keep both the worker and Beat running.
@@ -170,6 +187,12 @@ The pool starts empty. Finished Tribes tournaments also fund it with their colle
 Fund decisions, game completion, and wallet changes share a database transaction. Row locks serialize fund spending, unique ledger constraints prevent duplicate deposits or rewards, and database constraints enforce `total_deposited = balance + total_paid`. Django admin exposes read-only ledgers and an `enabled` pause control. Run the normal migrations before starting updated workers; no initial funding or extra infrastructure is required.
 
 Run `poetry run pytest thenewboston/connect_five/tests thenewboston/game_rewards/tests thenewboston/wallets/tests` for computer gameplay, reward integration, and concurrent wallet/fund checks.
+
+# Games page
+
+`GET /api/games/hub` gives the Games page what the catalogue itself cannot: `plays` (finished and running games per game, in total and over the last seven days), `top_earners` (the five members the reward fund has paid the most), `latest_wins` (its six latest payouts), `your_matches` (the visitor's own board games that are pending or being played, the ones waiting for them first) and `open_casino_game`. It needs no account. A signed-in member gets their own matches, a guest the ones of their guest session (`X-Guest-Token`), and everyone else empty lists. The public numbers are cached for three minutes; the personal part is read on every request and the response is never stored by a shared cache.
+
+Run `poetry run pytest thenewboston/game_hub/tests` for it.
 
 # Tribes
 

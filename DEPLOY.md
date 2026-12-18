@@ -205,7 +205,7 @@ Events and traces can include request headers and stack variables. Before sendin
 
 ## WebSocket authentication
 
-The three user-specific streams (`ws/notifications/<user_id>`, `ws/wallet/<user_id>` and `ws/connect-five/<user_id>`) authenticate with the REST API access token. The frontend offers `Sec-WebSocket-Protocol: access_token, <token>`, and the backend selects only `access_token`. This keeps tokens out of nginx request-line logs; the middleware also removes them from the ASGI scope before Sentry observes it.
+The four user-specific streams (`ws/notifications/<user_id>`, `ws/wallet/<user_id>`, `ws/connect-five/<user_id>` and `ws/direct-messages/<user_id>`) authenticate with the REST API access token. The frontend offers `Sec-WebSocket-Protocol: access_token, <token>`, and the backend selects only `access_token`. This keeps tokens out of nginx request-line logs; the middleware also removes them from the ASGI scope before Sentry observes it.
 
 The public trade, order-book, deployment, Connect Five spectator and chat streams remain public. Computer and guest matches use their existing authenticated/capability-scoped REST polling and do not enter the public Connect Five stream. Authentication is checked when a private connection opens. Existing connections are not revoked when a token expires or the account is disabled; logout and token replacement close the frontend's sockets, and reconnects validate credentials again.
 
@@ -214,6 +214,8 @@ Enforcement is enabled by default. Upgrading from a frontend that does not send 
 1. Deploy the compatibility backend release with enforcement off. It accepts old clients and logs connections that would be rejected, while allowing the updated frontend to offer the token subprotocol. An explicit `THENEWBOSTON_SETTING_ENFORCE_WEBSOCKET_AUTHENTICATION=false` override provides the same temporary compatibility behavior.
 2. Verify subprotocol negotiation, then deploy the frontend that sends its access token. Deploying that frontend before the compatible backend can break socket handshakes. Ask existing tabs to reload using the frontend deployment notification below.
 3. Only after the frontend and refresh announcement are verified, deploy this enforcement release. Remove any explicit `false` environment override first. Missing, invalid or mismatched credentials receive HTTP 403 before joining any private group.
+
+The direct message stream is stricter than the other three: with enforcement off it still accepts a connection that proves nothing, so an old client does not reconnect in a loop, but that connection never joins a group and never receives a message.
 
 `THENEWBOSTON_SETTING_ENFORCE_WEBSOCKET_AUTHENTICATION` in `/etc/thenewboston/.env` overrides the code default. If explicitly set to `false`, remove that override or change it to `true` at the final stage, then recreate the application containers. The environment template enables enforcement for installations running both updated releases.
 
