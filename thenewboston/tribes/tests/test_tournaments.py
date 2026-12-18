@@ -12,6 +12,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from thenewboston.tribes import services
 from thenewboston.tribes.accounting_models import TribesControl
 from thenewboston.tribes.models import Activity, Tournament, TournamentParticipant
+from thenewboston.tribes.tasks import sweep_tribes
 
 from .test_integrity import action, client_for, snapshot
 
@@ -77,6 +78,36 @@ def test_public_directory_metadata_and_unassigned_participant(tribes_game):
     assert state['viewer']['tribe_id'] is None
     assert all(tribe['treasury'] is None for tribe in state['tribes'])
     action(client_for(member), tournament, 'message', text='No tribe', expected=403)
+
+
+def test_directory_reads_only_summaries_in_one_query(tribes_game, django_assert_num_queries):
+    first = tribes_game['tournament']
+    dates = {'starts_at': first.starts_at, 'ends_at': first.ends_at}
+    empty = Tournament.objects.create(title='Empty', **dates)
+    Tournament.objects.create(title='Retired', gameplay_retired_at=timezone.now(), status='finished', **dates)
+    client = tribes_game['alice']
+    with django_assert_num_queries(1) as queries:
+        response = client.get('/api/tribes/tournaments')
+    assert response.status_code == 200
+    sql = queries[0]['sql']
+    assert 'FOR UPDATE' not in sql
+    assert '"state"' not in sql and '"balance_settings"' not in sql
+    assert [(row['id'], row['player_count'], row['is_participant']) for row in response.data] == [
+        (empty.pk, 0, False),
+        (first.pk, 2, True),
+    ]
+    with django_assert_num_queries(1):
+        page = client_for().get('/api/tribes/tournaments', {'before': empty.pk})
+    assert page.data == [{**response.data[1], 'is_participant': False}]
+
+
+def test_directory_leaves_due_starts_to_the_scheduler(tribes_game):
+    tournament = tribes_game['tournament']
+    client = client_for()
+    with freeze_time(tournament.starts_at):
+        assert client.get('/api/tribes/tournaments').data[0]['status'] == 'upcoming'
+        assert sweep_tribes()['processed'] == [tournament.pk]
+        assert client.get('/api/tribes/tournaments').data[0]['status'] == 'active'
 
 
 def test_only_admin_with_permission_can_create_and_manage_tournaments(tribes_game):
