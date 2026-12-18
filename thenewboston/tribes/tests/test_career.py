@@ -39,8 +39,10 @@ def people(game):
 
 @pytest.mark.django_db(transaction=False)
 def test_levels_begin_where_the_step_says_and_titles_come_with_them():
-    assert [career.level_xp(level) for level in (1, 2, 3, 4, 10)] == [0, 500, 1500, 3000, 22500]
-    assert [career.level_of(xp) for xp in (0, 499, 500, 1499, 1500, 22499, 22500)] == [1, 1, 2, 2, 3, 9, 10]
+    assert [career.level_xp(level) for level in (1, 2, 3, 4, 10, 40)] == [0, 500, 1650, 3600, 40500, 1872000]
+    assert [career.level_of(xp) for xp in (0, 499, 500, 1649, 1650, 40499, 40500)] == [1, 1, 2, 2, 3, 9, 10]
+    # What the busiest player of a tournament takes from it still leaves most of the titles ahead
+    assert (career.level_of(20_000), career.level_of(200_000)) == (7, 18)
     # Every threshold is the first XP of its level, however high
     for level in range(1, 200):
         assert career.level_of(career.level_xp(level)) == level
@@ -48,13 +50,13 @@ def test_levels_begin_where_the_step_says_and_titles_come_with_them():
     assert career.title_of(1) == 'Newcomer'
     assert career.title_of(3) == 'Homesteader'
     assert career.title_of(40) == career.title_of(400) == 'Founder'
-    assert career.standing(1600) == {
+    assert career.standing(1700) == {
         'level': 3,
         'title': 'Homesteader',
-        'xp': 1600,
-        'floor': 1500,
-        'ceiling': 3000,
-        'next_title': {'level': 4, 'title': 'Pioneer', 'xp': 3000},
+        'xp': 1700,
+        'floor': 1650,
+        'ceiling': 3600,
+        'next_title': {'level': 4, 'title': 'Pioneer', 'xp': 3600},
     }
     assert career.standing(career.level_xp(40))['next_title'] is None
 

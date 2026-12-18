@@ -22,7 +22,6 @@ end, as with the awards. A player is only told what their own work is worth so f
 
 import logging
 from datetime import timedelta
-from math import isqrt
 
 from django.core.files.storage import default_storage
 from django.db import transaction
@@ -56,9 +55,12 @@ WORK = ('gathering', 'crafting', 'building', 'settling', 'military')
 BONUSES = ('finished', 'placement', 'awards')
 SOURCES = (*WORK, *BONUSES)
 
-# Level n begins at STEP * n * (n - 1) XP: 500 for the second, 1,500 for the third, 3,000 for the fourth. Each level
-# takes STEP * 2 more than the one before it, so the first ones come within a tournament and the later ones take a few.
-STEP = 250
+# Level n begins at STEP * n * (n - 1) * (n + EASE) XP: 500 for the second, 1,650 for the third, 40,500 for the tenth
+# and 1,872,000 for the fortieth. The first levels come within hours of work. The later ones are set by what players
+# really earn: a busy citizen takes some 20,000 XP from a tournament and the busiest ten times that, so the tenth
+# level is a few tournaments away for most and the last title is many tournaments away for everyone.
+STEP = 25
+EASE = 8
 # The title a player holds from each level on
 TITLES = (
     (1, 'Newcomer'),
@@ -97,11 +99,12 @@ ENTRIES = 50
 
 def level_xp(level):
     """The career XP at which a level begins."""
-    return STEP * level * (level - 1)
+    return STEP * level * (level - 1) * (level + EASE)
 
 
 def level_of(xp):
-    level = max(1, (1 + isqrt(1 + 4 * xp // STEP)) // 2)
+    # The cube root is close to the level for a long career, and the steps on either side settle it exactly
+    level = max(1, round((xp / STEP) ** (1 / 3)) - EASE // 2)
     while level_xp(level + 1) <= xp:
         level += 1
     while level > 1 and level_xp(level) > xp:
