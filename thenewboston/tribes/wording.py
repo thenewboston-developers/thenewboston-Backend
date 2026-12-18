@@ -4,7 +4,7 @@ An entry a player caused is shown after their name, so its text starts with a ve
 barricade."). An entry nobody caused is a sentence of its own ("The tournament began.").
 """
 
-from .rules import BUILDINGS, DEFENSES, FOOD, UNITS
+from .rules import BUILDINGS, CAPITAL, DEFENSES, FOOD, UNITS
 
 # Goods counted like water rather than like apples: "10 lumber", never "10 lumbers"
 MASS = {
@@ -78,6 +78,11 @@ def plural(item):
     if word.endswith('y') and word[-2] not in 'aeiou':
         return f'{word[:-1]}ies'
     return f'{word}es' if word.endswith(('s', 'x', 'ch', 'sh')) else f'{word}s'
+
+
+def target(item):
+    """What an attack is aimed at. A country's town hall is its capital: "Canada’s capital", "India’s trebuchet"."""
+    return 'capital' if item == CAPITAL else name(item)
 
 
 def a(item):

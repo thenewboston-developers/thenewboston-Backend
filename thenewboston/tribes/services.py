@@ -55,6 +55,9 @@ from .notices import Watch
 from .rules import (
     BUILDINGS,
     BULK_LIMIT,
+    CAPITAL,
+    CAPITAL_HEALTH,
+    CRAFTED,
     DEFENSES,
     FACILITIES,
     FOOD,
@@ -989,6 +992,9 @@ def create_country(tournament_id, *, country_code, actor):
         'shelter': 0,
         'hungry': False,
         'starting_population': 0,
+        # What places countries that are level on score: plots claimed and goods produced since kickoff
+        'claimed': 0,
+        'produced': 0,
         'known_recipes': [],
         'emblem': country_code,
         'emblem_image': None,
@@ -1094,6 +1100,7 @@ def _entity(state, item, x, y, *, status, builder_id=None):
         'stored': 0,
         **({'health': UNITS[item]['damage'], 'armed': True} if item in UNITS and status != 'constructing' else {}),
         **({'health': DEFENSES[item]} if item in DEFENSES and status != 'constructing' else {}),
+        **({'health': CAPITAL_HEALTH} if item == CAPITAL and status != 'constructing' else {}),
         **({'health': 50} if BUILDINGS.get(item, {}).get('resource') and status != 'constructing' else {}),
         'builder_id': builder_id,
     }
@@ -1200,6 +1207,43 @@ def _start(tournament):
     tournament.status = 'active'
 
 
+def _produced(tournament, tribe, amount):
+    """Count goods a country has brought into being: gathered, made by a production building or crafted.
+
+    The running total places countries that are level on score and on claimed land. It only grows: goods that are
+    later used up, traded away or lost still count as produced.
+    """
+    if not amount:
+        return
+    if not isinstance(tribe, dict):
+        tribe = _find(tournament.state['tribes'], tribe, 'Country')
+    tribe['produced'] = tribe.get('produced', 0) + amount
+
+
+def _count_tiebreakers(tournament):
+    """Give every country of a tournament that began before these were counted its claimed land and produced goods.
+
+    Claimed land is exact: the plots a country holds outside the land it began with. What was produced before now
+    was only kept for each citizen and each building's standing work, so a country starts from what its present
+    citizens gathered and crafted and what its buildings made by themselves. From here on every unit is counted.
+    """
+    state = tournament.state
+    behind = [tribe for tribe in state['tribes'] if 'claimed' not in tribe or 'produced' not in tribe]
+    if not behind:
+        return
+    goods = (*RESOURCES, *CRAFTED)
+    for tribe in behind:
+        own = [plot for plot in state['plots'] if plot['tribe_id'] == tribe['id']]
+        tribe.setdefault('claimed', sum(plot['country_code'] != tribe['country_code'] for plot in own))
+        made = sum(
+            state['players'].get(str(member['id']), {}).get('production', {}).get(item, 0)
+            for member in tribe['members']
+            for item in goods
+        )
+        made += sum(entity.get('order', {}).get('made', 0) for _, _, entity in _entities(tournament, tribe['id']))
+        tribe.setdefault('produced', made)
+
+
 def _share_supply(remaining, capacity, regrowth, consumers, seconds):
     """Integrate constant-rate consumers until depletion or a building fills.
 
@@ -1262,7 +1306,10 @@ def _harvest_groups(tournament, start, *, read_only=False):
             else _plot_row(tournament, plot_id)
         )
         supply = world.supply(tournament, plots[plot_id], resource)
-        return groups.setdefault((plot_id, resource), {'row': row, 'supply': supply, 'consumers': []})
+        return groups.setdefault(
+            (plot_id, resource),
+            {'row': row, 'supply': supply, 'consumers': [], 'tribe_id': plots[plot_id]['tribe_id']},
+        )
 
     for plot, row, entity in _entities(tournament):
         if entity['status'] == 'constructing' or combat.health(entity) == 0:
@@ -1400,6 +1447,7 @@ def _produce_uranium(tournament, consumers, seconds):
         row.supplies['uranium_ore'] = remaining - 1
         tribe = _find(tournament.state['tribes'], plot['tribe_id'], 'Country')
         tribe['uranium_finds'] = tribe.get('uranium_finds', 0) + 1
+        _produced(tournament, tribe, 1)
         if 'entity' in consumer:
             consumer['entity']['stored'] += 1
             user_id = None
@@ -1446,12 +1494,14 @@ def _produce_harvest(tournament, start, end):
             entry['fraction'] = max(0, raw - amount)
             if 'entity' in consumer:
                 entry['stored'] += amount
+                _produced(tournament, bundle['tribe_id'], amount)
             else:
                 # Gathered goods arrive in the gatherer's pack as they are gathered, and never anywhere else
                 player = tournament.state['players'][str(entry['user_id'])]
                 _items(player['inventory'], entry['item'], amount)
                 entry['completed'] += amount
                 _items(player['production'], entry['item'], amount)
+                _produced(tournament, entry['tribe_id'], amount)
     _produce_uranium(tournament, uranium_consumers, (end - start).total_seconds())
     return end
 
@@ -1489,6 +1539,7 @@ def _complete_job(tournament, tribe, job):
     elif job['kind'] == 'settle':
         plot = _find(tournament.state['plots'], job['plot_id'], 'Plot')
         plot['tribe_id'] = tribe['id']
+        tribe['claimed'] = tribe.get('claimed', 0) + 1
         tournament.system_revenue += job['reserved_tnb']
         job['reserved_tnb'] = 0
     elif job['kind'] in ('build', 'upgrade'):
@@ -1576,6 +1627,7 @@ def _produce_jobs(tournament, start, end):
                 if sulfur:
                     _items(_inventory(tournament.state, tribe, job['user_id'], job['source']), 'sulfur', sulfur)
                     _items(tournament.state['players'][str(job['user_id'])]['production'], 'sulfur', sulfur)
+                _produced(tournament, tribe, delta + sulfur)
         if end >= finishes:
             _complete_job(tournament, tribe, job)
 
@@ -1680,6 +1732,7 @@ def _work_orders(tournament, seconds):
             sulfur = _byproduct(tribe, order['item'], 1)
             if sulfur:
                 _items(tribe['inventory'], 'sulfur', sulfur)
+            _produced(tournament, tribe, 1 + sulfur)
 
 
 def _release_order(tribe, entity):
@@ -1925,9 +1978,11 @@ def _advance(tournament, now):
         _start(tournament)
     if tournament.status == 'active':
         tournament.state.setdefault('attacks', [])
+        _complete_towns(tournament)
+        # A tournament under way when capitals were given health gets it here, in full, the next time it advances
         for _, _, entity in _entities(tournament):
             combat.normalize(entity)
-        _complete_towns(tournament)
+        _count_tiebreakers(tournament)
         _produce(tournament, min(now, tournament.ends_at))
         if now >= tournament.ends_at:
             _finish(tournament)
@@ -2666,6 +2721,8 @@ def _public_health(tournament, entity, tribe_id):
 def _queue_recovery(tournament, tribe, user, data, now):
     kind = _choice(data, 'kind', ('repair', 'rearm'))
     plot, _, entity = _building(tournament, tribe, data)
+    if entity['item'] == CAPITAL:
+        raise ValidationError('A capital cannot be repaired. Defenses on its plot are what protect it.')
     terms = _public_health(tournament, entity, tribe['id'])[kind]
     if terms is None:
         raise ValidationError('Choose a finished, unlisted thing that needs this work and has no recovery job queued.')
@@ -2714,7 +2771,7 @@ def _attack_selection(tournament, tribe, user, data, now):
         raise NotFound('Target not found.')
     target_plot, target_row, target = target_entry
     if target_plot['tribe_id'] in (None, tribe['id']) or not combat.targetable(target):
-        raise ValidationError('Choose a finished rival weapon or production building with health remaining.')
+        raise ValidationError('Choose a rival capital, finished weapon or production building with health remaining.')
     ids = data.get('unit_ids')
     if not isinstance(ids, list) or not ids or any(type(value) is not int or value < 1 for value in ids):
         raise ValidationError('Choose at least one weapon ID.')
@@ -2793,7 +2850,7 @@ def _launch_attack(tournament, tribe, user, data, now):
     target_country = _find(tournament.state['tribes'], attack['target_tribe_id'], 'Country')
     text = (
         f'{tribe["name"]} launched {preview["sent"]} damage at {target_country["name"]}’s '
-        f'{_name(preview["target_item"])}. It lands at {preview["lands_at"]}.'
+        f'{wording.target(preview["target_item"])}. It lands at {preview["lands_at"]}.'
     )
     for country_id in (tribe['id'], target_country['id']):
         _log(tournament, country_id, None, text, 'land')
@@ -2847,10 +2904,12 @@ def _land_attacks(tournament, until):
         target = _find(tournament.state['tribes'], attack['target_tribe_id'], 'Country')
         sent = ', '.join(f'{_name(w["item"])} {w["damage"]}' for w in attack['weapons'])
         text = (
-            f'{attacker["name"]} attacked {target["name"]}’s {_name(attack["target_item"])}: '
+            f'{attacker["name"]} attacked {target["name"]}’s {wording.target(attack["target_item"])}: '
             f'{result["sent"]} sent ({sent}), {result["stopped"]} stopped by defenses, '
             f'{result["landed"]} landed, {result["wasted"]} wasted.'
         )
+        if any(hit['item'] == CAPITAL and hit['damage'] and not hit['remaining'] for hit in result['targets']):
+            text += f' {target["name"]}’s capital has fallen.'
         for country_id in (attacker['id'], target['id']):
             _log(tournament, country_id, None, text, 'land')
 
@@ -3485,8 +3544,24 @@ def _state_snapshot(tournament, user, request):
         plot['claim_costs'] = claim_costs.copy()
         plot['price'] = balance['land_costs']['tnb']
         plot['settlement_seconds'] = balance['settlement_seconds']
+    capitals = {}
     for plot, row, entity in _entities(tournament):
         plots[plot['id']]['buildings'].append(entity['item'])
+        # A tournament that ended before capitals had health has none to show
+        if entity['item'] == CAPITAL and 'health' in entity:
+            capitals[plot['tribe_id']] = {
+                'plot_id': plot['id'],
+                'building_id': entity['id'],
+                'health': combat.health(entity),
+                'max_health': combat.maximum_health(entity),
+                'targeted': combat.pinned(tournament.state, entity['id']),
+            }
+    for tribe in state['tribes']:
+        # Every country's capital is public, like the rest of what stands on its plots: where it is, how much of its
+        # health is left and whether an attack is on its way to it
+        tribe['capital'] = capitals.get(tribe['id'])
+        tribe.setdefault('claimed', 0)
+        tribe.setdefault('produced', 0)
     for job in state['jobs']:
         if job['kind'] == 'settle' and job['status'] in ('queued', 'working'):
             plots[job['plot_id']]['claim'] = {k: job[k] for k in ('id', 'tribe_id', 'user_id', 'start_at', 'end_at')}

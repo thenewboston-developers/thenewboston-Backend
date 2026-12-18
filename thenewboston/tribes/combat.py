@@ -6,6 +6,8 @@ All damage passes through one resolver, so a public forecast is the same calcula
 from .rules import (
     BUILDINGS,
     BURNS,
+    CAPITAL,
+    CAPITAL_HEALTH,
     CATEGORIES,
     DEFENSE_CATEGORIES,
     DEFENSES,
@@ -26,6 +28,8 @@ def maximum_health(entity):
         return UNITS[item]['damage']
     if item in DEFENSES:
         return DEFENSES[item]
+    if item == CAPITAL:
+        return CAPITAL_HEALTH
     if BUILDINGS.get(item, {}).get('resource'):
         return 50 * entity['level']
     return None
@@ -47,7 +51,9 @@ def normalize(entity):
 
 
 def targetable(entity):
-    return bool(health(entity) and (entity['item'] in UNITS or BUILDINGS.get(entity['item'], {}).get('resource')))
+    """Whether an attack can be aimed at this: a weapon, a production building or a capital, with health left."""
+    item = entity['item']
+    return bool(health(entity) and (item in UNITS or item == CAPITAL or BUILDINGS.get(item, {}).get('resource')))
 
 
 def pinned(state, entity_id):
@@ -60,6 +66,9 @@ def recovery(entity, kind, facility_level=1):
     if maximum is None or entity.get('recovery_job_id') or entity['status'] != 'ready' or entity.get('listing_id'):
         return None
     item = entity['item']
+    if item == CAPITAL:
+        # What a capital loses stays lost. Repairing it would only put those points back within a rival's reach.
+        return None
     if kind == 'rearm':
         if item not in UNITS or entity.get('armed', True):
             return None
@@ -96,7 +105,7 @@ def forecast(sent, target, defenses, *, weapons=None):
     """Resolve each weapon against its counters, sharing defense health across the entire volley.
 
     Fire bypasses wooden defenses. A nuclear payload meets category defenses, then fallout shelters, before its
-    remaining damage is applied independently to every weapon and production building on the plot. Stable weapon
+    remaining damage is applied independently to every weapon, production building and capital on the plot. Stable weapon
     IDs break ties within the counter-table category order, independent of request ordering. This calculation never
     mutates persisted entities.
     """
@@ -179,7 +188,27 @@ def forecast(sent, target, defenses, *, weapons=None):
     }
 
 
+def _decider(row, rows):
+    """What placed a country among the countries level with it on score: None when no other country has its score,
+    `territory` or `production` for the first figure that told it apart from all of them, and `tied` when another
+    country is level with it on all three, so that they share the place."""
+    level = [other for other in rows if other is not row and other['score'] == row['score']]
+    if not level:
+        return None
+    level = [other for other in level if other['territory'] == row['territory']]
+    if not level:
+        return 'territory'
+    return 'tied' if any(other['production'] == row['production'] for other in level) else 'production'
+
+
 def standings(state):
+    """Every country in the order it stands, best first.
+
+    Score decides: the health a country's attacks took from rival weapons, production buildings and capitals, less
+    the health its own lost. Countries level on score are placed by the land they have claimed since kickoff, and
+    countries level on that too by the goods they have produced, so a country that plays stands above one that does
+    nothing even when no attack has landed on either. Only countries level on all three share a place.
+    """
     rows = {
         t['id']: {
             'tribe_id': t['id'],
@@ -190,6 +219,11 @@ def standings(state):
             'blocked': 0,
             'defense': 0,
             'score': 0,
+            # Plots claimed since kickoff. The land a country began with is not counted: it differs from country
+            # to country, and nobody earned it.
+            'territory': t.get('claimed', 0),
+            # Units of goods gathered, made by production buildings and crafted since kickoff
+            'production': t.get('produced', 0),
             'attacks': [],
         }
         for t in state['tribes']
@@ -205,10 +239,15 @@ def standings(state):
         target['blocked'] += result['stopped']
     for row in rows.values():
         row['score'] = row['outgoing'] - row['incoming']
-    ordered = sorted(rows.values(), key=lambda row: (-row['score'], row['tribe_id']))
+
+    def figures(row):
+        return row['score'], row['territory'], row['production']
+
+    ordered = sorted(rows.values(), key=lambda row: (*(-figure for figure in figures(row)), row['tribe_id']))
     previous, rank = None, 0
     for index, row in enumerate(ordered, 1):
-        if row['score'] != previous:
+        if figures(row) != previous:
             rank = index
-        row['rank'], previous = rank, row['score']
+        row['rank'], previous = rank, figures(row)
+        row['decided_by'] = _decider(row, ordered)
     return ordered

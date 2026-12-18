@@ -537,13 +537,13 @@ def test_every_citizen_is_told_a_day_before_the_tournament_ends_and_then_how_it_
     with freeze_time(tournament.ends_at):
         services.advance_tournament(tournament.pk)
         services.advance_tournament(tournament.pk)
-    # Nobody attacked, so both countries finished level on first place
-    # Alice gathered the only goods of the tournament, so she hears that she won the award for it as well
+    # Nobody attacked and nobody claimed land, so the two countries are level on score and on land. Alice gathered
+    # the only goods of the tournament: that places her country first, and she hears that she won the award for it
     [result] = told(alice, 'TOURNAMENT_FINISHED')
-    outcome = {'rank': 1, 'score': 0, 'countries': 2, 'level': 2}
-    assert result.payload == payload(game, 'TOURNAMENT_FINISHED', UNITED_STATES, **outcome, awards=['gatherer'])
+    outcome = {'score': 0, 'countries': 2, 'level': 1, 'decided_by': 'production'}
+    assert result.payload == payload(game, 'TOURNAMENT_FINISHED', UNITED_STATES, rank=1, **outcome, awards=['gatherer'])
     [other] = told(bob, 'TOURNAMENT_FINISHED')
-    assert other.payload == payload(game, 'TOURNAMENT_FINISHED', INDIA, **outcome)
+    assert other.payload == payload(game, 'TOURNAMENT_FINISHED', INDIA, rank=2, **outcome)
     # What asked for something that can no longer be done is gone
     for user in (alice, bob):
         assert told(user, 'TOURNAMENT_ENDING', 'QUEUE_EMPTY', 'ELECTION_OPENED', 'FOOD_LOW', 'COUNTRY_HUNGRY') == []

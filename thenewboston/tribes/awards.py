@@ -5,7 +5,7 @@ lives on, given to whoever did the most of it over the whole tournament, in any 
 the tournament already keeps about a player, so nothing is judged and nothing can be claimed.
 
 Only citizens are counted: a player who belongs to no country when the tournament ends holds no award. Equal figures
-share a place, as equal scores do in the standings, so an award can have several winners.
+share a place, as countries level in every figure do in the standings, so an award can have several winners.
 
 Nothing of it is told while the tournament is played: what another country gathers, builds or arms is its own
 business until the tournament is over.

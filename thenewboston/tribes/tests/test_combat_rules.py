@@ -13,7 +13,7 @@ def placed(item, *, entity_id=1, health=None, level=1, status='ready', **extra):
     return entity
 
 
-def test_standings_count_only_landed_results_and_share_ranks_for_equal_scores():
+def test_standings_count_only_landed_results_and_share_ranks_for_countries_level_in_everything():
     state = {
         'tribes': [{'id': i, 'name': f'Country {i}'} for i in (3, 2, 1)],
         'attacks': [
@@ -29,7 +29,61 @@ def test_standings_count_only_landed_results_and_share_ranks_for_equal_scores():
     state['attacks'].append({'status': 'in_flight', 'attacker_id': 3, 'target_tribe_id': 1})
     rows = combat.standings(state)
     assert [(row['tribe_id'], row['rank'], row['score']) for row in rows] == [(1, 1, 10), (2, 1, 10), (3, 3, -20)]
+    assert [row['decided_by'] for row in rows] == ['tied', 'tied', None]
     assert sum(row['outgoing'] for row in rows) == sum(row['incoming'] for row in rows) == 20
+
+
+def test_countries_level_on_score_are_placed_by_claimed_land_and_then_by_goods_produced():
+    def country(tribe_id, claimed, produced):
+        return {'id': tribe_id, 'name': f'Country {tribe_id}', 'claimed': claimed, 'produced': produced}
+
+    state = {
+        'tribes': [
+            # Did nothing all tournament
+            country(1, 0, 0),
+            # Claimed the most land
+            country(2, 3, 10),
+            # Claimed as much land as the next country and produced more
+            country(3, 1, 500),
+            country(4, 1, 40),
+            # Level with the first country in everything, so they share the last place
+            country(5, 0, 0),
+            # Took damage: no land or goods make up for a lower score
+            country(6, 9, 9000),
+            country(7, 0, 0),
+        ],
+        'attacks': [
+            {
+                'status': 'landed',
+                'attacker_id': 7,
+                'target_tribe_id': 6,
+                'result': {'sent': 8, 'stopped': 0, 'landed': 8},
+            }
+        ],
+    }
+    rows = combat.standings(state)
+    assert [(row['tribe_id'], row['rank'], row['decided_by']) for row in rows] == [
+        (7, 1, None),
+        (2, 2, 'territory'),
+        (3, 3, 'production'),
+        (4, 4, 'production'),
+        (1, 5, 'tied'),
+        (5, 5, 'tied'),
+        (6, 7, None),
+    ]
+    assert [(row['territory'], row['production']) for row in rows[1:4]] == [(3, 10), (1, 500), (1, 40)]
+    # A tournament that ended before these were counted has neither, and its countries still stand by score alone
+    for tribe in state['tribes']:
+        del tribe['claimed'], tribe['produced']
+    assert [(row['tribe_id'], row['rank']) for row in combat.standings(state)] == [
+        (7, 1),
+        (1, 2),
+        (2, 2),
+        (3, 2),
+        (4, 2),
+        (5, 2),
+        (6, 7),
+    ]
 
 
 def test_forecast_uses_weakest_health_first_and_never_spills_to_another_target():
@@ -85,11 +139,23 @@ def test_health_scope_and_legacy_normalization_do_not_heal_recorded_damage():
         'treasury',
         'shipping_depot',
         'marketplace',
-        'town_hall',
     ):
         entity = placed(item)
         assert combat.maximum_health(entity) is None
         assert not combat.targetable(entity)
+    # A country's capital stands or falls with its town hall, the one town building that can be attacked
+    hall = placed('town_hall')
+    assert combat.maximum_health(hall) == 1000
+    assert combat.health(hall) == 1000 and combat.targetable(hall)
+    combat.normalize(hall)
+    assert hall['health'] == 1000
+    hall['health'] = 250
+    combat.normalize(hall)
+    assert hall['health'] == 250 and combat.targetable(hall)
+    # It is never repaired, whatever health it has left
+    assert combat.recovery(hall, 'repair') is None and combat.recovery(hall, 'rearm') is None
+    hall['health'] = 0
+    assert not combat.targetable(hall) and combat.recovery(hall, 'repair') is None
     for item, expected in [('catapult', 80), ('barricade', 30), ('lumber_camp', 50)]:
         entity = placed(item, target_id=3)
         combat.normalize(entity)

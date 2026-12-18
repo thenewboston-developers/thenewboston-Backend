@@ -113,6 +113,13 @@ FASTER_BY_LEVEL = ('furnace', 'workshop')
 TOWN = ('warehouse', 'food_store', 'treasury', 'shipping_depot', 'marketplace', 'town_hall')
 # The town buildings that stay as they were founded: they have a single level
 UNLEVELLED = ('treasury', 'shipping_depot', 'marketplace', 'town_hall')
+# Every country has something to defend from kickoff: its capital, which stands or falls with its town hall. The town
+# hall has this much health for the whole tournament, whatever else the country builds. A rival's attack takes it
+# down like any other target's, behind the defenses on its plot, and what it loses counts in the score. It is never
+# repaired, so a country can lose this much at its capital and no more: at zero the capital has fallen and cannot be
+# hit again. Nothing else changes with it. The town hall and the rest of the town work as before.
+CAPITAL = 'town_hall'
+CAPITAL_HEALTH = 1000
 # All of a country's room for goods is in its warehouse (materials and tools) and its food store (food). Each level
 # of the building holds this much. The first level of a food store holds more in a country that began with many
 # citizens: see store_capacity.
@@ -240,6 +247,8 @@ def catalog(balance=None):
         'faster_by_level': list(FASTER_BY_LEVEL),
         'town': list(TOWN),
         'unlevelled': list(UNLEVELLED),
+        # The building every country's capital stands or falls with, and the health it has from kickoff
+        'capital': {'item': CAPITAL, 'health': CAPITAL_HEALTH},
         'store_room': STORE_ROOM,
         'food_room_per_founder': FOOD_ROOM_PER_FOUNDER,
         'items': ITEMS,
