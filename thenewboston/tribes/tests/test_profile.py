@@ -1,6 +1,7 @@
 """A player's Tribes record on their profile: the tournaments they entered, their country there and how it ranks."""
 
 import re
+from collections import Counter
 from datetime import timedelta
 
 import pytest
@@ -48,6 +49,19 @@ def land_attack(game, damage):
     tournament.save(update_fields=['state'])
 
 
+def level(game):
+    """Have Bob's country control as many plots as Alice's, so that territory places neither above the other."""
+    tournament = game['tournament']
+    tournament.refresh_from_db()
+    held = Counter(plot['tribe_id'] for plot in tournament.state['plots'])
+    short = held[game['alice_tribe']] - held[game['bob_tribe']]
+    assert short > 0
+    for plot in [p for p in tournament.state['plots'] if p['tribe_id'] is None][:short]:
+        plot['tribe_id'] = game['bob_tribe']
+    tournament.save(update_fields=['state'])
+    services.advance_tournament(tournament.pk)
+
+
 def finish(game):
     tournament = game['tournament']
     tournament.refresh_from_db()
@@ -82,7 +96,11 @@ def test_a_tournament_that_has_not_started_names_the_country_without_a_standing(
 def test_a_running_tournament_shows_where_the_country_stands_now(active_game):
     game = active_game
     alice, bob = game['alice_wallet'].owner, game['bob_wallet'].owner
-    # Nobody has attacked: both countries share first place
+    # Nobody has attacked. Alice's country controls more territory, which places it first
+    assert games(alice.pk)['tournaments'][0]['standing'] == {'rank': 1, 'score': 0, 'countries': 2, 'tied': False}
+    assert games(bob.pk)['tournaments'][0]['standing'] == {'rank': 2, 'score': 0, 'countries': 2, 'tied': False}
+    # Level on territory too, and with nothing produced by either, the two countries share first place
+    level(game)
     assert games(alice.pk)['tournaments'][0]['standing'] == {'rank': 1, 'score': 0, 'countries': 2, 'tied': True}
     land_attack(game, 30)
     assert games(alice.pk)['tournaments'][0]['standing'] == {'rank': 1, 'score': 30, 'countries': 2, 'tied': False}
@@ -120,6 +138,8 @@ def test_a_finished_tournament_keeps_the_final_place_and_names_the_awards_won(ac
 def test_the_best_place_prefers_one_held_alone_and_tournaments_are_listed_newest_first(active_game):
     game = active_game
     alice = game['alice_wallet'].owner
+    # The first tournament ends with its two countries level in everything, so they share first place
+    level(game)
     finish(game)
     # A second tournament, which starts later, that Alice's country wins outright
     later = services.create_tournament(
