@@ -14,6 +14,7 @@ import thenewboston.connect_five.urls
 import thenewboston.currencies.urls
 import thenewboston.dots_and_boxes.urls
 import thenewboston.exchange.urls
+import thenewboston.game_hub.urls
 import thenewboston.game_rewards.urls
 import thenewboston.general.urls
 import thenewboston.hex.urls
@@ -40,6 +41,7 @@ urlpatterns = [
     path(API_PREFIX, include(thenewboston.currencies.urls)),
     path(API_PREFIX, include(thenewboston.dots_and_boxes.urls)),
     path(API_PREFIX, include(thenewboston.exchange.urls)),
+    path(API_PREFIX, include(thenewboston.game_hub.urls)),
     path(API_PREFIX, include(thenewboston.game_rewards.urls)),
     path(API_PREFIX, include(thenewboston.general.urls)),
     path(API_PREFIX, include(thenewboston.hex.urls)),
