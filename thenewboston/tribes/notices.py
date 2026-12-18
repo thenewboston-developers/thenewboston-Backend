@@ -653,6 +653,9 @@ class Watch:
                 countries=len(standings),
                 # How many countries finished level on this place, this one included
                 level=sum(1 for other in standings if other['rank'] == standing['rank']),
+                # What placed it among countries with the same score: `territory`, `production`, or `tied` when
+                # they share the place. None when no other country had its score.
+                decided_by=standing.get('decided_by'),
             )
             for member in tribe['members']:
                 # A citizen who won an award, or shares one, hears of it with the result
