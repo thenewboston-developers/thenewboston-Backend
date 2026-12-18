@@ -16,7 +16,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError as ModelValidationError
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -757,14 +757,31 @@ def _save_world(tournament):
     """
     rows = _world_rows(tournament)
     saved = tournament._world_saved
-    changed = [row for plot_id, row in rows.items() if saved.get(plot_id) != _contents(row)]
+    changed = [row for plot_id, row in rows.items() if saved.get(plot_id) != (row.supplies, row.buildings)]
     if not changed:
         return
     now = timezone.now()
+    # bulk_update builds a CASE expression per field with a branch per plot, all under the tournament
+    # lock. Join each changed row once by primary key and share the timestamp across the batch.
+    table = connection.ops.quote_name(PlotState._meta.db_table)
+    values = ', '.join(['(%s, %s, %s)'] * len(changed))
+    params = [connection.ops.adapt_datetimefield_value(now)]
+    for row in changed:
+        params.extend(
+            (
+                row.pk,
+                connection.ops.adapt_json_value(row.supplies, None),
+                connection.ops.adapt_json_value(row.buildings, None),
+            )
+        )
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f'UPDATE {table} SET updated_at = %s, supplies = changes.column2, buildings = changes.column3 '
+            f'FROM (VALUES {values}) AS changes WHERE {table}.id = changes.column1',
+            params,
+        )
     for row in changed:
         row.updated_at = now
-    PlotState.objects.bulk_update(changed, ['supplies', 'buildings', 'updated_at'])
-    for row in changed:
         saved[row.plot_id] = _contents(row)
 
 
