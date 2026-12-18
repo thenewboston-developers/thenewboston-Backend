@@ -3455,14 +3455,13 @@ def _state_snapshot(tournament, user, request):
     from .overthrow import public_overthrows, wait_until
 
     # Copy the records we decorate or redact, without traversing every player's history.
-    state = tournament.state
-    tribes = copy.deepcopy(state['tribes'])
+    state = {**tournament.state, 'tribes': copy.deepcopy(tournament.state['tribes'])}
     user_id = user.pk if user is not None and user.is_authenticated else None
     own = _tribe(state, user_id, required=False)
     own_id = own['id'] if own else None
     now = timezone.now()
     wait = wait_until(tournament, own, user_id) if own else None
-    people = [m for t in tribes for m in t['members']]
+    people = [m for t in state['tribes'] for m in t['members']]
     people_ids = {m['id'] for m in people}
     if user_id is not None:
         people_ids.add(user_id)
@@ -3474,7 +3473,7 @@ def _state_snapshot(tournament, user, request):
         member['avatar'] = avatars.get(member['id'])
         member['wallet_balance'] = balances[member['id']]
     balance = balance_for(tournament)
-    for tribe in tribes:
+    for tribe in state['tribes']:
         known = research.known_recipes(tribe)
         tribe['known_recipes'] = sorted(known)
         tribe['research'] = _research_state(tournament, tribe, tribe['id'] == own_id, known, balance)
@@ -3596,7 +3595,7 @@ def _state_snapshot(tournament, user, request):
         'captured_at': now,
         'catalog': game_catalog,
         'viewer': viewer,
-        'tribes': tribes,
+        'tribes': state['tribes'],
         'plots': list(plots.values()),
         'jobs': jobs,
         'nuclear_projects': [
