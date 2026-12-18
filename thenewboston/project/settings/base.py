@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'thenewboston.invitations.apps.InvitationsConfig',
     'thenewboston.let_it_ride.apps.LetItRideConfig',
     'thenewboston.mancala.apps.MancalaConfig',
+    'thenewboston.marketplace.apps.MarketplaceConfig',
     'thenewboston.notifications.apps.NotificationsConfig',
     'thenewboston.plinko.apps.PlinkoConfig',
     'thenewboston.product_analytics.apps.ProductAnalyticsConfig',

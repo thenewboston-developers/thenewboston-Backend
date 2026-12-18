@@ -188,6 +188,12 @@ Fund decisions, game completion, and wallet changes share a database transaction
 
 Run `poetry run pytest thenewboston/connect_five/tests thenewboston/game_rewards/tests thenewboston/wallets/tests` for computer gameplay, reward integration, and concurrent wallet/fund checks.
 
+# Developer marketplace
+
+Members post software bounties with a fixed TNB reward, apply to them, and are paid from escrow when the creator approves the delivered work. Publishing reserves the whole reward from the creator's wallet; approval pays it to the selected developer in the same transaction, and cancellation or expiry refunds it. Disputes freeze the reward until staff resolve them in Django admin. The API is under `/api/marketplace`.
+
+See [the marketplace documentation](thenewboston/marketplace/README.md) for the lifecycle, escrow invariants, locking and idempotency rules, API, permissions, deployment and rollback. Run `poetry run pytest thenewboston/marketplace` for its tests and `poetry run python -m thenewboston.manage reconcile_marketplace_escrow` to check escrow against its receipts.
+
 # Tribes
 
 Tribes runs country tournaments under [`/api/tribes`](thenewboston/tribes/API.md). Citizens elect leaders, research recipes, gather resources, build towns and trade. Leaders can launch attacks throughout the tournament. At the deadline, the server freezes the running standings, refunds open orders and jobs, and divides the remaining treasury among citizens. System revenue moves to the community game fund once per tournament.

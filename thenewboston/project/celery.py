@@ -19,6 +19,7 @@ app = Celery(
         'thenewboston.hex.tasks',
         'thenewboston.let_it_ride.tasks',
         'thenewboston.mancala.tasks',
+        'thenewboston.marketplace.tasks',
         'thenewboston.product_analytics.tasks',
         'thenewboston.reversi.tasks',
         'thenewboston.social.tasks',
