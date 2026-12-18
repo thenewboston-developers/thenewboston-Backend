@@ -10,6 +10,7 @@ import json
 import logging
 import math
 import secrets
+from collections import Counter
 from datetime import timedelta
 from types import SimpleNamespace
 from uuid import UUID
@@ -992,8 +993,8 @@ def create_country(tournament_id, *, country_code, actor):
         'shelter': 0,
         'hungry': False,
         'starting_population': 0,
-        # What places countries that are level on score: plots claimed and goods produced since kickoff
-        'claimed': 0,
+        # What places countries that are level on score: the plots it controls, then the goods it has produced
+        'territory': 0,
         'produced': 0,
         'known_recipes': [],
         'emblem': country_code,
@@ -1210,7 +1211,7 @@ def _start(tournament):
 def _produced(tournament, tribe, amount):
     """Count goods a country has brought into being: gathered, made by a production building or crafted.
 
-    The running total places countries that are level on score and on claimed land. It only grows: goods that are
+    The running total places countries that are level on score and on territory. It only grows: goods that are
     later used up, traded away or lost still count as produced.
     """
     if not amount:
@@ -1220,21 +1221,30 @@ def _produced(tournament, tribe, amount):
     tribe['produced'] = tribe.get('produced', 0) + amount
 
 
-def _count_tiebreakers(tournament):
-    """Give every country of a tournament that began before these were counted its claimed land and produced goods.
+def _count_territory(tournament):
+    """Keep with every country the number of plots it controls: the land it began with and every plot it has claimed.
 
-    Claimed land is exact: the plots a country holds outside the land it began with. What was produced before now
-    was only kept for each citizen and each building's standing work, so a country starts from what its present
-    citizens gathered and crafted and what its buildings made by themselves. From here on every unit is counted.
+    The standings count the plots themselves. This copy is for readers that leave the world out to stay light, such
+    as a player's profile.
+    """
+    held = Counter(plot['tribe_id'] for plot in tournament.state['plots'])
+    for tribe in tournament.state['tribes']:
+        tribe['territory'] = held.get(tribe['id'], 0)
+
+
+def _count_production(tournament):
+    """Give every country of a tournament that began before goods were counted what it has produced so far.
+
+    What was produced before now was only kept for each citizen and each building's standing work, so a country
+    starts from what its present citizens gathered and crafted and what its buildings made by themselves. From here
+    on every unit is counted.
     """
     state = tournament.state
-    behind = [tribe for tribe in state['tribes'] if 'claimed' not in tribe or 'produced' not in tribe]
+    behind = [tribe for tribe in state['tribes'] if 'produced' not in tribe]
     if not behind:
         return
     goods = (*RESOURCES, *CRAFTED)
     for tribe in behind:
-        own = [plot for plot in state['plots'] if plot['tribe_id'] == tribe['id']]
-        tribe.setdefault('claimed', sum(plot['country_code'] != tribe['country_code'] for plot in own))
         made = sum(
             state['players'].get(str(member['id']), {}).get('production', {}).get(item, 0)
             for member in tribe['members']
@@ -1539,7 +1549,6 @@ def _complete_job(tournament, tribe, job):
     elif job['kind'] == 'settle':
         plot = _find(tournament.state['plots'], job['plot_id'], 'Plot')
         plot['tribe_id'] = tribe['id']
-        tribe['claimed'] = tribe.get('claimed', 0) + 1
         tournament.system_revenue += job['reserved_tnb']
         job['reserved_tnb'] = 0
     elif job['kind'] in ('build', 'upgrade'):
@@ -1982,8 +1991,10 @@ def _advance(tournament, now):
         # A tournament under way when capitals were given health gets it here, in full, the next time it advances
         for _, _, entity in _entities(tournament):
             combat.normalize(entity)
-        _count_tiebreakers(tournament)
+        _count_production(tournament)
         _produce(tournament, min(now, tournament.ends_at))
+        # After the work is done, so land settled just now is counted
+        _count_territory(tournament)
         if now >= tournament.ends_at:
             _finish(tournament)
     watch.report(now)
@@ -3545,6 +3556,7 @@ def _state_snapshot(tournament, user, request):
         plot['price'] = balance['land_costs']['tnb']
         plot['settlement_seconds'] = balance['settlement_seconds']
     capitals = {}
+    held = Counter(plot['tribe_id'] for plot in plots.values())
     for plot, row, entity in _entities(tournament):
         plots[plot['id']]['buildings'].append(entity['item'])
         # A tournament that ended before capitals had health has none to show
@@ -3560,8 +3572,7 @@ def _state_snapshot(tournament, user, request):
         # Every country's capital is public, like the rest of what stands on its plots: where it is, how much of its
         # health is left and whether an attack is on its way to it
         tribe['capital'] = capitals.get(tribe['id'])
-        tribe.setdefault('claimed', 0)
-        tribe.setdefault('produced', 0)
+        tribe['territory'] = held.get(tribe['id'], 0)
     for job in state['jobs']:
         if job['kind'] == 'settle' and job['status'] in ('queued', 'working'):
             plots[job['plot_id']]['claim'] = {k: job[k] for k in ('id', 'tribe_id', 'user_id', 'start_at', 'end_at')}

@@ -3,6 +3,8 @@
 All damage passes through one resolver, so a public forecast is the same calculation as a landing.
 """
 
+from collections import Counter
+
 from .rules import (
     BUILDINGS,
     BURNS,
@@ -205,10 +207,17 @@ def standings(state):
     """Every country in the order it stands, best first.
 
     Score decides: the health a country's attacks took from rival weapons, production buildings and capitals, less
-    the health its own lost. Countries level on score are placed by the land they have claimed since kickoff, and
-    countries level on that too by the goods they have produced, so a country that plays stands above one that does
-    nothing even when no attack has landed on either. Only countries level on all three share a place.
+    the health its own lost. Countries level on score are placed by the territory they control, and countries level
+    on that too by the goods they have produced, so the standings are settled even when no attack has landed on
+    anyone. Only countries level on all three share a place.
+
+    A tournament that ended before territory and goods placed anyone keeps the order it ended with: its countries
+    stand by score alone, and its rows carry neither figure. Goods are counted from the first time a tournament
+    advances under these rules, which is what tells the two apart.
     """
+    counted = all('produced' in t for t in state['tribes'])
+    # A reader that leaves the world out, to stay light, goes by the count kept with each country
+    held = Counter(plot['tribe_id'] for plot in state['plots']) if 'plots' in state else None
     rows = {
         t['id']: {
             'tribe_id': t['id'],
@@ -219,9 +228,8 @@ def standings(state):
             'blocked': 0,
             'defense': 0,
             'score': 0,
-            # Plots claimed since kickoff. The land a country began with is not counted: it differs from country
-            # to country, and nobody earned it.
-            'territory': t.get('claimed', 0),
+            # Plots of land and sea the country controls now: the land it began with and every plot it has claimed
+            'territory': t.get('territory', 0) if held is None else held.get(t['id'], 0),
             # Units of goods gathered, made by production buildings and crafted since kickoff
             'production': t.get('produced', 0),
             'attacks': [],
@@ -241,7 +249,7 @@ def standings(state):
         row['score'] = row['outgoing'] - row['incoming']
 
     def figures(row):
-        return row['score'], row['territory'], row['production']
+        return (row['score'], row['territory'], row['production']) if counted else (row['score'],)
 
     ordered = sorted(rows.values(), key=lambda row: (*(-figure for figure in figures(row)), row['tribe_id']))
     previous, rank = None, 0
@@ -249,5 +257,8 @@ def standings(state):
         if figures(row) != previous:
             rank = index
         row['rank'], previous = rank, figures(row)
-        row['decided_by'] = _decider(row, ordered)
+        if counted:
+            row['decided_by'] = _decider(row, ordered)
+        else:
+            del row['territory'], row['production']
     return ordered

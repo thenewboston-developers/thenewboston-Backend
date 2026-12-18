@@ -537,10 +537,10 @@ def test_every_citizen_is_told_a_day_before_the_tournament_ends_and_then_how_it_
     with freeze_time(tournament.ends_at):
         services.advance_tournament(tournament.pk)
         services.advance_tournament(tournament.pk)
-    # Nobody attacked and nobody claimed land, so the two countries are level on score and on land. Alice gathered
-    # the only goods of the tournament: that places her country first, and she hears that she won the award for it
+    # Nobody attacked, so the two countries are level on score. Alice's country controls more territory: that places
+    # it first, and she hears that she won the award for gathering the only goods of the tournament
     [result] = told(alice, 'TOURNAMENT_FINISHED')
-    outcome = {'score': 0, 'countries': 2, 'level': 1, 'decided_by': 'production'}
+    outcome = {'score': 0, 'countries': 2, 'level': 1, 'decided_by': 'territory'}
     assert result.payload == payload(game, 'TOURNAMENT_FINISHED', UNITED_STATES, rank=1, **outcome, awards=['gatherer'])
     [other] = told(bob, 'TOURNAMENT_FINISHED')
     assert other.payload == payload(game, 'TOURNAMENT_FINISHED', INDIA, rank=2, **outcome)

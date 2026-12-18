@@ -15,7 +15,7 @@ def placed(item, *, entity_id=1, health=None, level=1, status='ready', **extra):
 
 def test_standings_count_only_landed_results_and_share_ranks_for_countries_level_in_everything():
     state = {
-        'tribes': [{'id': i, 'name': f'Country {i}'} for i in (3, 2, 1)],
+        'tribes': [{'id': i, 'name': f'Country {i}', 'produced': 0} for i in (3, 2, 1)],
         'attacks': [
             {
                 'status': 'landed',
@@ -33,17 +33,17 @@ def test_standings_count_only_landed_results_and_share_ranks_for_countries_level
     assert sum(row['outgoing'] for row in rows) == sum(row['incoming'] for row in rows) == 20
 
 
-def test_countries_level_on_score_are_placed_by_claimed_land_and_then_by_goods_produced():
-    def country(tribe_id, claimed, produced):
-        return {'id': tribe_id, 'name': f'Country {tribe_id}', 'claimed': claimed, 'produced': produced}
+def test_countries_level_on_score_are_placed_by_territory_and_then_by_goods_produced():
+    def country(tribe_id, territory, produced):
+        return {'id': tribe_id, 'name': f'Country {tribe_id}', 'territory': territory, 'produced': produced}
 
     state = {
         'tribes': [
             # Did nothing all tournament
             country(1, 0, 0),
-            # Claimed the most land
+            # Controls the most territory
             country(2, 3, 10),
-            # Claimed as much land as the next country and produced more
+            # Controls as much territory as the next country and produced more
             country(3, 1, 500),
             country(4, 1, 40),
             # Level with the first country in everything, so they share the last place
@@ -72,9 +72,15 @@ def test_countries_level_on_score_are_placed_by_claimed_land_and_then_by_goods_p
         (6, 7, None),
     ]
     assert [(row['territory'], row['production']) for row in rows[1:4]] == [(3, 10), (1, 500), (1, 40)]
-    # A tournament that ended before these were counted has neither, and its countries still stand by score alone
+    # Where the world is given, the plots themselves are counted, not the figure kept with the country
+    state['plots'] = [{'tribe_id': 1}, {'tribe_id': 1}, {'tribe_id': 5}, {'tribe_id': None}]
+    counted = {row['tribe_id']: (row['rank'], row['territory'], row['decided_by']) for row in combat.standings(state)}
+    assert counted[1] == (2, 2, 'territory') and counted[5] == (3, 1, 'territory') and counted[2][1] == 0
+    del state['plots']
+    # A tournament that ended before these placed anyone keeps its order: score alone, and neither figure on a row
     for tribe in state['tribes']:
-        del tribe['claimed'], tribe['produced']
+        del tribe['produced']
+    assert all(not {'territory', 'production', 'decided_by'} & set(row) for row in combat.standings(state))
     assert [(row['tribe_id'], row['rank']) for row in combat.standings(state)] == [
         (7, 1),
         (1, 2),
