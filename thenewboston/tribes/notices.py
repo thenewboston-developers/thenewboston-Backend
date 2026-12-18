@@ -26,10 +26,11 @@ from thenewboston.notifications.consumers import NotificationConsumer
 from thenewboston.notifications.models import Notification
 from thenewboston.users.models import User
 
-from . import unread
+from . import career, unread
 from .awards import winners
 from .contracts import COMPLETED, OPEN
 from .membership import asset_members, fee_account
+from .models import CareerEntry
 from .overthrow import PASSED, SUPERSEDED
 from .rules import FOOD_PER_MEMBER_DAY, MEALS
 
@@ -641,6 +642,10 @@ class Watch:
         self._remove(self._sent(*CALLS_TO_ACT))
         standings = self.state.get('standings', (self.state.get('battle') or {}).get('standings', []))
         awarded = winners(self.state)
+        # What the tournament added to each citizen's career, written down when it finished
+        careers = {
+            entry.user_id: career.gain(entry) for entry in CareerEntry.objects.filter(tournament=self.tournament)
+        }
         for standing in standings:
             tribe = self.tribes.get(standing['tribe_id'])
             if tribe is None:
@@ -657,4 +662,8 @@ class Watch:
             for member in tribe['members']:
                 # A citizen who won an award, or shares one, hears of it with the result
                 won = awarded.get(member['id'])
-                self._send([member['id']], {**payload, 'awards': won} if won else payload)
+                gained = careers.get(member['id'])
+                self._send(
+                    [member['id']],
+                    {**payload, **({'awards': won} if won else {}), **({'career': gained} if gained else {})},
+                )

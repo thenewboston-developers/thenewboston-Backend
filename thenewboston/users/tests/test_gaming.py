@@ -79,8 +79,38 @@ def results(data, game):
 
 
 def test_a_member_who_has_played_nothing_has_an_empty_overview(bucky):
+    career = {
+        'level': {
+            'level': 1,
+            'title': 'Newcomer',
+            'xp': 0,
+            'floor': 0,
+            'ceiling': 500,
+            'next_title': {'level': 2, 'title': 'Homesteader', 'xp': 500},
+        },
+        'totals': dict.fromkeys(
+            (
+                'xp',
+                'tournaments',
+                'wins',
+                'awards',
+                'gathered',
+                'crafted',
+                'built',
+                'settled',
+                'firepower',
+                'defense',
+                'traded',
+            ),
+            0,
+        ),
+    }
     assert overview(bucky) == {
-        'tribes': {'tournaments': [], 'summary': {'entered': 0, 'finished': 0, 'best': None, 'awards': 0}},
+        'tribes': {
+            'tournaments': [],
+            'summary': {'entered': 0, 'finished': 0, 'best': None, 'awards': 0},
+            'career': career,
+        },
         'games': [],
         'recent': [],
         'casino': [],

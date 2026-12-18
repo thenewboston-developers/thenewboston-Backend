@@ -23,6 +23,9 @@ class Tournament(models.Model):
     total_withdrawn = models.PositiveBigIntegerField(default=0)
     system_revenue = models.PositiveBigIntegerField(default=0)
     gameplay_retired_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # When what its citizens take into their careers was written down. Null until then, and for a tournament that
+    # has not finished.
+    career_recorded_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -131,6 +134,56 @@ class TournamentParticipant(models.Model):
     class Meta:
         constraints: ClassVar[list] = [
             models.UniqueConstraint(fields=['tournament', 'user'], name='tribes_participant_once')
+        ]
+
+
+class CareerEntry(models.Model):
+    """What one citizen took from one finished tournament into their career. Written once, when it ends.
+
+    The figures are the ones the awards are counted from, and `xp` is what they were worth under the rules of the
+    day: see `career`. A career is the sum of a player's entries, so nothing here is ever changed afterwards.
+    """
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name='career_entries')
+    user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='tribes_career_entries')
+    # The country the player was a citizen of when the tournament ended
+    tribe_id = models.PositiveIntegerField()
+    country_code = models.CharField(max_length=8)
+    country_name = models.CharField(max_length=120)
+    is_leader = models.BooleanField(default=False)
+    # Where the country ended among `countries` of them. Countries level on war score share a place (`tied`).
+    rank = models.PositiveIntegerField(null=True, blank=True)
+    tied = models.BooleanField(default=False)
+    countries = models.PositiveIntegerField(default=0)
+    score = models.BigIntegerField(default=0)
+    # The country took first place ahead of at least one other
+    won = models.BooleanField(default=False)
+    gathered = models.PositiveBigIntegerField(default=0)
+    crafted = models.PositiveBigIntegerField(default=0)
+    built = models.PositiveBigIntegerField(default=0)
+    settled = models.PositiveBigIntegerField(default=0)
+    firepower = models.PositiveBigIntegerField(default=0)
+    defense = models.PositiveBigIntegerField(default=0)
+    traded = models.PositiveBigIntegerField(default=0)
+    # The keys of the awards the player won or shares, in the order the awards are shown
+    awards = models.JSONField(default=list)
+    award_count = models.PositiveSmallIntegerField(default=0)
+    xp = models.PositiveBigIntegerField(default=0)
+    # What the XP was earned for, by source
+    xp_sources = models.JSONField(default=dict)
+    # The player's career XP before this tournament was added to it
+    xp_before = models.PositiveBigIntegerField(default=0)
+    # When the tournament ended, kept here so a career can be read without its tournaments
+    ended_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints: ClassVar[list] = [
+            models.UniqueConstraint(fields=['tournament', 'user'], name='tribes_career_entry_once')
+        ]
+        indexes: ClassVar[list] = [
+            models.Index(fields=['user', 'ended_at'], name='tribes_career_user_idx'),
+            models.Index(fields=['ended_at'], name='tribes_career_ended_idx'),
         ]
 
 

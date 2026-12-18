@@ -10,7 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from model_bakery import baker
 
-from thenewboston.tribes import services
+from thenewboston.tribes import career, services
 from thenewboston.tribes.profile import player_record
 
 from .test_integrity import client_for
@@ -170,7 +170,12 @@ def test_the_record_is_public_and_leaves_out_other_players_and_retired_tournamen
     game = active_game
     alice, tournament = game['alice_wallet'].owner, game['tournament']
     stranger = baker.make('users.User', username='stranger')
-    empty = {'tournaments': [], 'summary': {'entered': 0, 'finished': 0, 'best': None, 'awards': 0}}
+    empty = {
+        'tournaments': [],
+        'summary': {'entered': 0, 'finished': 0, 'best': None, 'awards': 0},
+        'career': career.summary(stranger.pk),
+    }
+    assert empty['career']['level']['level'] == 1 and not any(empty['career']['totals'].values())
     assert games(stranger.pk) == empty
     # Signed in or not, anyone reads the same record
     assert games(alice.pk, client_for(stranger)) == games(alice.pk)
@@ -191,7 +196,7 @@ def test_the_record_reads_one_row_for_each_tournament_and_counts_awards_once(act
     with CaptureQueriesContext(connection) as warm:
         second = player_record(alice.pk)
     assert first == second
-    # The tournaments in one query, and the awards of a finished one only the first time
-    assert (len(cold), len(warm)) == (2, 1)
+    # The tournaments in one query and the career in another, and the awards of a finished one only the first time
+    assert (len(cold), len(warm)) == (3, 2)
     # The tournament's whole world is never read, only the parts named
     assert not re.search(r'"state"(?! (->|#>))', warm[0]['sql'])
