@@ -17,7 +17,7 @@ from model_bakery import baker
 from PIL import Image
 from rest_framework.exceptions import PermissionDenied, ValidationError as ActionValidationError
 
-from thenewboston.tribes import services, views
+from thenewboston.tribes import services
 from thenewboston.tribes.images import MAX_COVER_BYTES
 from thenewboston.tribes.models import Tournament
 from thenewboston.tribes.rules import catalog
@@ -64,7 +64,6 @@ def test_anonymous_catalog_is_available_without_a_tournament_or_game_mutation(mo
 
     monkeypatch.setattr(services, 'advance_tournament', forbidden)
     monkeypatch.setattr(services, 'sweep_tournaments', forbidden)
-    monkeypatch.setattr(views, 'sweep_tournaments', forbidden)
     response = client_for().get('/api/tribes/catalog')
     assert response.status_code == 200
     assert response.data == catalog()
