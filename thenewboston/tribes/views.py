@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from rest_framework import serializers
@@ -25,7 +26,6 @@ from .services import (
     messages_page,
     perform_action,
     set_emblem,
-    sweep_tournaments,
     tournament_summary,
     trades_page,
     upload_message_image,
@@ -60,12 +60,26 @@ class TournamentsView(APIView):
     permission_classes = (AllowAny,)
 
     def get(self, request):
-        sweep_tournaments()
-        query = Tournament.objects.filter(gameplay_retired_at__isnull=True).order_by('-id')
         before = _query_id(request, 'before', optional=True)
+        # The scheduler and gameplay requests advance tournaments. Directory polls should
+        # read the last committed summary without waiting for gameplay locks.
+        query = (
+            Tournament.objects.filter(gameplay_retired_at__isnull=True)
+            .only('title', 'cover_image', 'status', 'starts_at', 'ends_at', 'max_players')
+            .annotate(
+                player_count=Count('participants'),
+                viewer_count=Count('participants', filter=Q(participants__user_id=request.user.pk)),
+            )
+            .order_by('-id')
+        )
         if before is not None:
             query = query.filter(pk__lt=before)
-        return Response([tournament_summary(s, request.user, request) for s in query[:100]])
+        return Response(
+            [
+                tournament_summary(row, request, player_count=row.player_count, is_participant=bool(row.viewer_count))
+                for row in query[:100]
+            ]
+        )
 
 
 @method_decorator(transaction.non_atomic_requests, name='dispatch')

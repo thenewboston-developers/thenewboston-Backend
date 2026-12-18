@@ -17,7 +17,7 @@ Suggested values remain subject to local playtesting. The stronger defense chose
 ## Read endpoints
 
 - `GET /catalog`: rules without selecting or creating a tournament.
-- `GET /tournaments?before=<id>`: up to 100 non-retired tournament summaries.
+- `GET /tournaments?before=<id>` returns up to 100 non-retired tournament summaries. The directory reads the last committed status without advancing gameplay. A start or finish appears once the 30-second background sweep or a gameplay request processes it.
 - `GET /state?tournament_id=<id>`: current public world plus the viewer's private country/pack data. Each plot carries `resources`, the number of its tiles holding each resource (`{timber: 48, wheat: 32, ...}`, 256 tiles in all). The viewer's own plots additionally carry `gathering`, a comparison of available supply, competition and estimated yield by resource (see below). Gathering previews are not supplied for other countries or to spectators.
 - `GET /career?user_id=<id>`: a player's career over every tournament, open to everyone, signed in or not (see Careers below). Without `user_id` it is the signed-in reader's own, and a guest gets 401. An unknown player is 404.
 - `GET /leaderboard?period=<all|recent>&sort=<figure>&limit=<1-100>`: the players of Tribes ranked by one figure of their careers, open to everyone (see Careers below).

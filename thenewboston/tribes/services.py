@@ -266,8 +266,7 @@ def _credit(tournament, tribe, user_id, account, amount, wallets, reason):
         _money(tournament, wallets[user_id], -amount, reason)
 
 
-def tournament_summary(tournament, user=None, request=None):
-    user_id = user.pk if user is not None and user.is_authenticated else None
+def tournament_summary(tournament, request, *, player_count, is_participant):
     return {
         'id': tournament.pk,
         'title': tournament.title,
@@ -276,8 +275,8 @@ def tournament_summary(tournament, user=None, request=None):
         'starts_at': tournament.starts_at.isoformat(),
         'ends_at': tournament.ends_at.isoformat(),
         'max_players': tournament.max_players if tournament.status == 'finished' else None,
-        'player_count': tournament.participants.count(),
-        'is_participant': bool(user_id and tournament.participants.filter(user_id=user_id).exists()),
+        'player_count': player_count,
+        'is_participant': is_participant,
     }
 
 
@@ -3575,7 +3574,12 @@ def _state_snapshot(tournament, user, request):
         # stands
         game_catalog = {**game_catalog, 'work_reach': None, 'tile_yield': None}
     return {
-        'tournament': tournament_summary(tournament, user, request),
+        'tournament': tournament_summary(
+            tournament,
+            request,
+            player_count=tournament.participants.count(),
+            is_participant=viewer['is_participant'] if viewer else False,
+        ),
         'captured_at': now,
         'catalog': game_catalog,
         'viewer': viewer,
