@@ -1,9 +1,12 @@
+from unittest.mock import patch
+
 import pytest
+from django.core.files.storage import default_storage
 from model_bakery import baker
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from thenewboston.connect_five.models import ConnectFiveStats
-from thenewboston.exchange.models import AssetPair, ExchangeOrder
+from thenewboston.exchange.models import AssetPair, ExchangeOrder, TradeHistoryItem
 from thenewboston.exchange.views.asset_pair import AssetPairViewSet
 from thenewboston.exchange.views.exchange_order import ExchangeOrderViewSet
 
@@ -30,6 +33,51 @@ def test_asset_pair_list_has_constant_queries(django_assert_num_queries, bucky, 
         assert pair['primary_currency']['owner']['connect_five_elo'] is None
         assert pair['secondary_currency']['owner']['id'] == bucky.id
         assert pair['secondary_currency']['owner']['connect_five_elo'] == 1234
+
+
+@pytest.mark.django_db
+def test_asset_pair_markets_use_current_default_currency_prices(
+    api_client, authenticated_api_client, tnb_currency, yyy_currency, zzz_currency
+):
+    traded = AssetPair.objects.create(primary_currency=yyy_currency, secondary_currency=tnb_currency)
+    other = AssetPair.objects.create(primary_currency=yyy_currency, secondary_currency=zzz_currency)
+    untraded = AssetPair.objects.create(primary_currency=zzz_currency, secondary_currency=tnb_currency)
+    history = baker.make(TradeHistoryItem, asset_pair=traded, price=3)
+    baker.make(TradeHistoryItem, asset_pair=other, price=9)
+
+    url = '/api/asset-pairs/markets'
+    first = api_client.get(url, {'page_size': 1})
+    assert first.status_code == 200
+    assert first.data['count'] == 2
+    assert first.data['next'] is not None
+    assert first.data['results'] == [{'id': traded.id, 'primary_currency_id': yyy_currency.id, 'price': 3}]
+
+    TradeHistoryItem.objects.filter(pk=history.pk).update(price=7)
+    second = api_client.get(url, {'page_size': 1, 'page': 2})
+    assert second.data['next'] is None
+    assert second.data['results'] == [{'id': untraded.id, 'primary_currency_id': zzz_currency.id, 'price': None}]
+    assert authenticated_api_client.get(url).data['results'] == [
+        {'id': traded.id, 'primary_currency_id': yyy_currency.id, 'price': 7},
+        *second.data['results'],
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('pair_count', [1, 81])
+def test_asset_pair_markets_skip_full_serialization(django_assert_num_queries, bucky, tnb_currency, pair_count):
+    for index in range(pair_count):
+        currency = baker.make('currencies.Currency', owner=bucky, ticker=f'C{index}')
+        AssetPair.objects.create(primary_currency=currency, secondary_currency=tnb_currency)
+
+    request = APIRequestFactory().get('/api/asset-pairs/markets', {'page_size': 100})
+    force_authenticate(request, user=bucky)
+    with django_assert_num_queries(2), patch.object(default_storage, 'url') as image_url:
+        response = AssetPairViewSet.as_view({'get': 'markets'})(request)
+        response.render()
+
+    image_url.assert_not_called()
+    assert len(response.data['results']) == pair_count
+    assert all(set(row) == {'id', 'primary_currency_id', 'price'} for row in response.data['results'])
 
 
 @pytest.mark.django_db
