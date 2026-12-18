@@ -63,7 +63,7 @@ def natural(tournament):
 
 
 def layout(tournament, plot):
-    """Cache immutable generated terrain for this locked tournament snapshot only.
+    """Keep each immutable terrain layout stable throughout the tournament snapshot.
 
     Answers the plot's tiles and its supplies: what its ground holds of each resource found on it, by resource.
     """
@@ -77,12 +77,21 @@ def layout(tournament, plot):
         tournament.state.get('resource_geography', 0),
     )
     if key not in tournament._tile_layouts:
-        tiles, supplies = _generate_layout(tournament, plot)
-        tournament._tile_layouts[key] = (
-            tuple(MappingProxyType(tile) for tile in tiles),
-            MappingProxyType({resource: MappingProxyType(supply) for resource, supply in supplies.items()}),
-        )
+        tournament._tile_layouts[key] = _immutable_layout(*key)
     return tournament._tile_layouts[key]
+
+
+@lru_cache(maxsize=128)
+def _immutable_layout(seed, plot_id, code, terrain, geography):
+    # A member previews every home plot on every poll. Reuse only deterministic tiles and initial
+    # capacities. Current amounts, buildings, ownership and worked tiles belong to the snapshot.
+    tournament = SimpleNamespace(state={'world_seed': seed, 'resource_geography': geography})
+    plot = {'id': plot_id, 'country_code': code, 'terrain': terrain}
+    tiles, supplies = _generate_layout(tournament, plot)
+    return (
+        tuple(MappingProxyType(tile) for tile in tiles),
+        MappingProxyType({resource: MappingProxyType(supply) for resource, supply in supplies.items()}),
+    )
 
 
 @lru_cache(maxsize=64)

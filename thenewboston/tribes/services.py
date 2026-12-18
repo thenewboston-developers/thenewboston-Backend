@@ -2734,15 +2734,19 @@ def _unit(tournament, unit_id):
     return result
 
 
-def _public_health(tournament, entity, tribe_id):
+def _public_health(tournament, entity, tribe_id, *, levels=None):
     facility = RECIPES.get(entity['item'], {}).get('facility')
-    level = 1
-    if facility:
+    if not facility:
+        return combat.public_health(tournament, entity)
+    # Units built at the same facility share its current level for this snapshot only.
+    if levels is None:
+        levels = {}
+    key = (tribe_id, facility)
+    if key not in levels:
         tribe = _find(tournament.state['tribes'], tribe_id, 'Country')
         _, site = _site(tournament, tribe, facility)
-        if site:
-            level = site['level']
-    return combat.public_health(tournament, entity, facility_level=level)
+        levels[key] = site['level'] if site else 1
+    return combat.public_health(tournament, entity, facility_level=levels[key])
 
 
 def _queue_recovery(tournament, tribe, user, data, now):
@@ -3500,7 +3504,7 @@ def _serialize(tournament, user, request=None):
     return _with_resources(tournament, _state_snapshot(tournament, user, request))
 
 
-def _with_resources(tournament, snapshot):
+def _with_resources(tournament, snapshot, *, map_version=None):
     """Compute terrain and production previews from the captured world, without further database reads."""
     now = snapshot.pop('captured_at')
     viewer = snapshot['viewer']
@@ -3514,8 +3518,19 @@ def _with_resources(tournament, snapshot):
     for plot in snapshot['plots']:
         # Terrain and geographic resource types are public, including unclaimed producer regions.
         plot['resources'] = world.resources(tournament, plot)
-        if plot['id'] in gathering:
-            plot['gathering'] = gathering[plot['id']]
+    if map_version is None:
+        for plot in snapshot['plots']:
+            if plot['id'] in gathering:
+                plot['gathering'] = gathering[plot['id']]
+    else:
+        # Fingerprint the actual public map after releasing the lock. Even a claim, a balance
+        # change to land prices, or a new generation rule must invalidate the client's copy.
+        public_map = json.dumps(snapshot['plots'], separators=(',', ':')).encode()
+        snapshot['map_version'] = hashlib.sha256(public_map).hexdigest()
+        if map_version == snapshot['map_version']:
+            del snapshot['plots']
+        # Always replace the viewer's previews, including on logout or a change of country.
+        snapshot['gathering'] = gathering
     # The client calibrates its countdowns at receipt. Exclude time spent computing previews.
     snapshot['server_time'] = timezone.now().isoformat()
     return snapshot
@@ -3526,16 +3541,20 @@ def _state_snapshot(tournament, user, request):
     from .membership import fee_account, immigration_fee, public_elections, wallet_balances
     from .overthrow import public_overthrows, wait_until
 
-    state = copy.deepcopy(tournament.state)
+    # Copy the records we decorate or redact, without traversing every player's history.
+    state = {**tournament.state, 'tribes': copy.deepcopy(tournament.state['tribes'])}
     user_id = user.pk if user is not None and user.is_authenticated else None
     own = _tribe(state, user_id, required=False)
     own_id = own['id'] if own else None
     now = timezone.now()
     wait = wait_until(tournament, own, user_id) if own else None
     people = [m for t in state['tribes'] for m in t['members']]
-    avatars = _avatars([m['id'] for m in people] + [user_id], request)
+    people_ids = {m['id'] for m in people}
+    if user_id is not None:
+        people_ids.add(user_id)
+    avatars = _avatars(people_ids, request)
     # What each citizen holds in TNB is public on their profile already, so every country's roster shows it
-    balances = wallet_balances([m['id'] for m in people])
+    balances = wallet_balances(people_ids)
     for member in people:
         member.setdefault('has_asset_access', True)
         member['avatar'] = avatars.get(member['id'])
@@ -3563,7 +3582,7 @@ def _state_snapshot(tournament, user, request):
             tribe['treasury'] = None
             tribe['inventory'] = None
             tribe['food'] = None
-    plots = {p['id']: p for p in state['plots']}
+    plots = {p['id']: p.copy() for p in state['plots']}
     claim_costs = {k: v for k, v in balance['land_costs'].items() if k != 'tnb'}
     for plot in plots.values():
         plot['buildings'] = []
@@ -3593,9 +3612,9 @@ def _state_snapshot(tournament, user, request):
         if job['kind'] == 'settle' and job['status'] in ('queued', 'working'):
             plots[job['plot_id']]['claim'] = {k: job[k] for k in ('id', 'tribe_id', 'user_id', 'start_at', 'end_at')}
     jobs = []
-    for job in state['jobs']:
-        if job['tribe_id'] != own_id:
-            continue
+    country_jobs = [job for job in state['jobs'] if job['tribe_id'] == own_id]
+    for original in _recent_jobs(country_jobs):
+        job = original.copy()
         # Only the player who queued the work can cancel it, so only they are told what cancelling would give back
         if job['user_id'] == user_id and job['status'] in ('queued', 'working'):
             job['refund'] = _refund(job)
@@ -3605,22 +3624,22 @@ def _state_snapshot(tournament, user, request):
             job['speed_up_price'] = _finish_price(job, timezone.now())
         jobs.append(job)
     units = _units(tournament)
+    levels = {}
     for unit in units:
-        unit.update(_public_health(tournament, unit, unit['tribe_id']))
+        unit.update(_public_health(tournament, unit, unit['tribe_id'], levels=levels))
         unit.pop('target_id', None)
     viewer = None
     if user_id:
         player = state['players'].get(
             str(user_id), {'id': user_id, 'username': user.username, 'inventory': {}, 'production': {}}
         )
-        wallet = Wallet.objects.filter(owner_id=user_id, currency__ticker='TNB').first()
         viewer = {
             **player,
             'avatar': avatars.get(user_id),
             'tribe_id': own_id,
             'has_asset_access': bool(own) and any(m['id'] == user_id for m in asset_members(own)),
             'is_participant': tournament.participants.filter(user_id=user_id).exists(),
-            'wallet_balance': wallet.balance if wallet else 0,
+            'wallet_balance': balances[user_id],
             'storage': _storage(tournament, own, user_id, 'personal')
             if str(user_id) in state['players']
             else {'used': 0, 'capacity': pack_capacity()},
@@ -3630,7 +3649,7 @@ def _state_snapshot(tournament, user, request):
             'overthrow_wait_until': wait.isoformat() if wait and wait > now else None,
         }
     applications = [
-        a
+        a.copy()
         for a in state['applications']
         if a['user_id'] == user_id
         or (own_id == a['tribe_id'] and own and own['leader_id'] == user_id)
@@ -3681,7 +3700,7 @@ def _state_snapshot(tournament, user, request):
         'viewer': viewer,
         'tribes': state['tribes'],
         'plots': list(plots.values()),
-        'jobs': _recent_jobs(jobs),
+        'jobs': jobs,
         'nuclear_projects': [
             {key: job[key] for key in ('id', 'tribe_id', 'item', 'plot_id', 'start_at', 'end_at', 'status')}
             for job in tournament.state['jobs']
@@ -3828,7 +3847,7 @@ def _orders(tournament, tribe):
     ]
 
 
-def get_state(user=None, tournament_id=None, request=None):
+def get_state(user=None, tournament_id=None, request=None, *, map_version=None):
     from .accounting import TribesMaintenance, processing_enabled
 
     with transaction.atomic():
@@ -3844,7 +3863,7 @@ def get_state(user=None, tournament_id=None, request=None):
         if tournament.gameplay_retired_at:
             raise NotFound('This tournament’s gameplay has been retired; its accounting records are retained.')
         snapshot = _state_snapshot(tournament, user, request)
-    return _with_resources(tournament, snapshot)
+    return _with_resources(tournament, snapshot, map_version=map_version)
 
 
 def get_plot(user, tournament_id, plot_id, request=None):

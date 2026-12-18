@@ -48,7 +48,12 @@ class StateView(APIView):
 
     def get(self, request):
         return Response(
-            get_state(user=request.user, tournament_id=request.query_params.get('tournament_id'), request=request)
+            get_state(
+                user=request.user,
+                tournament_id=request.query_params.get('tournament_id'),
+                request=request,
+                map_version=request.query_params.get('map_version'),
+            )
         )
 
 
