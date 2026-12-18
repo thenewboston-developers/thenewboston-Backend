@@ -70,3 +70,47 @@ def test_an_action_writes_what_it_changed_after_catching_up(country_game):
     # What the first gather took by the time the second was queued is in the database, not only in memory
     left = PlotState.objects.get(tournament=game['tournament'], plot_id=plot['id']).supplies['stone']
     assert left < world.supply(fresh(game), plot, 'stone')['capacity']
+
+
+def test_rival_plot_read_advances_production_once_without_disclosing_supplies(country_game):
+    game = country_game
+    tournament = game['tournament']
+    plot, _ = resource_plot(game, 'stone')
+    with freeze_time(game['start']):
+        act(game, 'queue_job', kind='gather', item='stone', hours=1, plot_id=plot['id'])
+    with freeze_time(game['start'] + timedelta(minutes=30)), CaptureQueriesContext(connection) as queries:
+        rival = services.get_plot(game['bob'], tournament.pk, plot['id'])
+        owner = services.get_plot(game['alice'], tournament.pk, plot['id'])
+    writes = [q for q in queries.captured_queries if q['sql'].startswith('UPDATE "tribes_plotstate"')]
+    assert len(writes) == 1
+    assert rival['supplies'] is rival['hauling'] is None
+    assert rival['tiles'] == owner['tiles']
+    stone = next(s for s in owner['supplies'] if s['resource'] == 'stone')
+    row = PlotState.objects.get(tournament=tournament, plot_id=plot['id'])
+    assert stone['remaining'] == row.supplies['stone'] == stone['capacity'] - 5
+
+
+def test_plot_batch_preserves_distinct_contents_and_skips_unchanged_rows(country_game):
+    tournament = fresh(country_game)
+    first, second, untouched = [services._plot_row(tournament, i) for i in (1, 2, 3)]
+    first.supplies = {'stone': 17.25}
+    second.supplies = {'clay': 13}
+    second.buildings = [{'id': 42, 'order': {'item': "miner's tools", 'active': True}}]
+    now = country_game['start'] + timedelta(minutes=2)
+    with freeze_time(now), CaptureQueriesContext(connection) as queries:
+        services._save_world(tournament)
+        services._save_world(tournament)
+    [write] = queries.captured_queries
+    assert write['sql'].startswith('UPDATE "tribes_plotstate"')
+    assert 'CASE' not in write['sql']
+    saved = PlotState.objects.in_bulk([first.pk, second.pk, untouched.pk])
+    for row in (first, second):
+        assert saved[row.pk].supplies == row.supplies
+        assert saved[row.pk].buildings == row.buildings
+        assert saved[row.pk].updated_at == row.updated_at == now
+    assert saved[untouched.pk].updated_at == untouched.updated_at
+
+    # The saved snapshot must still detect changes inside nested JSON.
+    second.buildings[0]['order']['active'] = False
+    services._save_world(tournament)
+    assert PlotState.objects.get(pk=second.pk).buildings == second.buildings
