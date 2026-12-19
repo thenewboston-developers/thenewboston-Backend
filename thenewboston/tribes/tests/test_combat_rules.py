@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from thenewboston.tribes import combat
+from thenewboston.tribes import combat, services
 from thenewboston.tribes.rules import RECIPES
 
 
@@ -33,17 +33,17 @@ def test_standings_count_only_landed_results_and_share_ranks_for_countries_level
     assert sum(row['outgoing'] for row in rows) == sum(row['incoming'] for row in rows) == 20
 
 
-def test_countries_level_on_score_are_placed_by_territory_and_then_by_goods_produced():
-    def country(tribe_id, territory, produced):
-        return {'id': tribe_id, 'name': f'Country {tribe_id}', 'territory': territory, 'produced': produced}
+def test_countries_level_on_score_are_placed_by_new_plots_and_then_by_goods_produced():
+    def country(tribe_id, new_plots, produced):
+        return {'id': tribe_id, 'name': f'Country {tribe_id}', 'new_plots': new_plots, 'produced': produced}
 
     state = {
         'tribes': [
             # Did nothing all tournament
             country(1, 0, 0),
-            # Controls the most territory
+            # Settled the most plots among those on zero points
             country(2, 3, 10),
-            # Controls as much territory as the next country and produced more
+            # Settled as many plots as the next country and produced more
             country(3, 1, 500),
             country(4, 1, 40),
             # Level with the first country in everything, so they share the last place
@@ -64,31 +64,35 @@ def test_countries_level_on_score_are_placed_by_territory_and_then_by_goods_prod
     rows = combat.standings(state)
     assert [(row['tribe_id'], row['rank'], row['decided_by']) for row in rows] == [
         (7, 1, None),
-        (2, 2, 'territory'),
+        (2, 2, 'new_plots'),
         (3, 3, 'production'),
         (4, 4, 'production'),
         (1, 5, 'tied'),
         (5, 5, 'tied'),
         (6, 7, None),
     ]
-    assert [(row['territory'], row['production']) for row in rows[1:4]] == [(3, 10), (1, 500), (1, 40)]
-    # Where the world is given, the plots themselves are counted, not the figure kept with the country
-    state['plots'] = [{'tribe_id': 1}, {'tribe_id': 1}, {'tribe_id': 5}, {'tribe_id': None}]
-    counted = {row['tribe_id']: (row['rank'], row['territory'], row['decided_by']) for row in combat.standings(state)}
-    assert counted[1] == (2, 2, 'territory') and counted[5] == (3, 1, 'territory') and counted[2][1] == 0
-    del state['plots']
-    # A tournament that ended before these placed anyone keeps its order: score alone, and neither figure on a row
-    for tribe in state['tribes']:
-        del tribe['produced']
-    assert all(not {'territory', 'production', 'decided_by'} & set(row) for row in combat.standings(state))
-    assert [(row['tribe_id'], row['rank']) for row in combat.standings(state)] == [
-        (7, 1),
-        (1, 2),
-        (2, 2),
-        (3, 2),
-        (4, 2),
-        (5, 2),
-        (6, 7),
+    assert [(row['new_plots'], row['production']) for row in rows[1:4]] == [(3, 10), (1, 500), (1, 40)]
+
+
+def test_two_new_plots_beat_a_larger_starting_country_even_with_more_goods():
+    state = {
+        'tribes': [
+            {'id': 1, 'name': 'United States', 'territory': 43, 'produced': 500},
+            {'id': 2, 'name': 'Palestine', 'territory': 3, 'produced': 0},
+        ],
+        'jobs': [
+            {'kind': 'settle', 'status': 'completed', 'tribe_id': 2, 'plot_id': 45},
+            {'kind': 'settle', 'status': 'completed', 'tribe_id': 2, 'plot_id': 46},
+            {'kind': 'settle', 'status': 'cancelled', 'tribe_id': 1, 'plot_id': 47},
+            {'kind': 'settle', 'status': 'queued', 'tribe_id': 1, 'plot_id': 48},
+            {'kind': 'settle', 'status': 'working', 'tribe_id': 1, 'plot_id': 49},
+            {'kind': 'build', 'status': 'completed', 'tribe_id': 1, 'plot_id': 1},
+        ],
+    }
+    services.initialize_new_plots(state['tribes'], state['jobs'])
+    assert [(row['name'], row['new_plots'], row['rank']) for row in combat.standings(state)] == [
+        ('Palestine', 2, 1),
+        ('United States', 0, 2),
     ]
 
 

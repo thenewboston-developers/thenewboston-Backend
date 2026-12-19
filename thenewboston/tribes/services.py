@@ -1009,8 +1009,9 @@ def create_country(tournament_id, *, country_code, actor):
         'shelter': 0,
         'hungry': False,
         'starting_population': 0,
-        # What places countries that are level on score: the plots it controls, then the goods it has produced
         'territory': 0,
+        # Only plots settled and goods produced since kickoff break ties on net damage.
+        'new_plots': 0,
         'produced': 0,
         'known_recipes': [],
         'emblem': country_code,
@@ -1227,7 +1228,7 @@ def _start(tournament):
 def _produced(tournament, tribe, amount):
     """Count goods a country has brought into being: gathered, made by a production building or crafted.
 
-    The running total places countries that are level on score and on territory. It only grows: goods that are
+    The running total places countries that are level on score and on new plots. It only grows: goods that are
     later used up, traded away or lost still count as produced.
     """
     if not amount:
@@ -1237,12 +1238,21 @@ def _produced(tournament, tribe, amount):
     tribe['produced'] = tribe.get('produced', 0) + amount
 
 
-def _count_territory(tournament):
-    """Keep with every country the number of plots it controls: the land it began with and every plot it has claimed.
+def initialize_new_plots(tribes, jobs):
+    """Recover claims for tournaments already under way when the tiebreaker changed.
 
-    The standings count the plots themselves. This copy is for readers that leave the world out to stay light, such
-    as a player's profile.
+    A completed settlement records the country that acquired the plot, even if the citizen has since moved.
+    Starting land and fishing grounds have no settlement job.
     """
+    if all('new_plots' in tribe for tribe in tribes):
+        return
+    settled = Counter(job['tribe_id'] for job in jobs if job['kind'] == 'settle' and job['status'] == 'completed')
+    for tribe in tribes:
+        tribe['new_plots'] = settled[tribe['id']]
+
+
+def _count_territory(tournament):
+    """Total territory includes starting plots as well as all new claims."""
     held = Counter(plot['tribe_id'] for plot in tournament.state['plots'])
     for tribe in tournament.state['tribes']:
         tribe['territory'] = held.get(tribe['id'], 0)
@@ -1565,6 +1575,7 @@ def _complete_job(tournament, tribe, job):
     elif job['kind'] == 'settle':
         plot = _find(tournament.state['plots'], job['plot_id'], 'Plot')
         plot['tribe_id'] = tribe['id']
+        tribe['new_plots'] += 1
         tournament.system_revenue += job['reserved_tnb']
         job['reserved_tnb'] = 0
     elif job['kind'] in ('build', 'upgrade'):
@@ -2009,6 +2020,7 @@ def _advance(tournament, now):
         # A tournament under way when capitals were given health gets it here, in full, the next time it advances
         for _, _, entity in _entities(tournament):
             combat.normalize(entity)
+        initialize_new_plots(tournament.state['tribes'], tournament.state['jobs'])
         _count_production(tournament)
         _produce(tournament, min(now, tournament.ends_at))
         # After the work is done, so land settled just now is counted
@@ -3722,7 +3734,7 @@ def _state_snapshot(tournament, user, request):
         'units': units,
         'attacks': [_public_attack(tournament, attack) for attack in state.get('attacks', [])],
         'standings': (state.get('battle') or {}).get('standings', [])
-        if tournament.status == 'finished' and 'attacks' not in state
+        if tournament.status == 'finished'
         else combat.standings(state),
         'listings': [listing for listing in state['listings'] if listing['quantity'] > 0],
         'contracts': contracts.public(state, request),
