@@ -37,6 +37,10 @@ class LoggingMiddleware:
         self.start_time = None
 
     def __call__(self, request):
+        # Even in debug mode, leave private bookmarks and the original message text out of logs.
+        if request.path == '/api/saved-items' or request.path.startswith('/api/saved-items/'):
+            return self.get_response(request)
+
         # pylint: disable=protected-access
         logger.debug(get_request_description(request))
         self.start_time = time()

@@ -91,6 +91,8 @@ def test_sentry_hides_tokens_in_events_and_transactions():
     'url',
     [
         '/api/rooms',
+        '/api/saved-items',
+        '/api/saved-items/direct_message/42',
         'https://thenewboston.network/api/rooms/5/messages',
         '/api/conversations/3/messages/7',
         'wss://thenewboston.network/ws/direct-messages/3',

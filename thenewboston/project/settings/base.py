@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     'thenewboston.product_analytics.apps.ProductAnalyticsConfig',
     'thenewboston.reversi.apps.ReversiConfig',
     'thenewboston.roulette.apps.RouletteConfig',
+    'thenewboston.saved_items.apps.SavedItemsConfig',
     'thenewboston.slots.apps.SlotsConfig',
     'thenewboston.social.apps.SocialConfig',
     'thenewboston.tribes.apps.TribesConfig',
