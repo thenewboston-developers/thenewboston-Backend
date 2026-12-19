@@ -26,6 +26,7 @@ from .services import (
     check_group_owner,
     create_room,
     join_channel,
+    last_post_channel_id,
     leave_room,
     lock_room,
     notify,
@@ -66,6 +67,16 @@ class RoomsView(RoomView):
         serializer.is_valid(raise_exception=True)
         room = create_room(request.user, **serializer.validated_data)
         return Response(room_detail(request, room.pk), status=status.HTTP_201_CREATED)
+
+
+class PostOptionsView(RoomView):
+    def get(self, request):
+        channels = list(
+            Room.objects.filter(kind=Room.Kind.CHANNEL, memberships__user=request.user)
+            .order_by('name')
+            .values('id', 'name')
+        )
+        return Response({'channels': channels, 'last_channel_id': last_post_channel_id(request.user, channels)})
 
 
 class ChannelPagination(CustomPageNumberPagination):

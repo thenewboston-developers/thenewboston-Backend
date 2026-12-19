@@ -8,6 +8,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 
 from thenewboston.direct_messages.consumers import DirectMessageConsumer
 from thenewboston.direct_messages.models import DirectMessageBlock
+from thenewboston.social.models import Post
 
 from .models import Membership, Room, RoomMessage
 from .serializers import GROUP_LIMIT
@@ -16,6 +17,26 @@ from .serializers import GROUP_LIMIT
 def visible_rooms(user):
     membership = Membership.objects.filter(room=OuterRef('pk'), user=user)
     return Room.objects.annotate(is_member=Exists(membership)).filter(Q(kind=Room.Kind.CHANNEL) | Q(is_member=True))
+
+
+def last_post_channel_id(user, channels):
+    """A null destination means #general, which stores posts separately from room messages."""
+    if not channels:
+        return None
+
+    latest = (
+        RoomMessage.objects.filter(sender=user, room__kind=Room.Kind.CHANNEL)
+        .order_by('-created_date', '-pk')
+        .values('room_id', 'created_date')
+        .first()
+    )
+    # Leaving the last channel should reset the default, not pick an older channel.
+    if not latest or not any(channel['id'] == latest['room_id'] for channel in channels):
+        return None
+
+    if Post.objects.filter(owner=user, recipient__isnull=True, created_date__gte=latest['created_date']).exists():
+        return None
+    return latest['room_id']
 
 
 def room_summaries(user):
