@@ -202,3 +202,18 @@ def test_failure_to_send_does_not_undo_the_message(
     ]
     # The text of a message stays out of the logs
     assert 'Hello' not in caplog.text
+
+
+@pytest.mark.django_db
+def test_saved_messages_are_sent_only_to_the_owner_without_changing_unread_counts(
+    authenticated_api_client, bucky, dmitry, streamed, write
+):
+    write(dmitry, bucky)
+    url = f'/api/conversations/{bucky.pk}/messages'
+
+    response, messages = streamed(lambda: authenticated_api_client.post(url, {'content': 'A note'}))
+
+    assert set(messages) == {bucky.pk}
+    assert messages[bucky.pk]['message'] == response.data['message']
+    assert messages[bucky.pk]['conversation']['unread_count'] == 0
+    assert messages[bucky.pk]['total_unread_count'] == 1

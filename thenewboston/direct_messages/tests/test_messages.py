@@ -147,8 +147,8 @@ def test_members_cannot_read_the_conversations_of_others(authenticated_api_clien
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('method', ('get', 'post'))
-def test_there_is_no_conversation_with_oneself_or_with_nobody(authenticated_api_client, bucky, method):
-    for user_id in (bucky.pk, bucky.pk + 1000, 2**63, 2**80):
+def test_there_is_no_conversation_with_a_missing_user(authenticated_api_client, bucky, method):
+    for user_id in (bucky.pk + 1000, 2**63, 2**80):
         response = getattr(authenticated_api_client, method)(
             f'/api/conversations/{user_id}/messages', {'content': 'Hello'}
         )
@@ -285,3 +285,52 @@ def test_answering_does_not_count_as_a_new_conversation(
 
     assert authenticated_api_client.post(url(first), {'content': 'Hello'}).status_code == 201
     assert authenticated_api_client.post(url(second), {'content': 'Hello'}).status_code == 201
+
+
+@pytest.mark.django_db
+def test_saved_messages_use_a_single_private_conversation(authenticated_api_client, bucky, dmitry_api_client):
+    path = url(bucky)
+    empty = authenticated_api_client.get(path)
+    assert empty.data['conversation']['user']['id'] == bucky.pk
+    assert empty.data['results'] == []
+    assert not Conversation.objects.exists()
+
+    data = {'client_id': str(uuid4()), 'content': 'Remember this'}
+    first = authenticated_api_client.post(path, data)
+    retry = authenticated_api_client.post(path, data)
+    second = authenticated_api_client.post(path, {'content': 'Another note'})
+
+    assert first.status_code == second.status_code == 201
+    assert retry.status_code == 200
+    assert retry.data['message'] == first.data['message']
+    conversation = Conversation.objects.get()
+    assert conversation.user_one == conversation.user_two == bucky
+    assert authenticated_api_client.get(path).data['results'] == [first.data['message'], second.data['message']]
+    inbox = authenticated_api_client.get('/api/conversations').data
+    assert inbox['count'] == 1
+    assert inbox['results'][0]['last_message'] == second.data['message']
+    assert inbox['results'][0]['last_read_message_id'] == second.data['message']['id']
+    assert inbox['results'][0]['unread_count'] == inbox['unread_count'] == 0
+    assert authenticated_api_client.post(f'/api/conversations/{bucky.pk}/read').data['unread_count'] == 0
+
+    note = f'{path}/{second.data["message"]["id"]}'
+    assert dmitry_api_client.get('/api/conversations').data['count'] == 0
+    assert dmitry_api_client.get(path).data['results'] == []
+    assert dmitry_api_client.patch(note, {'content': 'Changed'}).status_code == 404
+    assert dmitry_api_client.delete(note).status_code == 404
+
+    assert authenticated_api_client.patch(note, {'content': 'Changed'}).data['content'] == 'Changed'
+    assert authenticated_api_client.delete(note).status_code == 204
+    assert authenticated_api_client.get(path).data['results'] == [first.data['message']]
+    assert authenticated_api_client.get('/api/conversations/unread-count').data['unread_count'] == 0
+
+
+@pytest.mark.django_db
+def test_saved_messages_do_not_consume_or_require_new_conversation_quota(
+    authenticated_api_client, bucky, dmitry, monkeypatch
+):
+    monkeypatch.setattr('thenewboston.direct_messages.services.NEW_CONVERSATION_LIMIT', 0)
+    assert authenticated_api_client.post(url(bucky), {'content': 'A note'}).status_code == 201
+
+    monkeypatch.setattr('thenewboston.direct_messages.services.NEW_CONVERSATION_LIMIT', 1)
+    assert authenticated_api_client.post(url(dmitry), {'content': 'Hello'}).status_code == 201

@@ -27,6 +27,9 @@ class DirectMessageConsumer(AuthenticatedUserConsumer):
     is typing. The only thing a client can send is that its member is typing to another one.
     """
 
+    # Only public channel invalidations go to this group. A private group's changes use the individual streams.
+    PUBLIC_CHANNELS = 'public_chat_channels'
+
     def connect(self):
         user_id = self.scope['url_route']['kwargs']['user_id']
 
@@ -45,6 +48,12 @@ class DirectMessageConsumer(AuthenticatedUserConsumer):
         if user.is_authenticated and str(user.pk) == user_id:
             self.group_name = self.get_group_name(user_id)
             async_to_sync(get_channel_layer().group_add)(self.group_name, self.channel_name)
+            async_to_sync(get_channel_layer().group_add)(self.PUBLIC_CHANNELS, self.channel_name)
+
+    def disconnect(self, close_code):
+        if self.group_name:
+            async_to_sync(get_channel_layer().group_discard)(self.PUBLIC_CHANNELS, self.channel_name)
+        super().disconnect(close_code)
 
     def direct_message_event(self, event):
         self.send_json(event['message'])
@@ -109,3 +118,11 @@ class DirectMessageConsumer(AuthenticatedUserConsumer):
         """Sends a message to every page the member has open."""
         event = {'message': message, 'type': 'direct_message.event'}
         async_to_sync(get_channel_layer().group_send)(cls.get_group_name(user_id), event)
+
+    @classmethod
+    def stream_channel_change(cls, room_id, change, changed_message_id=None):
+        message = {'type': 'CHAT_ROOM_CHANGED', 'room_id': room_id, 'kind': 'channel', 'change': change}
+        if changed_message_id is not None:
+            message['changed_message_id'] = changed_message_id
+        event = {'message': message, 'type': 'direct_message.event'}
+        async_to_sync(get_channel_layer().group_send)(cls.PUBLIC_CHANNELS, event)

@@ -249,3 +249,24 @@ async def test_connection_remembers_a_bounded_number_of_members(connect, bucky, 
     await for_bucky.send_to(text_data=typing(dmitry))
 
     assert (await for_dmitry.receive_json_from())['user_id'] == bucky.pk
+
+
+@committed
+async def test_only_verified_connections_receive_public_channel_changes(connect, bucky, dmitry, settings):
+    settings.ENFORCE_WEBSOCKET_AUTHENTICATION = False
+    for_bucky, _, _ = await connect(path(bucky), offer(bucky))
+    for_dmitry, _, _ = await connect(path(dmitry), offer(dmitry))
+    unverified, _, _ = await connect(path(bucky))
+
+    await sync_to_async(DirectMessageConsumer.stream_channel_change)(34, 'message')
+
+    expected = {'type': 'CHAT_ROOM_CHANGED', 'room_id': 34, 'kind': 'channel', 'change': 'message'}
+    assert await for_bucky.receive_json_from() == expected
+    assert await for_dmitry.receive_json_from() == expected
+    await sync_to_async(DirectMessageConsumer.stream_channel_change)(34, 'message', 123)
+    assert await for_bucky.receive_json_from() == expected | {'changed_message_id': 123}
+    assert await for_dmitry.receive_json_from() == expected | {'changed_message_id': 123}
+    assert await unverified.receive_nothing()
+    await for_bucky.disconnect()
+    await for_dmitry.disconnect()
+    assert not get_channel_layer().groups

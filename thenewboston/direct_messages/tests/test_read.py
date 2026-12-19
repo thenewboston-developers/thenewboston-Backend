@@ -73,11 +73,10 @@ def test_message_that_was_read_must_be_a_message_id(authenticated_api_client, dm
 
 
 @pytest.mark.django_db
-def test_reading_a_conversation_that_has_not_begun_changes_nothing(authenticated_api_client, bucky, dmitry):
+def test_reading_a_conversation_that_has_not_begun_changes_nothing(authenticated_api_client, dmitry):
     response = authenticated_api_client.post(url(dmitry))
 
     assert response.status_code == 200
     assert response.data['conversation']['id'] is None
     assert response.data['unread_count'] == 0
     assert not Conversation.objects.exists()
-    assert authenticated_api_client.post(url(bucky)).status_code == 404

@@ -1,6 +1,7 @@
 import re
 
 FILTERED = '[Filtered]'
+CHAT_PATH = re.compile(r'/(?:api/(?:conversations|rooms)|ws/direct-messages)(?:[/?#]|$)')
 
 # Access and refresh tokens minted by SimpleJWT have JSON object headers and payloads.
 TOKEN_RE = re.compile(r'eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*')
@@ -32,7 +33,7 @@ def is_sensitive_key(value):
     return value.lower().replace('-', '_').removeprefix('http_') in SENSITIVE_KEYS
 
 
-def hide_tokens(value):
+def hide_tokens(value, *, omit_locals=False):
     """Copy a serialized Sentry event, redacting credentials in headers, named fields and stack-local copies."""
     if isinstance(value, str):
         value = TOKEN_RE.sub(FILTERED, value) if 'eyJ' in value else value
@@ -40,18 +41,29 @@ def hide_tokens(value):
 
     if isinstance(value, dict):
         return {
-            hide_tokens(key): FILTERED if is_sensitive_key(key) else hide_tokens(item) for key, item in value.items()
+            hide_tokens(key): FILTERED if is_sensitive_key(key) else hide_tokens(item, omit_locals=omit_locals)
+            for key, item in value.items()
+            if not (omit_locals and key == 'vars')
         }
 
     if isinstance(value, (list, tuple)):
         if len(value) == 2 and is_sensitive_key(value[0]):
             return [value[0], FILTERED]
-        return [hide_tokens(item) for item in value]
+        return [hide_tokens(item, omit_locals=omit_locals) for item in value]
 
     return value
 
 
 def hide_tokens_from_sentry(event, hint):
+    # Chat text can appear both in the parsed request and in stack locals (including serialized
+    # request bodies, responses and websocket events). Keep the frames, but leave their variables out.
+    request = event.get('request')
+    url = request.get('url') if isinstance(request, dict) else None
+    if isinstance(url, str) and CHAT_PATH.search(url):
+        request = {key: value for key, value in request.items() if key not in ('data', 'query_string')}
+        request['url'] = url.partition('?')[0]
+        return hide_tokens({**event, 'request': request}, omit_locals=True)
+
     # Sentry has already normalized and bounded the event before these hooks run. Its default scrubber masks
     # recognized header dictionaries, but not ASGI byte-pairs or credentials copied into arbitrary stack locals.
     # Keep the existing scrubber too: it covers other sensitive fields independently of these token formats.
