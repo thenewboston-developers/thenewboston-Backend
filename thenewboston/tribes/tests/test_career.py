@@ -10,6 +10,7 @@ from thenewboston.general.enums import NotificationType
 from thenewboston.notifications.models import Notification
 from thenewboston.tribes import career, services
 from thenewboston.tribes.models import CareerEntry, Tournament
+from thenewboston.tribes.rules import CRAFTED, RESOURCES
 
 from .test_integrity import client_for, snapshot
 from .test_profile import finish, land_attack
@@ -26,6 +27,8 @@ def worked(game, user, traded=0, tournament=None, **production):
     )
     row['production'].update(production)
     row['traded'] = traded
+    country = next(t for t in tournament.state['tribes'] if any(m['id'] == user.pk for m in t['members']))
+    country['produced'] += sum(production.get(item, 0) for item in (*RESOURCES, *CRAFTED))
     tournament.save(update_fields=['state'])
 
 
@@ -176,12 +179,12 @@ def test_a_finished_tournament_writes_what_each_citizen_takes_from_it(active_gam
     assert CareerEntry.objects.filter(tournament=tournament).count() == 2
 
 
-def test_a_country_placed_first_by_its_territory_has_won(active_game):
+def test_a_country_placed_first_by_its_production_has_won(active_game):
     game = active_game
     alice, _ = people(game)
     worked(game, alice, timber=500)
     finish(game)
-    # Nobody attacked, so the standings placed the two countries by the territory they control, and hers has more
+    # With no damage or new plots, her country wins on the timber it gathered.
     entry = entry_of(game, alice)
     assert (entry.rank, entry.tied, entry.won) == (1, False, True)
     # 3,000 for the timber, 250 for seeing it through, 15% of the 3,000 for first place and 5% for the one award
@@ -243,7 +246,7 @@ def test_the_state_tells_a_citizen_what_their_work_is_worth_and_then_what_it_add
         'settling': 0,
         'military': 0,
         'finished': 250,
-        # First by territory: 15% of the 600 XP of her own work, and 5% of it for the one award
+        # First by production: 15% of the 600 XP of her own work, and 5% of it for the one award
         'placement': 90,
         'awards': 30,
         'total': 970,

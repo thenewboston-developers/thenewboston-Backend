@@ -12,7 +12,7 @@ from django.db.models.fields.json import KeyTransform
 
 from . import awards, career, combat
 from .models import Tournament
-from .services import _media_url
+from .services import _media_url, initialize_new_plots
 
 # The most tournaments a record lists, newest first
 LISTED = 50
@@ -72,6 +72,11 @@ def player_record(user_id, request=None):
         .annotate(
             countries=KeyTransform('tribes', 'state'),
             live_attacks=Case(When(status='active', then=KeyTransform('attacks', 'state')), output_field=JSONField()),
+            # Read jobs only until the first advance has saved the new counts for every country.
+            uncounted_jobs=Case(
+                When(status='active', state__tribes__0__new_plots__isnull=True, then=KeyTransform('jobs', 'state')),
+                output_field=JSONField(),
+            ),
             final_standings=KeyTransform('standings', KeyTransform('battle', 'state')),
         )
         .order_by('-starts_at', '-id')[:LISTED]
@@ -86,6 +91,8 @@ def player_record(user_id, request=None):
                 standing = _standing(tournament.final_standings or [], country['id'])
                 won = _award_winners(tournament).get(user_id, [])
         elif tournament.status == 'active' and country:
+            if tournament.uncounted_jobs is not None:
+                initialize_new_plots(countries, tournament.uncounted_jobs)
             table = combat.standings({'tribes': countries, 'attacks': tournament.live_attacks or []})
             standing = _standing(table, country['id'])
         tournaments.append(

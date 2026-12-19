@@ -1,8 +1,4 @@
-"""What places countries that are level on score.
-
-With no attack landed, every country used to finish level on first place, whether it played or not. Countries level on
-score are now placed by the territory they control, and countries level on that by the goods they have produced.
-"""
+"""Newly settled plots and goods produced break ties on net damage, independent of starting territory."""
 
 from datetime import timedelta
 
@@ -11,7 +7,8 @@ from django.utils.dateparse import parse_datetime
 from freezegun import freeze_time
 
 from thenewboston.tribes import services
-from thenewboston.tribes.models import PlotState
+from thenewboston.tribes.models import CareerEntry, PlotState
+from thenewboston.tribes.profile import player_record
 from thenewboston.tribes.rules import distance
 
 from .test_country_economy import act, fresh, land, resource_plot, seed_goods, site
@@ -34,69 +31,68 @@ def held(state, tribe_id=1):
     return sum(plot['tribe_id'] == tribe_id for plot in state['plots'])
 
 
-def level_territory(game):
-    """Give India unclaimed plots until it controls as many as the United States, so that territory decides nothing."""
-    tournament = fresh(game)
-    short = held(tournament.state) - held(tournament.state, 2)
-    assert short > 0
-    for plot in [p for p in tournament.state['plots'] if p['tribe_id'] is None][:short]:
-        plot['tribe_id'] = 2
-    tournament.save(update_fields=['state'])
-
-
-def claim(game, *, at=None):
-    """Have the United States claim a plot next to its land, and answer when the claim is settled."""
+def claim(game, *, at=None, tribe_id=1):
+    """Claim an adjacent plot and return the time it will settle."""
+    user = game['alice'] if tribe_id == 1 else game['bob']
     with freeze_time(at or game['start']):
-        act(game, 'treasury_deposit', amount=100)
-        seed_goods(game, inventory={'lumber': 20, 'stone': 20, 'bread': 10})
+        act(game, 'treasury_deposit', user=user, amount=100)
         tournament = fresh(game)
-        homes = [p for p in tournament.state['plots'] if p['tribe_id'] == 1]
+        own(tournament.state, tribe_id)['inventory'].update(lumber=20, stone=20, bread=10)
+        tournament.save(update_fields=['state'])
+        homes = [p for p in tournament.state['plots'] if p['tribe_id'] == tribe_id]
         target = next(
             p for p in tournament.state['plots'] if p['tribe_id'] is None and any(distance(p, h) == 1 for h in homes)
         )
-        job = act(game, 'purchase_land', plot_id=target['id'])['jobs'][-1]
+        job = act(game, 'purchase_land', user=user, plot_id=target['id'])['jobs'][-1]
     return parse_datetime(job['end_at'])
 
 
-def test_countries_level_in_everything_share_first_place(country_game):
-    level_territory(country_game)
-    state = view(country_game)
-    assert own(state)['territory'] == own(state, 2)['territory'] == held(state)
-    assert (own(state)['produced'], own(state, 2)['produced']) == (0, 0)
-    assert places(state) == {1: (1, 'tied'), 2: (1, 'tied')}
-    assert [(row['territory'], row['production']) for row in state['standings']] == [(held(state), 0)] * 2
-
-
-def test_a_country_that_controls_more_territory_stands_above_one_that_controls_less(country_game):
+def test_unequal_starting_territory_still_shares_first_place(country_game):
     game = country_game
     state = view(game)
-    # Territory is every plot a country controls, the land it began with included
     assert (own(state)['territory'], own(state, 2)['territory']) == (held(state), held(state, 2))
     assert held(state) > held(state, 2) > 0
-    assert places(state) == {1: (1, 'territory'), 2: (2, 'territory')}
-    assert [row['territory'] for row in state['standings']] == [held(state), held(state, 2)]
-    # Every player sees the same order
+    assert places(state) == {1: (1, 'tied'), 2: (1, 'tied')}
+    assert [(row['new_plots'], row['production']) for row in state['standings']] == [(0, 0)] * 2
     assert places(view(game, user=game['bob'])) == places(state)
 
 
-def test_claimed_land_is_territory_once_it_is_settled(country_game):
+def test_only_completed_claims_count_for_standings_profiles_and_careers(country_game):
     game = country_game
-    level_territory(game)
-    before = held(view(game))
-    settled = claim(game)
-    # A claim that is still being settled is not the country's land yet
+    before = held(view(game), 2)
+    settled = claim(game, tribe_id=2)
     assert places(view(game)) == {1: (1, 'tied'), 2: (1, 'tied')}
     state = view(game, at=settled)
-    assert (own(state)['territory'], own(state, 2)['territory']) == (before + 1, before)
-    assert places(state) == {1: (1, 'territory'), 2: (2, 'territory')}
-    assert state['standings'][0]['territory'] == before + 1
-    # The tournament keeps the count with each country, for readers that leave the world out
-    assert [tribe['territory'] for tribe in fresh(game).state['tribes']] == [before + 1, before]
+    assert own(state, 2)['territory'] == before + 1 < own(state)['territory']
+    assert places(state) == {1: (2, 'new_plots'), 2: (1, 'new_plots')}
+    assert [row['new_plots'] for row in state['standings']] == [1, 0]
+    assert player_record(game['bob'].pk)['tournaments'][0]['standing']['rank'] == 1
+    final = view(game, at=game['tournament'].ends_at)
+    assert final['battle']['standings'] == state['standings']
+    assert CareerEntry.objects.get(tournament=game['tournament'], user=game['bob']).won
+
+
+def test_running_game_recovers_prior_settlements_once_and_counts_later_ones(country_game):
+    game = country_game
+    first = claim(game, tribe_id=2)
+    view(game, at=first)
+    second = claim(game, tribe_id=2, at=first)
+    tournament = fresh(game)
+    for tribe in tournament.state['tribes']:
+        del tribe['new_plots']
+    tournament.save(update_fields=['state'])
+
+    # The profile can be opened before this tournament's first tick under the new rules.
+    expected = {'rank': 1, 'score': 0, 'tied': False, 'countries': 2}
+    assert player_record(game['bob'].pk)['tournaments'][0]['standing'] == expected
+    assert own(view(game, at=first), 2)['new_plots'] == 1
+    assert own(view(game, at=second), 2)['new_plots'] == 2
+    assert own(view(game, at=second), 2)['new_plots'] == 2
+    assert own(fresh(game).state, 2)['new_plots'] == 2
 
 
 def test_goods_count_however_a_country_makes_them(country_game):
     game = country_game
-    level_territory(game)
     plot, spot = resource_plot(game, 'timber')
     with freeze_time(game['start']):
         # By hand: ten an hour, without an axe
@@ -135,14 +131,14 @@ def test_goods_count_however_a_country_makes_them(country_game):
     assert places(state) == {1: (1, 'production'), 2: (2, 'production')}
 
 
-def test_territory_decides_before_goods(country_game):
+def test_new_plots_decide_before_goods(country_game):
     game = country_game
+    settled = claim(game)
     with freeze_time(game['start']):
         act(game, 'queue_job', user=game['bob'], kind='gather', item='wheat', hours=1, plot_id=india_land(game)['id'])
-    state = view(game, at=game['start'] + timedelta(hours=1))
+    state = view(game, at=settled)
     assert own(state, 2)['produced'] > own(state)['produced'] == 0
-    # India produced more, but the United States controls more territory
-    assert places(state) == {1: (1, 'territory'), 2: (2, 'territory')}
+    assert places(state) == {1: (1, 'new_plots'), 2: (2, 'new_plots')}
 
 
 def india_land(game):
@@ -151,7 +147,6 @@ def india_land(game):
 
 def test_the_final_standings_keep_the_order_and_what_decided_it(country_game):
     game = country_game
-    level_territory(game)
     with freeze_time(game['start']):
         act(game, 'queue_job', user=game['bob'], kind='gather', item='wheat', hours=1, plot_id=india_land(game)['id'])
     state = view(game, at=game['tournament'].ends_at)
@@ -162,7 +157,7 @@ def test_the_final_standings_keep_the_order_and_what_decided_it(country_game):
         (1, 2, 0, 'production'),
     ]
     assert final[0]['production'] == own(state, 2)['produced'] > 0
-    assert final[0]['territory'] == final[1]['territory'] == held(state)
+    assert final[0]['new_plots'] == final[1]['new_plots'] == 0
     assert state['standings'] == final
 
 
@@ -177,14 +172,14 @@ def test_a_tournament_under_way_starts_from_what_it_already_kept(country_game):
     stand(game, home, 'furnace', x, y, order=order)
     tournament = fresh(game)
     for tribe in tournament.state['tribes']:
-        del tribe['territory'], tribe['produced']
+        del tribe['territory'], tribe['new_plots'], tribe['produced']
     # What a citizen built is not goods, and only goods are counted
     tournament.state['players'][str(game['alice'].pk)]['production'] = {'timber': 40, 'lumber': 5, 'lumber_camp': 2}
     tournament.save(update_fields=['state'])
     state = view(game, at=game['start'] + timedelta(seconds=1))
     assert (own(state)['territory'], own(state)['produced']) == (held(state), 52)
     assert (own(state, 2)['territory'], own(state, 2)['produced']) == (held(state, 2), 0)
-    assert places(state) == {1: (1, 'territory'), 2: (2, 'territory')}
+    assert places(state) == {1: (1, 'production'), 2: (2, 'production')}
     # It is counted once: looking again adds nothing
     again = view(game, at=game['start'] + timedelta(seconds=2))
     assert (own(again)['territory'], own(again)['produced']) == (held(state), 52)
@@ -196,13 +191,33 @@ def test_a_tournament_that_ended_before_keeps_the_order_it_ended_with(country_ga
     tournament = fresh(game)
     # As it was left by the rules of its day: nothing counted for its countries, and score alone on its final table
     for tribe in tournament.state['tribes']:
-        del tribe['territory'], tribe['produced']
+        del tribe['territory'], tribe['new_plots'], tribe['produced']
     for row in tournament.state['battle']['standings']:
-        del row['territory'], row['production'], row['decided_by']
+        del row['new_plots'], row['production'], row['decided_by']
         row['rank'] = 1
     tournament.save(update_fields=['state'])
     state = view(game, at=game['tournament'].ends_at + timedelta(days=1))
     assert [(row['tribe_id'], row['rank']) for row in state['standings']] == [(1, 1), (2, 1)]
-    assert all(not {'territory', 'production', 'decided_by'} & set(row) for row in state['standings'])
+    assert all(not {'territory', 'new_plots', 'production', 'decided_by'} & set(row) for row in state['standings'])
     # A finished tournament is never advanced again, so nothing is counted for it afterwards
     assert all('produced' not in tribe for tribe in fresh(game).state['tribes'])
+
+
+def test_finished_tournament_with_attacks_and_territory_tiebreaker_keeps_its_saved_result(country_game):
+    game = country_game
+    view(game, at=game['tournament'].ends_at)
+    tournament = fresh(game)
+    assert 'attacks' in tournament.state
+    saved = tournament.state['battle']['standings']
+    for tribe in tournament.state['tribes']:
+        del tribe['new_plots']
+    for rank, row in enumerate(saved, 1):
+        del row['new_plots']
+        row.update(territory=held(tournament.state, row['tribe_id']), decided_by='territory', rank=rank)
+    assert saved[0]['territory'] > saved[1]['territory']
+    tournament.save(update_fields=['state'])
+
+    state = view(game, at=tournament.ends_at + timedelta(days=1))
+    assert state['standings'] == state['battle']['standings'] == saved
+    assert player_record(game['bob'].pk)['tournaments'][0]['standing']['rank'] == 2
+    assert fresh(game).state['battle']['standings'] == saved
