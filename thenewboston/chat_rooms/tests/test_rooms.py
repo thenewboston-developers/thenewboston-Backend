@@ -3,11 +3,13 @@ import pytest
 from thenewboston.chat_rooms.models import Room
 from thenewboston.chat_rooms.serializers import RoomSerializer
 from thenewboston.chat_rooms.services import room_summaries
-from thenewboston.direct_messages.models import DirectMessageBlock
+from thenewboston.direct_messages.models import Conversation, DirectMessageBlock
+from thenewboston.social.models import Post
 
 pytestmark = pytest.mark.django_db
 
 URL = '/api/rooms'
+POST_OPTIONS = f'{URL}/post-options'
 
 
 def room_ids(response):
@@ -19,10 +21,62 @@ def member_ids(response):
 
 
 def test_rooms_require_a_signed_in_member(api_client, channel):
-    for path in (URL, f'{URL}/channels', f'{URL}/{channel.pk}', f'{URL}/{channel.pk}/messages'):
+    for path in (URL, POST_OPTIONS, f'{URL}/channels', f'{URL}/{channel.pk}', f'{URL}/{channel.pk}/messages'):
         assert api_client.get(path).status_code == 401
     assert api_client.post(URL, {'kind': 'channel', 'name': 'games'}).status_code == 401
     assert api_client.post(f'{URL}/{channel.pk}/join').status_code == 401
+
+
+def test_first_post_defaults_to_general_and_offers_only_joined_channels(
+    authenticated_api_client, bucky, channel, group, outsider_client
+):
+    art = Room.objects.create(kind=Room.Kind.CHANNEL, name='art', owner=bucky)
+    art.memberships.create(user=bucky)
+    Room.objects.create(kind=Room.Kind.CHANNEL, name='games')
+
+    assert authenticated_api_client.get(POST_OPTIONS).data == {
+        'channels': [{'id': art.pk, 'name': 'art'}, {'id': channel.pk, 'name': channel.name}],
+        'last_channel_id': None,
+    }
+    assert outsider_client.get(POST_OPTIONS).data == {'channels': [], 'last_channel_id': None}
+
+
+def test_default_follows_the_members_last_public_post_across_channels_and_general(
+    authenticated_api_client, bucky, dmitry, channel, group
+):
+    general = Post.objects.create(owner=bucky, content='Earlier')
+    message = channel.messages.create(sender=bucky, content='Hello city')
+    general.content = 'Edited later'
+    general.save()
+    group.messages.create(sender=bucky, content='Private')
+    notes = Conversation.objects.create(user_one=bucky, user_two=bucky, initiator=bucky)
+    notes.messages.create(sender=bucky, content='Saved')
+    Post.objects.create(owner=bucky, recipient=dmitry, price_amount=5, content='Transfer')
+    Post.objects.create(owner=dmitry, content='Another member')
+    assert authenticated_api_client.get(POST_OPTIONS).data['last_channel_id'] == channel.pk
+
+    Post.objects.create(owner=bucky, content='Back in general')
+    message.content = 'Edited later'
+    message.save()
+    assert authenticated_api_client.get(POST_OPTIONS).data['last_channel_id'] is None
+
+
+def test_leaving_last_channel_falls_back_to_general_instead_of_an_earlier_channel(
+    authenticated_api_client, bucky, channel, dmitry
+):
+    channel.messages.create(sender=bucky, content='First')
+    latest = Room.objects.create(kind=Room.Kind.CHANNEL, name='games', owner=bucky)
+    latest.memberships.create(user=bucky)
+    latest.messages.create(sender=bucky, content='Latest')
+    channel.memberships.create(user=dmitry)
+    channel.messages.create(sender=dmitry, content='Someone else')
+    assert authenticated_api_client.get(POST_OPTIONS).data['last_channel_id'] == latest.pk
+
+    assert authenticated_api_client.post(f'{URL}/{latest.pk}/leave').status_code == 204
+    assert authenticated_api_client.get(POST_OPTIONS).data == {
+        'channels': [{'id': channel.pk, 'name': channel.name}],
+        'last_channel_id': None,
+    }
 
 
 def test_creator_and_selected_members_share_a_private_group(
