@@ -17,9 +17,9 @@ from .test_profile import finish, land_attack
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-def worked(game, user, traded=0, **production):
+def worked(game, user, traded=0, tournament=None, **production):
     """Write down work a player has done, as the tournament keeps it."""
-    tournament = game['tournament']
+    tournament = tournament or game['tournament']
     tournament.refresh_from_db()
     row = tournament.state['players'].setdefault(
         str(user.pk), {'id': user.pk, 'username': user.username, 'inventory': {}, 'production': {}}
@@ -35,6 +35,26 @@ def entry_of(game, user):
 
 def people(game):
     return game['alice_wallet'].owner, game['bob_wallet'].owner
+
+
+def earlier(game, user, **production):
+    """A second tournament the player was the only citizen of, which ended a day ago."""
+    tournament = services.create_tournament(
+        title='Second', starts_at=timezone.now() + timedelta(days=1), max_players=12, actor=game['admin']
+    )
+    services.add_participant(tournament.pk, user.pk, actor=game['admin'])
+    tournament = services.create_country(tournament.pk, country_code='CA', actor=game['admin'])
+    tournament = services.assign_participant(
+        tournament.pk, user.pk, tournament.state['tribes'][-1]['id'], actor=game['admin']
+    )
+    if production:
+        worked(game, user, tournament=tournament, **production)
+    tournament.starts_at = timezone.now() - timedelta(days=2)
+    tournament.ends_at = timezone.now() - timedelta(days=1)
+    tournament.save(update_fields=['starts_at', 'ends_at'])
+    tournament = services.advance_tournament(tournament.pk)
+    assert tournament.status == 'finished'
+    return tournament
 
 
 @pytest.mark.django_db(transaction=False)
@@ -81,6 +101,26 @@ def test_work_is_worth_the_time_it_takes_at_the_starting_pace():
     }
 
 
+@pytest.mark.django_db(transaction=False)
+def test_a_place_and_an_award_add_a_share_of_the_citizens_own_work():
+    # Finishing adds the same to everyone. First, second and third place add 15%, 10% and 5%, and each award 5%
+    assert career._bonus_xp(10_000, 1, True, 2) == {'finished': 250, 'placement': 1500, 'awards': 1000}
+    assert career._bonus_xp(10_000, 2, True, 0) == {'finished': 250, 'placement': 1000, 'awards': 0}
+    assert career._bonus_xp(10_000, 3, True, 1) == {'finished': 250, 'placement': 500, 'awards': 500}
+    # Winning is worth as much of a tournament to a busy citizen as to a casual one
+    assert career._bonus_xp(200_000, 1, True, 4) == {'finished': 250, 'placement': 30_000, 'awards': 40_000}
+    # A place below third adds nothing, and neither does one that no other country ended behind
+    assert career._bonus_xp(10_000, 4, True, 0)['placement'] == 0
+    assert career._bonus_xp(10_000, 1, False, 0)['placement'] == 0
+    assert career._bonus_xp(10_000, None, False, 0)['placement'] == 0
+    # A share is counted in whole XP
+    assert career._bonus_xp(1_999, 1, True, 1) == {'finished': 250, 'placement': 299, 'awards': 99}
+    # The bonuses are paid in this order and stop at the citizen's own work, so doing nothing earns nothing
+    assert career._bonus_xp(300, 1, True, 6) == {'finished': 250, 'placement': 45, 'awards': 5}
+    assert career._bonus_xp(100, 1, True, 6) == {'finished': 100, 'placement': 0, 'awards': 0}
+    assert career._bonus_xp(0, 1, True, 6) == {'finished': 0, 'placement': 0, 'awards': 0}
+
+
 def test_a_finished_tournament_writes_what_each_citizen_takes_from_it(active_game):
     game = active_game
     alice, bob = people(game)
@@ -90,6 +130,8 @@ def test_a_finished_tournament_writes_what_each_citizen_takes_from_it(active_gam
     land_attack(game, 40)
     tournament = finish(game)
     assert tournament.career_recorded_at is not None
+    # The rules it was written under are kept with it
+    assert Tournament.objects.get(pk=tournament.pk).career_rules == career.RULES
     assert CareerEntry.objects.filter(tournament=tournament).count() == 2
 
     entry = entry_of(game, alice)
@@ -106,11 +148,11 @@ def test_a_finished_tournament_writes_what_each_citizen_takes_from_it(active_gam
         'settling': 0,
         'military': 240,
         'finished': 250,
-        # First of two countries, and the bonuses together stay within the 1,360 XP of her own work
-        'placement': 1000,
-        'awards': 110,
+        # First of two countries: 15% of the 1,360 XP of her own work, and 5% of it for each of her six awards
+        'placement': 204,
+        'awards': 408,
     }
-    assert entry.xp == 2720
+    assert entry.xp == 2222
     assert (entry.xp_before, entry.ended_at) == (0, tournament.ends_at)
 
     # Bob's country was beaten by the only other one, so its place earns nothing, and his bonus stops at his work
@@ -142,9 +184,9 @@ def test_a_country_placed_first_by_its_territory_has_won(active_game):
     # Nobody attacked, so the standings placed the two countries by the territory they control, and hers has more
     entry = entry_of(game, alice)
     assert (entry.rank, entry.tied, entry.won) == (1, False, True)
-    # 3,000 for the timber, 250 for seeing it through, 1,000 for first place and 250 for the one award
-    assert entry.xp_sources['placement'] == 1000
-    assert entry.xp == 4500
+    # 3,000 for the timber, 250 for seeing it through, 15% of the 3,000 for first place and 5% for the one award
+    assert entry.xp_sources['placement'] == 450
+    assert entry.xp == 3850
 
 
 def test_countries_that_share_first_place_have_beaten_nobody(active_game):
@@ -162,8 +204,8 @@ def test_countries_that_share_first_place_have_beaten_nobody(active_game):
     entry = entry_of(game, alice)
     assert (entry.rank, entry.tied, entry.won) == (1, True, False)
     assert entry.xp_sources['placement'] == 0
-    # 3,000 for the timber, 250 for seeing it through and 250 for the one award
-    assert entry.xp == 3500
+    # 3,000 for the timber, 250 for seeing it through and 5% of the 3,000 for the one award
+    assert entry.xp == 3400
 
 
 def test_the_state_tells_a_citizen_what_their_work_is_worth_and_then_what_it_added(active_game):
@@ -184,7 +226,7 @@ def test_the_state_tells_a_citizen_what_their_work_is_worth_and_then_what_it_add
     finish(game)
     state = snapshot(game['alice'], game['tournament'])
     assert state['career']['earned'] is None
-    assert state['career']['level']['xp'] == 1200
+    assert state['career']['level']['xp'] == 970
     entry = state['career']['entry']
     assert entry['tournament']['id'] == game['tournament'].pk
     assert entry['country'] == {
@@ -201,10 +243,10 @@ def test_the_state_tells_a_citizen_what_their_work_is_worth_and_then_what_it_add
         'settling': 0,
         'military': 0,
         'finished': 250,
-        # First by territory. The bonuses stop at the 600 XP of her own work, so the award adds nothing more
-        'placement': 350,
-        'awards': 0,
-        'total': 1200,
+        # First by territory: 15% of the 600 XP of her own work, and 5% of it for the one award
+        'placement': 90,
+        'awards': 30,
+        'total': 970,
     }
     assert (entry['level_before'], entry['level'], entry['title'], entry['new_title']) == (1, 2, 'Homesteader', True)
     assert {m['id']: m['level'] for t in state['tribes'] for m in t['members']} == {alice.pk: 2, bob.pk: 1}
@@ -231,10 +273,10 @@ def test_a_career_is_public_and_adds_up_every_finished_tournament(active_game):
     own = game['alice'].get('/api/tribes/career').data
     assert own == client_for().get('/api/tribes/career', {'user_id': alice.pk}).data
     assert own['user'] == {'id': alice.pk, 'username': alice.username, 'avatar': None}
-    # 600 for the timber and 60 for the house, doubled by the bonuses, which stop at her own work
-    assert own['level'] == career.standing(1320)
+    # 600 for the timber and 60 for the house, 250 for seeing it through, 99 for first place and 99 for three awards
+    assert own['level'] == career.standing(1108)
     assert own['totals'] == {
-        'xp': 1320,
+        'xp': 1108,
         'tournaments': 1,
         'wins': 1,
         'awards': 3,
@@ -252,7 +294,13 @@ def test_a_career_is_public_and_adds_up_every_finished_tournament(active_game):
     assert [row['tournament']['id'] for row in own['entries']] == [tournament.pk]
     assert own['playing'] == []
     assert own['rules']['titles'][0] == {'level': 1, 'title': 'Newcomer', 'xp': 0}
-    assert own['rules']['places'] == [{'rank': 1, 'xp': 1000}, {'rank': 2, 'xp': 500}, {'rank': 3, 'xp': 250}]
+    assert own['rules']['finished'] == 250
+    assert own['rules']['places'] == [
+        {'rank': 1, 'percent': 15},
+        {'rank': 2, 'percent': 10},
+        {'rank': 3, 'percent': 5},
+    ]
+    assert own['rules']['award_percent'] == 5
 
     # A player who has finished nothing has a career that has not begun, and the tournaments they are in are named
     newcomer = baker.make('users.User')
@@ -315,27 +363,66 @@ def test_tournaments_that_ended_before_careers_were_kept_are_caught_up_oldest_fi
     alice, _ = people(game)
     worked(game, alice, timber=100)
     first = finish(game)
-    second = services.create_tournament(
-        title='Second', starts_at=timezone.now() + timedelta(days=1), max_players=12, actor=game['admin']
-    )
-    services.add_participant(second.pk, alice.pk, actor=game['admin'])
-    second = services.create_country(second.pk, country_code='CA', actor=game['admin'])
-    second = services.assign_participant(second.pk, alice.pk, second.state['tribes'][-1]['id'], actor=game['admin'])
-    second.starts_at = timezone.now() - timedelta(days=2)
-    second.ends_at = timezone.now() - timedelta(days=1)
-    second.save(update_fields=['starts_at', 'ends_at'])
-    second = services.advance_tournament(second.pk)
-    assert second.status == 'finished'
+    second = earlier(game, alice)
 
     # As both stood before careers were kept: finished, with nothing written down
     CareerEntry.objects.all().delete()
-    Tournament.objects.update(career_recorded_at=None)
+    Tournament.objects.update(career_recorded_at=None, career_rules=None)
     assert services.sweep_tournaments()['failed'] == []
     # The second ended a day before the first, so it is the one with nothing before it
     rows = {entry.tournament_id: entry for entry in CareerEntry.objects.filter(user=alice)}
     assert (rows[second.pk].xp, rows[second.pk].xp_before) == (0, 0)
-    assert (rows[first.pk].xp, rows[first.pk].xp_before) == (1200, 0)
+    assert (rows[first.pk].xp, rows[first.pk].xp_before) == (970, 0)
     assert not Tournament.objects.filter(career_recorded_at__isnull=True).exists()
+    assert career.record_pending() == []
+
+
+def test_careers_are_written_again_when_the_rules_have_changed(active_game, monkeypatch):
+    game = active_game
+    alice, bob = people(game)
+    worked(game, alice, timber=100)
+    worked(game, bob, timber=5)
+    first = finish(game)
+    second = earlier(game, alice, timber=50)
+
+    def rows():
+        return {entry.tournament_id: entry for entry in CareerEntry.objects.filter(user=alice)}
+
+    # Each was written as it finished, so the one that ended earlier counts the other as behind it
+    assert (rows()[first.pk].xp, rows()[first.pk].xp_before, rows()[second.pk].xp_before) == (970, 0, 970)
+    assert career.record_pending() == []
+
+    # As both stand when they were written before the rules were numbered, under figures that no longer hold
+    Tournament.objects.update(career_rules=None)
+    CareerEntry.objects.update(xp=5, xp_before=7)
+    stale = set(CareerEntry.objects.values_list('pk', flat=True))
+    assert services.sweep_tournaments()['failed'] == []
+    assert not CareerEntry.objects.filter(pk__in=stale).exists()
+    assert CareerEntry.objects.count() == len(stale) == 3
+    # They are written oldest first, so every entry counts what the ones before it are worth now
+    assert rows()[second.pk].xp > 300
+    assert (rows()[second.pk].xp_before, rows()[first.pk].xp_before) == (0, rows()[second.pk].xp)
+    assert rows()[first.pk].xp == 970
+    assert entry_of(game, bob).xp == 60
+    assert set(Tournament.objects.values_list('career_rules', flat=True)) == {career.RULES}
+    assert not Tournament.objects.filter(career_recorded_at__isnull=True).exists()
+    assert career.record_pending() == []
+    assert game['alice'].get('/api/tribes/career').data['totals']['xp'] == 970 + rows()[second.pk].xp
+
+    # A retired tournament counts for nothing and is left as it is
+    Tournament.objects.filter(pk=second.pk).update(gameplay_retired_at=timezone.now(), career_rules=None)
+    kept = rows()[second.pk].pk
+    assert career.record_pending() == []
+    assert rows()[second.pk].pk == kept
+    Tournament.objects.filter(pk=second.pk).update(gameplay_retired_at=None, career_rules=career.RULES)
+
+    # The next change of the rules does the same
+    monkeypatch.setattr(career, 'RULES', career.RULES + 1)
+    monkeypatch.setattr(career, 'AWARD_PERCENT', 10)
+    assert career.record_pending() == [second.pk, first.pk]
+    assert rows()[first.pk].xp_sources['awards'] == 60
+    assert (rows()[first.pk].xp, rows()[first.pk].xp_before) == (1000, rows()[second.pk].xp)
+    assert set(Tournament.objects.values_list('career_rules', flat=True)) == {career.RULES}
     assert career.record_pending() == []
 
 
@@ -358,7 +445,7 @@ def test_a_career_that_cannot_be_written_never_stops_a_tournament_from_finishing
     ).exists()
     monkeypatch.undo()
     assert career.record_pending() == [tournament.pk]
-    assert entry_of(game, alice).xp == 1200
+    assert entry_of(game, alice).xp == 970
 
 
 def test_the_result_tells_each_citizen_what_their_career_gained(active_game):
@@ -368,6 +455,6 @@ def test_the_result_tells_each_citizen_what_their_career_gained(active_game):
     finish(game)
     kind = NotificationType.TRIBES_TOURNAMENT_FINISHED.value
     payload = Notification.objects.get(owner=alice, payload__notification_type=kind).payload
-    assert payload['career'] == {'xp': 1200, 'level_before': 1, 'level': 2, 'title': 'Homesteader', 'new_title': True}
+    assert payload['career'] == {'xp': 970, 'level_before': 1, 'level': 2, 'title': 'Homesteader', 'new_title': True}
     payload = Notification.objects.get(owner=bob, payload__notification_type=kind).payload
     assert payload['career'] == {'xp': 0, 'level_before': 1, 'level': 1, 'title': 'Newcomer', 'new_title': False}
