@@ -9,6 +9,7 @@ from thenewboston.general.pagination import CustomPageNumberPagination
 from thenewboston.general.permissions import IsObjectOwnerOrReadOnly
 from thenewboston.general.views.base import UPDATE_METHODS, CustomGenericViewSet, PatchOnlyUpdateModelMixin
 
+from ..filters.exchange_order import ExchangeOrderFilter
 from ..models import AssetPair, ExchangeOrder
 from ..models.exchange_order import ORDER_PROCESSING_LOCK_ID, UNFILLED_STATUSES, ExchangeOrderSide
 from ..serializers.exchange_order import (
@@ -16,6 +17,7 @@ from ..serializers.exchange_order import (
     ExchangeOrderReadSerializer,
     ExchangeOrderUpdateSerializer,
 )
+from ..utils.reserved import get_reserved_amounts
 
 
 # We do not to support order deletion, because we already have a cancellation mechanism
@@ -32,6 +34,7 @@ class ExchangeOrderViewSet(
     serializer_class = ExchangeOrderReadSerializer
     serializer_classes = {'create': ExchangeOrderCreateSerializer, 'partial_update': ExchangeOrderUpdateSerializer}
     assert 'update' not in serializer_classes, 'Avoid PUT support, use PATCH only'
+    filterset_class = ExchangeOrderFilter
     pagination_class = CustomPageNumberPagination
     permission_classes = [IsAuthenticated, IsObjectOwnerOrReadOnly]
     limit_to_user_id_field = 'owner_id'
@@ -97,6 +100,14 @@ class ExchangeOrderViewSet(
                 'sell_orders': ExchangeOrderReadSerializer(sell_orders, many=True).data,
                 'buy_orders': ExchangeOrderReadSerializer(buy_orders, many=True).data,
             }
+        )
+
+    @action(detail=False, methods=['get'], filterset_class=None, pagination_class=None, url_path='reserved')
+    def reserved(self, request):
+        # What the open orders of the member hold: these coins have left the wallets, but still belong to the member
+        reserved = get_reserved_amounts(request.user)
+        return Response(
+            [{'currency': currency_id, **item} for currency_id, item in sorted(reserved.items())],
         )
 
     def create(self, request, *args, **kwargs):

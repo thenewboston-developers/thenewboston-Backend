@@ -25,13 +25,20 @@ class CurrencyWithStatsSerializer(CurrencyReadSerializer):
 
     # The trading desk where the currency is traded against the default currency
     asset_pair_id = serializers.IntegerField(allow_null=True, read_only=True)
-    # Wallets that have coins in them
+    # The lowest price somebody sells a coin for and the highest price somebody offers for one, in the default
+    # currency. `None` when nobody sells or nobody offers
+    best_ask = serializers.IntegerField(allow_null=True, read_only=True)
+    best_bid = serializers.IntegerField(allow_null=True, read_only=True)
+    # Members who have coins, in their wallet or waiting in an open order
     holder_count = serializers.IntegerField(read_only=True)
+    last_trade_date = serializers.DateTimeField(allow_null=True, read_only=True)
     # The last trade price of one coin in the default currency, `None` until the first trade
     price = serializers.IntegerField(allow_null=True, read_only=True)
     total_minted = serializers.IntegerField(read_only=True)
     # What the member who is asking has of the currency, `None` without a wallet (and for visitors)
     user_balance = serializers.IntegerField(allow_null=True, read_only=True)
+    # The coins of the member that wait in open orders: they have left the wallet, but still belong to the member
+    user_reserved = serializers.IntegerField(allow_null=True, read_only=True)
 
 
 class CurrencyTinySerializer(serializers.ModelSerializer):
