@@ -14,6 +14,8 @@ def test_read_currencies_as_bucky(api_client_bucky):
         {
             'id': currency.id,
             'asset_pair_id': None,
+            'best_ask': None,
+            'best_bid': None,
             'created_date': currency.created_date.replace(tzinfo=None).isoformat() + 'Z',
             'modified_date': currency.modified_date.replace(tzinfo=None).isoformat() + 'Z',
             'description': currency.description,
@@ -23,6 +25,7 @@ def test_read_currencies_as_bucky(api_client_bucky):
             'github_username': currency.github_username,
             'holder_count': 0,
             'instagram_username': currency.instagram_username,
+            'last_trade_date': None,
             'linkedin_username': currency.linkedin_username,
             'logo': None,
             'pinterest_username': currency.pinterest_username,
@@ -33,6 +36,7 @@ def test_read_currencies_as_bucky(api_client_bucky):
             'total_minted': 0,
             'twitch_username': currency.twitch_username,
             'user_balance': None,
+            'user_reserved': 0,
             'x_username': currency.x_username,
             'youtube_username': currency.youtube_username,
             'owner': {
