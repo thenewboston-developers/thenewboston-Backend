@@ -6,6 +6,7 @@ from rest_framework.utils.urls import remove_query_param, replace_query_param
 from rest_framework.views import APIView
 
 from thenewboston.currencies.models import Mint
+from thenewboston.direct_messages.models import DirectMessage
 from thenewboston.exchange.models import Trade
 from thenewboston.general.pagination import CustomPageNumberPagination
 from thenewboston.social.models import Comment, Post
@@ -163,6 +164,33 @@ class ReceivedCommentSource(TransferSource):
         return Comment.objects.filter(post__owner=self.user).exclude(owner=self.user)
 
 
+class DirectMessageSource(Source):
+    name = 'direct-message'
+    related_fields = ('conversation__user_one__connect_five_stats', 'conversation__user_two__connect_five_stats')
+
+    def get_amount(self, record):
+        return -record.price_amount if record.sender_id == self.user.pk else record.price_amount
+
+    def get_extra(self, record):
+        return {'counterparty': record.conversation.get_other_user(self.user.pk), 'direct_message_id': record.pk}
+
+    def get_kind(self, record):
+        return KIND_TRANSFER
+
+    def get_queryset(self, direction):
+        # Both sides see the receipt. The note stays in the conversation.
+        messages = DirectMessage.objects.filter(
+            Q(conversation__user_one=self.user) | Q(conversation__user_two=self.user),
+            price_amount__isnull=False,
+            price_currency_id=self.currency_id,
+        ).defer('content')
+        if direction == DIRECTION_OUT:
+            return messages.filter(sender=self.user)
+        if direction == DIRECTION_IN:
+            return messages.exclude(sender=self.user)
+        return messages
+
+
 class TradeSource(Source):
     """
     A trade moves coins of the primary currency to the buyer and their price, in the secondary currency,
@@ -269,6 +297,7 @@ SOURCE_CLASSES = (
     ReceivedPostSource,
     SentCommentSource,
     ReceivedCommentSource,
+    DirectMessageSource,
     BoughtTradeSource,
     SoldTradeSource,
     MintSource,
@@ -279,8 +308,8 @@ SOURCE_CLASSES = (
 class WalletActivityListView(APIView):
     """
     Everything that changed what the member has of a currency, newest first: coins sent and received through
-    posts and comments, trades, mints and wires. Orders that wait to be filled are not listed: their coins still
-    belong to the member, see the `reserved` action of the exchange orders.
+    posts, comments and direct messages, trades, mints and wires. Orders that wait to be filled are not listed:
+    their coins still belong to the member, see the `reserved` action of the exchange orders.
     """
 
     pagination_class = CustomPageNumberPagination

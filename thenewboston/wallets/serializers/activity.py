@@ -32,6 +32,7 @@ class WalletActivitySerializer(serializers.Serializer):
     content = serializers.CharField(allow_null=True)
     counterparty = UserReadSerializer(allow_null=True)
     currency = serializers.IntegerField()
+    direct_message_id = serializers.IntegerField(required=False)
     id = serializers.CharField()  # noqa: A003
     # `transfer`, `trade`, `mint`, `deposit` or `withdrawal`
     kind = serializers.CharField()

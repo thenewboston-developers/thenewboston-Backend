@@ -7,10 +7,27 @@ from rest_framework.views import APIView
 from thenewboston.general.pagination import CustomPageNumberPagination
 from thenewboston.social.models import Comment, Post
 
+from .activity import DirectMessageSource
+from ..serializers.activity import DIRECTION_IN, DIRECTION_OUT
 from ..serializers.transfer import TransferSerializer
 
 RECEIVED = 'received'
 SENT = 'sent'
+
+
+def _direct_message_transfers(user, currency_id, direction):
+    source = DirectMessageSource(user, currency_id)
+    messages = source.get_queryset({SENT: DIRECTION_OUT, RECEIVED: DIRECTION_IN}.get(direction))
+    for message in messages.select_related(*source.related_fields).order_by('-id'):
+        yield {
+            'post_id': None,
+            'comment_id': None,
+            'amount': source.get_amount(message),
+            'currency': message.price_currency_id,
+            'timestamp': message.created_date,
+            'content': '',
+            **source.get_extra(message),
+        }
 
 
 class TransferListView(APIView):
@@ -104,6 +121,7 @@ class TransferListView(APIView):
                 }
                 transfers.append(transfer)
 
+        transfers.extend(_direct_message_transfers(user, currency_id, direction))
         transfers.sort(key=lambda x: x['timestamp'], reverse=True)
         paginator = self.pagination_class()
         page = paginator.paginate_queryset(transfers, request, view=self)

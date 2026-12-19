@@ -63,6 +63,8 @@ def test_first_message_begins_the_conversation(authenticated_api_client, bucky, 
         'created_date': response.data['message']['created_date'],
         'edited_date': None,
         'id': message.pk,
+        'price_amount': None,
+        'price_currency': None,
         'sender': bucky.pk,
     }
     assert response.data['conversation']['id'] == conversation.pk
