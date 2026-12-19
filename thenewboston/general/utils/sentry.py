@@ -1,7 +1,7 @@
 import re
 
 FILTERED = '[Filtered]'
-CHAT_PATH = re.compile(r'/(?:api/(?:conversations|rooms)|ws/direct-messages)(?:[/?#]|$)')
+CHAT_PATH = re.compile(r'/(?:api/(?:conversations|rooms|saved-items)|ws/direct-messages)(?:[/?#]|$)')
 
 # Access and refresh tokens minted by SimpleJWT have JSON object headers and payloads.
 TOKEN_RE = re.compile(r'eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*')
