@@ -27,15 +27,15 @@ def get_blocks(user_id, other_user_ids):
     return set(blocks.values_list('blocker_id', 'blocked_id'))
 
 
-def get_other_user(user, user_id, *, active_only=False):
+def get_other_user(user, user_id, *, active_only=False, allow_self=True):
     """
     The member whose conversation with `user` a request names. A conversation with someone whose account was
     deactivated can still be read, but nothing new can be sent to them.
     """
-    if user_id == user.pk:
-        raise NotFound('You cannot have a conversation with yourself.')
+    if user_id == user.pk and not allow_self:
+        raise NotFound('You cannot block yourself.')
 
-    other_user = User.objects.filter(pk=user_id).first()
+    other_user = user if user_id == user.pk else User.objects.filter(pk=user_id).first()
     if other_user is None or (active_only and not other_user.is_active):
         raise NotFound('This member does not exist.')
 
@@ -83,7 +83,8 @@ def _count_unread(conversation, user_id):
 
 def _check_can_start_conversation(sender):
     since = timezone.now() - NEW_CONVERSATION_PERIOD
-    if Conversation.objects.filter(initiator=sender, created_date__gte=since).count() >= NEW_CONVERSATION_LIMIT:
+    started = Conversation.objects.filter(initiator=sender, created_date__gte=since)
+    if started.exclude(user_one=sender, user_two=sender).count() >= NEW_CONVERSATION_LIMIT:
         raise Throttled(detail='You have started a lot of new conversations today. Please try again tomorrow.')
 
 
@@ -92,7 +93,8 @@ def _get_or_create_conversation(sender, recipient):
     if conversation:
         return conversation
 
-    _check_can_start_conversation(sender)
+    if sender.pk != recipient.pk:
+        _check_can_start_conversation(sender)
     conversation = new_conversation(sender, recipient)
 
     try:
@@ -136,8 +138,11 @@ def send_message(*, sender, recipient, content, client_id=None):
         'modified_date',
         # Whoever answers has seen what they answer to
         *conversation.set_read_state(sender.pk, last_read_message_id=message.pk, unread_count=0),
-        *conversation.set_read_state(recipient.pk, unread_count=conversation.get_unread_count(recipient.pk) + 1),
     ]
+    if sender.pk != recipient.pk:
+        changed += conversation.set_read_state(
+            recipient.pk, unread_count=conversation.get_unread_count(recipient.pk) + 1
+        )
     conversation.save(update_fields=changed)
 
     return message, conversation, True

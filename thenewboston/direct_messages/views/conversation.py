@@ -229,11 +229,11 @@ class ConversationBlockView(APIView):
     permission_classes = [IsAuthenticated]
 
     def delete(self, request, user_id):
-        other_user = get_other_user(request.user, user_id)
+        other_user = get_other_user(request.user, user_id, allow_self=False)
         return self.respond(request, other_user, is_changed=unblock(other_user=other_user, user=request.user))
 
     def post(self, request, user_id):
-        other_user = get_other_user(request.user, user_id)
+        other_user = get_other_user(request.user, user_id, allow_self=False)
         return self.respond(request, other_user, is_changed=block(other_user=other_user, user=request.user))
 
     @staticmethod

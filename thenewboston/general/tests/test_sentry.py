@@ -87,6 +87,41 @@ def test_sentry_hides_tokens_in_events_and_transactions():
     assert options['before_send_transaction'] is hide_tokens_from_sentry
 
 
+@pytest.mark.parametrize(
+    'url',
+    [
+        '/api/rooms',
+        'https://thenewboston.network/api/rooms/5/messages',
+        '/api/conversations/3/messages/7',
+        'wss://thenewboston.network/ws/direct-messages/3',
+    ],
+)
+def test_chat_requests_exclude_bodies_and_stack_locals_from_sentry(url):
+    frame = {'filename': 'views.py', 'vars': {'raw': 'Private text'}}
+    event = {
+        'request': {
+            'url': f'{url}?q=Private',
+            'query_string': 'q=Private',
+            'data': {'name': 'Private group', 'member_ids': [11]},
+            'headers': {'Authorization': 'Secret'},
+        },
+        'exception': {'values': [{'stacktrace': {'frames': [frame]}}]},
+        'spans': [{'stacktrace': {'frames': [frame]}}],
+    }
+    scrubbed = hide_tokens_from_sentry(event, None)
+
+    assert scrubbed['request'] == {'url': url, 'headers': {'Authorization': '[Filtered]'}}
+    assert scrubbed['exception']['values'][0]['stacktrace']['frames'] == [{'filename': 'views.py'}]
+    assert scrubbed['spans'][0]['stacktrace']['frames'] == [{'filename': 'views.py'}]
+    assert event['request']['data']['member_ids'] == [11]
+    assert frame['vars']['raw'] == 'Private text'
+
+
+def test_unrelated_diagnostics_remain_available():
+    event = {'request': {'url': '/api/rooms-other', 'data': {'count': 1}}, 'vars': {'status': 400}}
+    assert hide_tokens_from_sentry(event, None) == event
+
+
 async def request_like_daphne(path, access_token=None, guest_token=None):
     # Sentry's Django integration wraps the request handler in this middleware, inside the router
     api_application = ProtocolTypeRouter({'http': SentryAsgiMiddleware(application.application_mapping['http'])})

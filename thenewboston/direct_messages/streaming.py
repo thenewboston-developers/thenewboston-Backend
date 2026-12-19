@@ -33,7 +33,7 @@ def stream_to_members(*, conversation, message_type, request, **details):
             'total_unread_count': get_total_unread_count(viewer_id),
             'type': message_type.value,
         }
-        for viewer_id in (conversation.user_one_id, conversation.user_two_id)
+        for viewer_id in {conversation.user_one_id, conversation.user_two_id}
     }
 
     def stream():

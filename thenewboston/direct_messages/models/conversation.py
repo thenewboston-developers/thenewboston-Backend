@@ -5,8 +5,9 @@ from thenewboston.general.models import CreatedModified
 
 class Conversation(CreatedModified):
     """
-    The messages two members write to each other. A pair of members has one conversation, which begins with the first
-    message. The member with the smaller id is `user_one`, so the pair is stored one way only.
+    Each pair of members has one conversation, which begins with the first message. The member with the smaller id
+    is `user_one`, so the pair is stored one way only. For saved messages both ids are the owner's, and only the
+    first read state is used.
 
     What each of the two has read is kept here as well, in a pair of columns per member: every list and count of the
     inbox then reads this table alone.
@@ -29,7 +30,7 @@ class Conversation(CreatedModified):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(user_one__lt=models.F('user_two')), name='conversation_members_in_order'
+                condition=models.Q(user_one__lte=models.F('user_two')), name='conversation_members_in_order'
             ),
             models.UniqueConstraint(fields=['user_one', 'user_two'], name='unique_conversation_members'),
         ]
