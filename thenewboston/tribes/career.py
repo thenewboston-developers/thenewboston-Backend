@@ -47,10 +47,14 @@ URANIUM_SECONDS = 72000
 SETTLE_SECONDS = DEFAULT_BALANCE['settlement_seconds']
 # What seeing a tournament through as a citizen adds
 FINISHED_XP = 250
-# What the country's final place adds, when it ended ahead of at least one other country
-PLACE_XP = {1: 1000, 2: 500, 3: 250}
-# What each award won or shared adds
-AWARD_XP = 250
+# What the country's final place adds, when it ended ahead of at least one other country: a share of the citizen's own
+# work XP, in percent, so that winning is worth as much to a busy citizen as to a casual one
+PLACE_PERCENT = {1: 15, 2: 10, 3: 5}
+# What each award won or shared adds, as a share of the citizen's own work XP in percent
+AWARD_PERCENT = 5
+# The rules careers are written under. Raise it whenever what a tournament is worth changes: every finished tournament
+# is then written again under the new rules, oldest first.
+RULES = 2
 WORK = ('gathering', 'crafting', 'building', 'settling', 'military')
 BONUSES = ('finished', 'placement', 'awards')
 SOURCES = (*WORK, *BONUSES)
@@ -138,8 +142,8 @@ def rules():
         'gather_minutes': GATHER_SECONDS // 60,
         'settle_minutes': SETTLE_SECONDS // 60,
         'finished': FINISHED_XP,
-        'places': [{'rank': rank, 'xp': xp} for rank, xp in PLACE_XP.items()],
-        'award': AWARD_XP,
+        'places': [{'rank': rank, 'percent': percent} for rank, percent in PLACE_PERCENT.items()],
+        'award_percent': AWARD_PERCENT,
         'titles': [{'level': first, 'title': title, 'xp': level_xp(first)} for first, title in TITLES],
     }
 
@@ -160,8 +164,13 @@ def work_xp(production, settled):
 
 
 def _bonus_xp(worked, rank, beaten, won):
-    """The bonuses a citizen is credited with. They are paid in this order until they match the citizen's work."""
-    due = {'finished': FINISHED_XP, 'placement': PLACE_XP.get(rank, 0) if beaten else 0, 'awards': AWARD_XP * won}
+    """The bonuses a citizen is credited with. Finishing adds a set amount, and the place and each award add a share of
+    the citizen's own work. They are paid in this order until they match the citizen's work."""
+    due = {
+        'finished': FINISHED_XP,
+        'placement': worked * PLACE_PERCENT.get(rank, 0) // 100 if beaten else 0,
+        'awards': worked * AWARD_PERCENT * won // 100,
+    }
     credited, left = {}, worked
     for source in BONUSES:
         credited[source] = min(due[source], left)
@@ -252,6 +261,7 @@ def record(tournament):
         )
     CareerEntry.objects.bulk_create(entries)
     tournament.career_recorded_at = timezone.now()
+    tournament.career_rules = RULES
     return entries
 
 
@@ -262,13 +272,32 @@ def record_finished(tournament):
         with transaction.atomic():
             record(tournament)
     except Exception:
-        tournament.career_recorded_at = None
+        tournament.career_recorded_at = tournament.career_rules = None
         logger.exception('Could not record the careers of Tribes tournament %s', tournament.pk)
+
+
+def _clear_outdated():
+    """Take back what was written under earlier rules, so that `record_pending` writes it again under these.
+
+    Every outdated tournament is cleared together: an entry counts the XP its player held before it, and that is
+    only right when the tournaments before it were written under the same rules.
+    """
+    outdated = Tournament.objects.filter(
+        status='finished', career_recorded_at__isnull=False, gameplay_retired_at__isnull=True
+    ).exclude(career_rules=RULES)
+    if not outdated.exists():
+        return
+    with transaction.atomic():
+        tournament_ids = list(outdated.select_for_update().values_list('pk', flat=True))
+        CareerEntry.objects.filter(tournament_id__in=tournament_ids).delete()
+        Tournament.objects.filter(pk__in=tournament_ids).update(career_recorded_at=None)
 
 
 def record_pending():
     """Record every finished tournament that has no career entries yet: the ones that ended before careers were kept,
-    and any that could not be recorded when it ended. The oldest goes first, so each entry knows what came before."""
+    any that could not be recorded when it ended, and all of them again when the rules have changed since. The oldest
+    goes first, so each entry knows what came before."""
+    _clear_outdated()
     pending = (
         Tournament.objects.filter(status='finished', career_recorded_at__isnull=True, gameplay_retired_at__isnull=True)
         .order_by('ends_at', 'pk')
@@ -280,7 +309,7 @@ def record_pending():
             with transaction.atomic():
                 tournament = Tournament.objects.select_for_update().get(pk=tournament_id)
                 if record(tournament) is not None:
-                    tournament.save(update_fields=['career_recorded_at'])
+                    tournament.save(update_fields=['career_recorded_at', 'career_rules'])
                     recorded.append(tournament_id)
         except Exception:
             logger.exception('Could not record the careers of Tribes tournament %s', tournament_id)

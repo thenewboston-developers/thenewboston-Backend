@@ -26,6 +26,9 @@ class Tournament(models.Model):
     # When what its citizens take into their careers was written down. Null until then, and for a tournament that
     # has not finished.
     career_recorded_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # The rules those careers were written under (`career.RULES`). Null until they are written, and for careers
+    # written before the rules were numbered. One that is behind is written again.
+    career_rules = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
