@@ -397,7 +397,11 @@ def test_a_vote_that_ran_out_before_an_election_closed_is_not_ended_by_the_elect
 def test_a_vote_ends_with_the_tournament(game):
     ends_at = game['tournament'].ends_at
     game['clock'].move_to(ends_at - timedelta(minutes=20))
-    opened = start(game, 'bob', 'carol')
+    # Nobody voted in the second election, so its leader was drawn from the citizens. The vote is called by, and
+    # names, two citizens who are not that leader
+    leader_id = own(game)['leader_id']
+    proposer, candidate = [name for name in CITIZENS if game[name].pk != leader_id][:2]
+    opened = start(game, proposer, candidate)
     assert opened['closes_at'] == ends_at.isoformat()
     game['clock'].move_to(ends_at)
     state = services.get_state(game['alice'], game['tournament'].pk)
