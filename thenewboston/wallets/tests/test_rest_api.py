@@ -1,5 +1,9 @@
+from uuid import uuid4
+
 import pytest
 from model_bakery import baker
+
+from thenewboston.direct_messages.services import new_conversation
 
 
 @pytest.mark.django_db
@@ -137,6 +141,43 @@ def test_read_transfers_direction_filter(api_client_bucky, bucky, direction, exp
     data = response.json()
     assert data['count'] == len(expected_amounts)
     assert {row['amount'] for row in data['results']} == expected_amounts
+
+
+@pytest.mark.django_db
+def test_direct_message_transfers_are_private_and_filtered(api_client_bucky, bucky, dmitry):
+    currency = baker.make('currencies.Currency')
+    conversation = new_conversation(dmitry, bucky)
+    conversation.save()
+    unrelated = new_conversation(dmitry, baker.make('users.User'))
+    unrelated.save()
+
+    def make_message(thread, sender, coin):
+        return baker.make(
+            'direct_messages.DirectMessage',
+            client_id=uuid4(),
+            content='A private note',
+            conversation=thread,
+            sender=sender,
+            price_amount=12,
+            price_currency=coin,
+        )
+
+    sent = make_message(conversation, bucky, currency)
+    received = make_message(conversation, dmitry, currency)
+    make_message(unrelated, dmitry, currency)
+    make_message(conversation, dmitry, baker.make('currencies.Currency'))
+
+    for direction, expected in [
+        ('', [(received.pk, 12), (sent.pk, -12)]),
+        ('sent', [(sent.pk, -12)]),
+        ('received', [(received.pk, 12)]),
+    ]:
+        response = api_client_bucky.get('/api/transfers', {'currency': currency.pk, 'direction': direction})
+        assert response.status_code == 200
+        assert b'A private note' not in response.content
+        rows = response.json()['results']
+        assert [(row['direct_message_id'], row['amount']) for row in rows] == expected
+        assert all(row['counterparty']['id'] == dmitry.pk for row in rows)
 
 
 @pytest.mark.django_db

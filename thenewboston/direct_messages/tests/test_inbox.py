@@ -43,6 +43,8 @@ def test_inbox_lists_conversations_with_the_latest_message_first(
             'created_date': with_dmitry['last_message']['created_date'],
             'edited_date': None,
             'id': latest.pk,
+            'price_amount': None,
+            'price_currency': None,
             'sender': dmitry.pk,
         },
         'last_read_message_id': 0,

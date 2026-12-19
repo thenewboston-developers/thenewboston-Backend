@@ -10,6 +10,9 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
 
+from thenewboston.general.utils.transfers import transfer_coins
+from thenewboston.wallets.models import Wallet
+
 from .constants import NEW_CONVERSATION_LIMIT, NEW_CONVERSATION_PERIOD
 from .models import Conversation, DirectMessage, DirectMessageBlock
 
@@ -56,7 +59,7 @@ def find_conversation(user, other_user, *, for_update=False):
     if for_update:
         queryset = queryset.select_for_update(of=('self',))
 
-    conversation = queryset.select_related('last_message').first()
+    conversation = queryset.select_related('last_message__price_currency').first()
     return _attach_members(conversation, user, other_user) if conversation else None
 
 
@@ -107,9 +110,34 @@ def _get_or_create_conversation(sender, recipient):
     return conversation
 
 
+def _send_coins(*, sender, recipient, currency, amount):
+    # Lock existing wallets in a consistent order, including when the members send in opposite directions.
+    wallets = {
+        wallet.owner_id: wallet
+        for wallet in Wallet.objects.select_for_update()
+        .filter(currency=currency, owner__in=(sender, recipient))
+        .order_by('pk')
+    }
+    sender_wallet = wallets.get(sender.pk)
+    if not sender_wallet or sender_wallet.balance < amount:
+        raise ValidationError({'price_amount': [f'Insufficient {currency.ticker} balance.']})
+
+    recipient_wallet = wallets.get(recipient.pk)
+    if recipient_wallet is None:
+        recipient_wallet, _ = Wallet.objects.select_for_update().get_or_create(owner=recipient, currency=currency)
+
+    if recipient_wallet.balance + amount > 2**63 - 1:
+        raise ValidationError({'price_amount': ['The receiving wallet cannot hold this amount.']})
+
+    transfer_coins(sender_wallet=sender_wallet, recipient_wallet=recipient_wallet, amount=amount)
+
+
 @transaction.atomic
-def send_message(*, sender, recipient, content, client_id=None):
+def send_message(*, sender, recipient, content, client_id=None, price_amount=None, price_currency=None):
     """Returns the message, its conversation, and whether this call is the one that sent it."""
+    if price_amount is not None and sender.pk == recipient.pk:
+        raise ValidationError({'price_amount': ['You cannot send coins to yourself.']})
+
     blocks = get_blocks(sender.pk, [recipient.pk])
     if (sender.pk, recipient.pk) in blocks:
         raise PermissionDenied('Unblock this member to send them a message.')
@@ -120,16 +148,32 @@ def send_message(*, sender, recipient, content, client_id=None):
 
     # After the lock: a repeated request waits here for the first one and then finds what it sent
     if client_id:
-        message = DirectMessage.objects.filter(sender=sender, client_id=client_id).first()
+        message = (
+            DirectMessage.objects.select_related('price_currency').filter(sender=sender, client_id=client_id).first()
+        )
         if message:
             if message.conversation_id != conversation.pk:
                 raise ValidationError({'client_id': ['This id belongs to a message in another conversation.']})
+            if (
+                message.price_amount != price_amount
+                or message.price_currency != price_currency
+                or (price_amount is not None and message.content != content)
+            ):
+                raise ValidationError({'client_id': ['This id was already used for a different message.']})
             message.conversation = conversation
             return message, conversation, False
 
     message = DirectMessage.objects.create(
-        client_id=client_id, content=content, conversation=conversation, sender=sender
+        client_id=client_id,
+        content=content,
+        conversation=conversation,
+        price_amount=price_amount,
+        price_currency=price_currency,
+        sender=sender,
     )
+    if price_amount is not None:
+        _send_coins(sender=sender, recipient=recipient, currency=price_currency, amount=price_amount)
+
     conversation.last_message = message
     conversation.last_message_date = message.created_date
     changed = [

@@ -18,8 +18,18 @@ class DirectMessageAdmin(admin.ModelAdmin):
     list_display = ('id', 'conversation', 'sender', 'created_date')
     list_select_related = ('conversation', 'sender')
     raw_id_fields = ('conversation', 'sender')
-    readonly_fields = ('created_date', 'modified_date')
+    readonly_fields = ('created_date', 'modified_date', 'price_amount', 'price_currency')
     search_fields = ('sender__username',)
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.price_amount is not None:
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.price_amount is not None:
+            return False
+        return super().has_delete_permission(request, obj)
 
 
 @admin.register(DirectMessageBlock)

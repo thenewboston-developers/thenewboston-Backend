@@ -1,5 +1,9 @@
+from uuid import uuid4
+
 import pytest
 from model_bakery import baker
+
+from thenewboston.direct_messages.services import new_conversation
 
 
 @pytest.mark.django_db
@@ -50,15 +54,28 @@ def test_wallet_lists_have_constant_query_counts(
 def test_transfer_list_has_constant_query_count(authenticated_api_client, bucky, django_assert_num_queries, row_count):
     currency = baker.make('currencies.Currency')
     expected_transfers = {}
+    transfer_types = ('sent_post', 'received_post', 'sent_comment', 'received_comment', 'sent_dm', 'received_dm')
     for index in range(row_count):
-        for transfer_type in ('sent_post', 'received_post', 'sent_comment', 'received_comment'):
+        for transfer_type in transfer_types:
             counterparty = baker.make('users.User')
             elo = 1200 + index if index % 2 == 0 else None
             if elo is not None:
                 baker.make('connect_five.ConnectFiveStats', user=counterparty, elo=elo)
 
-            if transfer_type.endswith('post'):
-                is_sent = transfer_type == 'sent_post'
+            is_sent = transfer_type.startswith('sent')
+            if transfer_type.endswith('dm'):
+                conversation = new_conversation(bucky, counterparty)
+                conversation.save()
+                message = baker.make(
+                    'direct_messages.DirectMessage',
+                    client_id=uuid4(),
+                    conversation=conversation,
+                    sender=bucky if is_sent else counterparty,
+                    price_amount=10,
+                    price_currency=currency,
+                )
+                key = (None, None, message.id)
+            elif transfer_type.endswith('post'):
                 post = baker.make(
                     'social.Post',
                     owner=bucky if is_sent else counterparty,
@@ -66,9 +83,8 @@ def test_transfer_list_has_constant_query_count(authenticated_api_client, bucky,
                     price_amount=10,
                     price_currency=currency,
                 )
-                key = (post.id, None)
+                key = (post.id, None, None)
             else:
-                is_sent = transfer_type == 'sent_comment'
                 post = baker.make('social.Post', owner=counterparty if is_sent else bucky)
                 comment = baker.make(
                     'social.Comment',
@@ -77,20 +93,20 @@ def test_transfer_list_has_constant_query_count(authenticated_api_client, bucky,
                     price_amount=10,
                     price_currency=currency,
                 )
-                key = (post.id, comment.id)
+                key = (post.id, comment.id, None)
 
             expected_transfers[key] = (counterparty.id, elo, -10 if is_sent else 10)
 
-    # Request savepoints plus one query each for posts, sent comments, and received comments.
-    with django_assert_num_queries(5):
+    # Request savepoints plus one query each for posts, sent comments, received comments and DMs.
+    with django_assert_num_queries(6):
         response = authenticated_api_client.get('/api/transfers', {'currency': currency.id, 'page_size': 100})
 
     assert response.status_code == 200
     data = response.json()
-    assert data['count'] == 4 * row_count
-    assert len(data['results']) == 4 * row_count
+    assert data['count'] == len(transfer_types) * row_count
+    assert len(data['results']) == data['count']
     assert {
-        (row['post_id'], row['comment_id']): (
+        (row['post_id'], row['comment_id'], row.get('direct_message_id')): (
             row['counterparty']['id'],
             row['counterparty']['connect_five_elo'],
             row['amount'],

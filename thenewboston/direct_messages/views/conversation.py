@@ -45,7 +45,7 @@ class ConversationListView(APIView):
         conversations = (
             # A conversation whose messages were all deleted is in nobody's inbox
             Conversation.objects.filter(Q(user_one=user) | Q(user_two=user), last_message__isnull=False)
-            .select_related('last_message', 'user_one', 'user_two')
+            .select_related('last_message__price_currency', 'user_one', 'user_two')
             .order_by('-last_message_date', '-pk')
         )
         paginator = CustomPageNumberPagination()
@@ -85,7 +85,7 @@ class ConversationMessagesView(APIView):
         messages = []
 
         if conversation:
-            queryset = conversation.messages.order_by('-id')
+            queryset = conversation.messages.select_related('price_currency').order_by('-id')
             if before := page.validated_data.get('before'):
                 queryset = queryset.filter(id__lt=before)
             # One more than asked for tells whether older messages are left
@@ -101,7 +101,9 @@ class ConversationMessagesView(APIView):
                 ),
                 'has_more': len(messages) > limit,
                 # Oldest first, the order they are read in
-                'results': DirectMessageReadSerializer(reversed(messages[:limit]), many=True).data,
+                'results': DirectMessageReadSerializer(
+                    reversed(messages[:limit]), context={'request': request}, many=True
+                ).data,
             }
         )
 
@@ -113,12 +115,9 @@ class ConversationMessagesView(APIView):
         serializer.is_valid(raise_exception=True)
         recipient = get_other_user(request.user, user_id, active_only=True)
         message, conversation, is_new = send_message(
-            client_id=serializer.validated_data.get('client_id'),
-            content=serializer.validated_data['content'],
-            recipient=recipient,
-            sender=request.user,
+            recipient=recipient, sender=request.user, **serializer.validated_data
         )
-        message_data = DirectMessageReadSerializer(message).data
+        message_data = DirectMessageReadSerializer(message, context={'request': request}).data
 
         if is_new:
             stream_to_members(
@@ -164,6 +163,9 @@ class ConversationMessageView(APIView):
         if message.sender_id != request.user.pk:
             raise PermissionDenied('Only the sender of a message can change it.')
 
+        if message.price_amount is not None:
+            raise PermissionDenied('Coin transfers cannot be edited or deleted.')
+
         return conversation, message
 
     def patch(self, request, user_id, message_id):
@@ -177,7 +179,7 @@ class ConversationMessageView(APIView):
             raise PermissionDenied('Messages in this conversation cannot be changed while it is blocked.')
 
         is_changed = edit_message(content=serializer.validated_data['content'], message=message)
-        message_data = DirectMessageReadSerializer(message).data
+        message_data = DirectMessageReadSerializer(message, context={'request': request}).data
 
         if is_changed:
             if conversation.last_message_id == message.pk:
