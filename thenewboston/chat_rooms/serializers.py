@@ -5,10 +5,12 @@ from rest_framework import serializers
 from thenewboston.direct_messages.constants import MESSAGE_MAX_LENGTH
 from thenewboston.direct_messages.serializers import ConversationUserSerializer
 
-from .models import Room, RoomMessage
+from .models import MessageReport, Room, RoomMessage, RoomMessageImage, RoomRestriction
+from .moderation import DURATIONS
 
 GROUP_LIMIT = 50
 MAX_ID = 2**63 - 1
+MAX_MESSAGE_IMAGES = 10
 
 
 class RoomSerializer(serializers.ModelSerializer):
@@ -50,21 +52,66 @@ class RoomCreateSerializer(serializers.Serializer):
         return data
 
 
+class RoomImageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RoomMessageImage
+        fields = ('id', 'image', 'width', 'height')
+        read_only_fields = fields
+
+
 class RoomMessageSerializer(serializers.ModelSerializer):
+    images = RoomImageSerializer(many=True)
     sender = ConversationUserSerializer()
 
     class Meta:
         model = RoomMessage
-        fields = ('id', 'created_date', 'edited_date', 'client_id', 'content', 'sender')
+        fields = ('id', 'created_date', 'edited_date', 'client_id', 'content', 'images', 'sender')
         read_only_fields = fields
 
 
+class ImageUploadSerializer(serializers.Serializer):
+    image = serializers.ImageField()
+
+
 class MessageEditSerializer(serializers.Serializer):
-    content = serializers.CharField(max_length=MESSAGE_MAX_LENGTH)
+    # A message that is made of images can go without text. The views say so when one has neither.
+    content = serializers.CharField(allow_blank=True, max_length=MESSAGE_MAX_LENGTH)
 
 
 class MessageCreateSerializer(MessageEditSerializer):
     client_id = serializers.UUIDField(required=False, allow_null=True)
+    content = serializers.CharField(allow_blank=True, default='', max_length=MESSAGE_MAX_LENGTH)
+    image_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=MAX_ID), default=list, max_length=MAX_MESSAGE_IMAGES
+    )
+
+    def validate(self, data):
+        if not data['content'] and not data['image_ids']:
+            raise serializers.ValidationError({'content': 'This field may not be blank.'}, code='blank')
+        if len(set(data['image_ids'])) != len(data['image_ids']):
+            raise serializers.ValidationError({'image_ids': 'Each image can be listed only once.'})
+        return data
+
+
+class ReportSerializer(serializers.Serializer):
+    details = serializers.CharField(allow_blank=True, default='', max_length=300)
+    reason = serializers.ChoiceField(choices=MessageReport.Reason.choices)
+
+
+class RestrictionSerializer(serializers.Serializer):
+    # In seconds. Left out, a ban lasts until a moderator lifts it.
+    duration = serializers.IntegerField(allow_null=True, default=None)
+    kind = serializers.ChoiceField(choices=RoomRestriction.Kind.choices)
+    reason = serializers.CharField(allow_blank=True, default='', max_length=200)
+    user_id = serializers.IntegerField(min_value=1, max_value=MAX_ID)
+
+    def validate(self, data):
+        duration = data['duration']
+        if duration is not None and duration not in DURATIONS:
+            raise serializers.ValidationError({'duration': 'Choose 1 hour, 24 hours or 7 days.'})
+        if duration is None and data['kind'] == RoomRestriction.Kind.MUTE:
+            raise serializers.ValidationError({'duration': 'Choose how long the mute lasts.'})
+        return data
 
 
 class MarkReadSerializer(serializers.Serializer):

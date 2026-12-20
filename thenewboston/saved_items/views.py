@@ -57,7 +57,7 @@ class SavedItemsView(PrivateView):
                 'direct_message__sender',
                 'direct_message__price_currency',
             )
-            .prefetch_related('post__images')
+            .prefetch_related('post__images', 'room_message__images')
             .order_by('-pk')
         )
         paginator = SavedItemPagination()

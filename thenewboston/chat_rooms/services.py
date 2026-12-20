@@ -10,7 +10,8 @@ from thenewboston.direct_messages.consumers import DirectMessageConsumer
 from thenewboston.direct_messages.models import DirectMessageBlock
 from thenewboston.social.models import Post
 
-from .models import Membership, Room, RoomMessage
+from .models import Membership, Room, RoomMessage, RoomMessageImage, RoomRestriction
+from .moderation import get_restriction, next_owner_id
 from .serializers import GROUP_LIMIT
 
 
@@ -57,7 +58,7 @@ def room_summaries(user):
     )
 
 
-def lock_room(user, room_id, *, joining=False):
+def lock_room(user, room_id, *, joining=False, moderating=False):
     # Check membership after acquiring the lock: an owner removing a member may have held it just before us.
     room = Room.objects.select_for_update().filter(pk=room_id).first()
     if room is None:
@@ -68,8 +69,31 @@ def lock_room(user, room_id, *, joining=False):
     elif not room.memberships.filter(user=user).exists():
         if room.kind == Room.Kind.GROUP:
             raise NotFound()
-        raise PermissionDenied('Join this channel first.')
+        # The staff of the site moderates every channel without joining it.
+        if not (moderating and user.is_staff):
+            raise PermissionDenied('Join this channel first.')
     return room
+
+
+def attach_images(room, user, message, image_ids):
+    """Makes the uploaded images the images of the message, in the given order. Each one is sent only once."""
+    if not image_ids:
+        return
+
+    images = {
+        image.pk: image
+        for image in RoomMessageImage.objects.select_for_update().filter(
+            pk__in=image_ids, room=room, uploader=user, message__isnull=True
+        )
+    }
+    if len(images) != len(image_ids):
+        raise ValidationError({'image_ids': ['One or more images are unavailable. Add them again.']})
+
+    for position, image_id in enumerate(image_ids):
+        images[image_id].message = message
+        images[image_id].position = position
+
+    RoomMessageImage.objects.bulk_update(images.values(), ['message', 'position'])
 
 
 def notify(user_id, room, change, changed_message_id=None):
@@ -131,6 +155,10 @@ def create_room(user, *, name, kind, member_ids):
 
 
 def join_channel(user, room):
+    restriction = get_restriction(room, user)
+    if restriction is not None and restriction.kind == RoomRestriction.Kind.BAN:
+        raise PermissionDenied('You are banned from this channel.')
+
     last_message = room.messages.order_by('-pk').values_list('pk', flat=True).first()
     _, joined = room.memberships.get_or_create(user=user, defaults={'last_read_message_id': last_message or 0})
     if joined:
@@ -145,7 +173,7 @@ def leave_room(user, room):
     if room.kind == Room.Kind.GROUP:
         notify(user.pk, room, 'membership')
     if room.owner_id == user.pk or room.owner_id is None:
-        room.owner_id = room.memberships.order_by('pk').values_list('user_id', flat=True).first()
+        room.owner_id = next_owner_id(room)
         if room.owner_id is None and room.kind == Room.Kind.GROUP:
             room.delete()
             return

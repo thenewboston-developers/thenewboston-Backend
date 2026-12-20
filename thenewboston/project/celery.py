@@ -11,6 +11,7 @@ app = Celery(
         'thenewboston.battleship.tasks',
         'thenewboston.blackjack.tasks',
         'thenewboston.casino.tasks',
+        'thenewboston.chat_rooms.tasks',
         'thenewboston.checkers.tasks',
         'thenewboston.chess.tasks',
         'thenewboston.connect_five.tasks',
