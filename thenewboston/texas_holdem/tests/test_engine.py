@@ -5,7 +5,7 @@ from random import Random
 import pytest
 
 from thenewboston.texas_holdem import engine
-from thenewboston.texas_holdem.engine import act, bot_action, deal, next_hand, public_state, rank_hand
+from thenewboston.texas_holdem.engine import act, bot_action, deal, describe, next_hand, public_state, rank_hand
 
 
 def set_runout(state, hands, board):
@@ -39,6 +39,98 @@ def check_down(state):
 )
 def test_rank_includes_all_kickers_and_plays_the_best_five(cards, expected):
     assert rank_hand(cards.split()) == expected
+
+
+@pytest.mark.parametrize(
+    ('cards', 'name'),
+    [
+        ('6c Jh', 'Jack high'),
+        ('Jh Jc', 'Pair of Jacks'),
+        ('6c 6h 2d 9s Kc', 'Pair of Sixes'),
+        ('As 2d 3c 4h 6s 7s 9d', 'Ace high'),
+        ('As Ad 3s 3h 6s 6d 2c', 'Two pair, Aces and Sixes'),
+        ('2c 2s 2d 3c 6s 7s 9d', 'Three of a kind, Twos'),
+        ('As 2d 3c 4h 5s 5h Kd', 'Straight, Five high'),
+        ('As 2s 3s 4s 5c 7s 9s', 'Flush, Ace high'),
+        ('2s 2c 2d 3d 3h 3s 9d', 'Full house, Threes full of Twos'),
+        ('2s 2c 2d 3d 3h 2h 9d', 'Four of a kind, Twos'),
+        ('As 2s 3s 4s 5s 7s 9d', 'Straight flush, Five high'),
+        ('As Ks Qs Js Ts 9s 8s', 'Royal flush'),
+    ],
+)
+def test_describe_names_the_hand_and_picks_the_cards_that_make_it(cards, name):
+    cards = cards.split()
+    hand = describe(cards)
+    assert hand['name'] == name
+    assert set(hand['cards']) <= set(cards) and len(hand['cards']) == min(5, len(cards))
+    if len(cards) >= 5:
+        assert rank_hand(hand['cards']) == rank_hand(cards)
+        assert hand['category'] == rank_hand(cards)[0]
+
+
+def replay(view):
+    """Rebuild the table from the public record alone, the way a client plays a hand back."""
+    seats = [{'stack': seat['start'], 'bet': 0, 'committed': 0, 'folded': not seat['start']} for seat in view['seats']]
+    board = []
+    for entry in view['log']:
+        if 'street' in entry:
+            board += entry['cards']
+            for seat in seats:
+                seat['bet'] = 0
+            continue
+        seat = seats[entry['seat']]
+        amount = entry.get('amount', 0)
+        if entry['action'] == 'fold':
+            seat['folded'] = True
+        elif entry['action'] == 'refund':
+            seat['stack'] += amount
+            seat['committed'] -= amount
+        else:
+            seat['stack'] -= amount
+            seat['bet'] += amount
+            seat['committed'] += amount
+            assert entry.get('to', seat['bet']) == seat['bet']
+    return seats, board
+
+
+def test_the_public_record_rebuilds_every_hand_without_private_cards(monkeypatch):
+    monkeypatch.setattr(engine, 'RANDOM', Random(7))
+    actions = set()
+    for players in range(2, 7):
+        state = deal([100] * players)
+        for _ in range(200):
+            view = public_state(json.loads(json.dumps(state)), None)
+            seats, board = replay(view)
+            actions.update(entry.get('action', entry.get('street')) for entry in view['log'])
+            assert board == view['board']
+            assert {card for entry in view['log'] for card in entry.get('cards', [])} == set(view['board'])
+            assert all(set(entry) <= {'seat', 'action', 'amount', 'to', 'street', 'cards'} for entry in view['log'])
+            won = {win['seat']: win['amount'] for win in view['winners']}
+            for index, (rebuilt, seat) in enumerate(zip(seats, view['seats'], strict=True)):
+                assert rebuilt['stack'] + won.get(index, 0) == seat['stack']
+                assert rebuilt['committed'] == seat['committed'] and rebuilt['folded'] == seat['folded']
+                if view['street'] != 'complete':
+                    assert rebuilt['bet'] == seat['bet']
+            if view['street'] == 'complete':
+                if sum(bool(seat['stack']) for seat in view['seats']) == 1:
+                    break
+                state = next_hand(state)
+            else:
+                act(state, state['turn'], *bot_action(state))
+    assert actions >= {'small_blind', 'big_blind', 'fold', 'check', 'call', 'bet', 'raise', 'refund', 'flop', 'river'}
+
+
+def test_a_hand_dealt_before_the_record_existed_still_plays(monkeypatch):
+    state = deal([100, 100])
+    del state['log']
+    for seat in state['seats']:
+        del seat['start']
+    act(state, 0, 'call')
+    view = public_state(state, 0)
+    assert view['seats'][0]['start'] is None
+    assert view['log'] == [{'seat': 0, 'action': 'call', 'amount': 5, 'to': 10}]
+    del state['log']
+    assert public_state(state, 0)['log'] is None
 
 
 @pytest.mark.parametrize('stacks', [[100], [100] * 7, [100, 0], [100, -10], [100, 0.5], [True, 100]])

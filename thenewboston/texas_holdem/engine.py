@@ -1,6 +1,7 @@
 """Server-side, JSON-serializable no-limit Texas Hold'em. Only public_state is safe to send to players."""
 
 from collections import Counter
+from itertools import combinations
 from random import SystemRandom
 
 SMALL_BLIND, BIG_BLIND = 5, 10
@@ -18,6 +19,7 @@ HANDS = (
     'Straight flush',
     'Royal flush',
 )
+RANK_NAMES = ('Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace')
 RANDOM = SystemRandom()
 
 
@@ -62,6 +64,42 @@ def rank_hand(cards):
     return (0, *values[:5])
 
 
+def _name(rank):
+    return RANK_NAMES[rank - 2]
+
+
+def _plural(rank):
+    name = _name(rank)
+    return f'{name}es' if name == 'Six' else f'{name}s'
+
+
+def _hand_name(category, first, second):
+    if category == 9:
+        return 'Royal flush'
+    if category in (0, 4, 5, 8):
+        prefix = {0: '', 4: 'Straight, ', 5: 'Flush, ', 8: 'Straight flush, '}[category]
+        return f'{prefix}{_name(first)} high'
+    if category == 1:
+        return f'Pair of {_plural(first)}'
+    if category == 2:
+        return f'Two pair, {_plural(first)} and {_plural(second)}'
+    if category == 6:
+        return f'Full house, {_plural(first)} full of {_plural(second)}'
+    return f'{"Three" if category == 3 else "Four"} of a kind, {_plural(first)}'
+
+
+def describe(cards):
+    """Name the best hand in a player's two to seven cards and list the cards that make it."""
+    if len(cards) < 5:
+        # Before the flop there is nothing to choose between: a pocket pair or the higher card.
+        first, second = sorted((RANKS.index(card[0]) + 2 for card in cards), reverse=True)
+        category = int(first == second)
+        return {'category': category, 'name': _hand_name(category, first, second), 'cards': list(cards)}
+    best = max(combinations(cards, 5), key=rank_hand)
+    category, first, *rest = rank_hand(best)
+    return {'category': category, 'name': _hand_name(category, first, rest[0] if rest else None), 'cards': list(best)}
+
+
 def _clockwise(size, after):
     return [(after + step) % size for step in range(1, size + 1)]
 
@@ -87,6 +125,7 @@ def deal(stacks, dealer=0):
     seats = [
         {
             'stack': stack,
+            'start': stack,
             'bet': 0,
             'committed': 0,
             'folded': stack == 0,
@@ -99,9 +138,11 @@ def deal(stacks, dealer=0):
     for _ in range(2):
         for i in active[1:] + [dealer]:
             seats[i]['cards'].append(deck.pop())
+    log = []
     for i, blind, label in ((small, SMALL_BLIND, 'Small blind'), (big, BIG_BLIND, 'Big blind')):
         _pay(seats[i], min(stacks[i], blind))
         seats[i]['last_action'] = f'{label} · {seats[i]["bet"]}'
+        log.append({'seat': i, 'action': label.lower().replace(' ', '_'), 'amount': seats[i]['bet']})
     state = {
         'street': 'preflop',
         'dealer': dealer,
@@ -113,6 +154,8 @@ def deal(stacks, dealer=0):
         'current_bet': BIG_BLIND,
         'min_raise': BIG_BLIND,
         'winners': [],
+        # Public record of the hand in order, so a table can show what happened between two reads.
+        'log': log,
     }
     _advance(state, big)
     return state
@@ -159,6 +202,8 @@ def act(state, seat, action, amount=None):
     legal = _legal(state)
     if action != 'raise' and amount is not None:
         raise ValueError('Only a raise takes an amount.')
+    before = player['bet']
+    move = action
     if action == 'fold':
         player['folded'] = True
         player['last_action'] = 'Fold'
@@ -175,6 +220,7 @@ def act(state, seat, action, amount=None):
         ):
             raise ValueError('Choose a legal bet or raise amount.')
         verb = 'Raise to' if state['current_bet'] else 'Bet'
+        move = 'raise' if state['current_bet'] else 'bet'
         _pay(player, amount - player['bet'])
         player['last_action'] = f'{verb} {amount}'
         state['min_raise'] = max(state['min_raise'], amount - state['current_bet'])
@@ -182,6 +228,15 @@ def act(state, seat, action, amount=None):
     else:
         raise ValueError('That action is unavailable.')
     player['acted_at'] = state['current_bet']
+    # Tables dealt before the record existed carry on without one.
+    state.setdefault('log', []).append(
+        {
+            'seat': seat,
+            'action': move,
+            'amount': player['bet'] - before,
+            'to': player['bet'],
+        }
+    )
     _advance(state, seat)
 
 
@@ -204,7 +259,9 @@ def _advance(state, after):
             break
         state['street'] = {'preflop': 'flop', 'flop': 'turn', 'turn': 'river'}[state['street']]
         state['deck'].pop()  # Burn one card before each street.
-        state['board'].extend(state['deck'].pop() for _ in range(3 if state['street'] == 'flop' else 1))
+        cards = [state['deck'].pop() for _ in range(3 if state['street'] == 'flop' else 1)]
+        state['board'].extend(cards)
+        state.setdefault('log', []).append({'street': state['street'], 'cards': cards})
         state['min_raise'] = BIG_BLIND
         state['current_bet'] = 0
         after = state['dealer']
@@ -222,6 +279,9 @@ def _settle(state, live):
     refund = largest['committed'] - second['committed']
     largest['committed'] -= refund
     largest['stack'] += refund
+    if refund:
+        seat = next(i for i, player in enumerate(seats) if player is largest)
+        state.setdefault('log', []).append({'seat': seat, 'action': 'refund', 'amount': refund})
     ranks = {i: rank_hand(seats[i]['cards'] + state['board']) for i in live} if len(live) > 1 else {}
     payouts = Counter()
     previous = 0
@@ -254,10 +314,14 @@ def public_state(state, viewer):
     }
     result['pot'] = sum(seat['committed'] for seat in seats)
     result['legal'] = _legal(state) if viewer is not None and viewer == state['turn'] else None
+    result['log'] = state.get('log')
     result['seats'] = []
     for i, seat in enumerate(seats):
         player = {key: seat[key] for key in ('stack', 'bet', 'committed', 'folded', 'last_action')}
+        player['start'] = seat.get('start')
         player['cards'] = seat['cards'] if i == viewer or (showdown and not seat['folded']) else []
+        # Only ever describes cards this viewer is already shown.
+        player['hand'] = describe(player['cards'] + state['board']) if player['cards'] else None
         result['seats'].append(player)
     return result
 
