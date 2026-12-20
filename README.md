@@ -95,6 +95,18 @@ The computer is a local heuristic opponent, not GNU Backgammon or a tournament-s
 
 Run the game tests with `poetry run pytest thenewboston/backgammon/tests`. Tests require the same PostgreSQL and Redis services as the rest of the backend suite.
 
+# Chess
+
+Visitors can play free computer games using a guest session. Members can also challenge one another and optionally stake equal amounts of TNB. White moves first. The challenger chooses White, Black, or a random color. A rematch between members swaps colors. Invitations expire after five minutes.
+
+Create a match with `POST /api/chess/matches`. Send a UUID `request_id` and `mode` (`computer` or `human`). Reuse the UUID on retries. Options include `color` (`white`, `black`, or `random`), `difficulty` (`easy`, `normal`, or `hard`), and `time_limit_seconds` (300, 600, 900, or 1800 per player). Human challenges require `opponent_id` and may include `stake_amount`.
+
+Send actions to `/api/chess/matches/{id}/{action}` with the match's `expected_version`. Invitations support `accept`, `decline`, and `cancel`. Active matches support `move` and `resign`. Finished games support `rematch`. A move uses UCI notation, such as `{"expected_version": 1, "move": "e2e4"}`. For promotion append `q`, `r`, `b`, or `n` to the move. The match detail shows the board from a8 to h1, with uppercase White pieces, lowercase Black pieces and dots for empty squares. It includes `legal_moves` in UCI notation and `history` in standard algebraic notation.
+
+The server validates moves, including castling, en passant, and promotion. It automatically draws on stalemate, insufficient material, threefold repetition, or 50 moves by each side without a pawn move or capture. A player who runs out of time loses unless the opponent lacks mating material, in which case the game is drawn. Each player gets their stake back on a draw. The winner takes both stakes in decisive games.
+
+Run Celery and Beat for computer turns, clock enforcement, and expired invitations. Run `poetry run pytest thenewboston/chess/tests` for the game tests.
+
 # Reversi
 
 Reversi (Othello) supports free computer practice, including guest play without an account, and human challenges with optional TNB stakes. Black moves first. The creator picks `color` (`black`, `white`, or `random`, decided by the server), and the opponent sees the colors before accepting. A rematch between two members swaps colors. Computer games cannot carry a stake.
@@ -178,11 +190,25 @@ Run `poetry run pytest thenewboston/direct_messages/tests` for the API, the stre
 
 Connect Five now supports private computer matches at easy, normal, and hard difficulty. Create one with `POST /api/connect-five/matches/computer`, a UUID `request_id`, `difficulty`, and `time_limit_seconds` (300, 600, 900, or 1800). Reuse the request ID after a network failure. Both sides start with two of each special; computer matches have no stakes, paid purchases, or ranked statistics. Moves and resignations require `expected_version`. The detail response includes `active_side`, `winner_side`, `version`, and `server_time`; the frontend polls private computer matches. Celery runs computer turns and the existing timeout sweep retries missed work. Keep both the worker and Beat running.
 
-The shared TNB fund pays **10 TNB for a completed computer-match win** in Connect Five, Backgammon, Shoal Survey, Reversi, Mancala, Dots and Boxes, or Hex, at any difficulty. Connect Five requires five connected pieces; Shoal Survey requires locating every fish; Backgammon requires winning the whole match (including a computer declining a double); Reversi requires finishing the game with more disks; Mancala requires finishing the game with the fuller store; Dots and Boxes requires claiming more boxes on a completed board; Hex requires joining both of the player's edges. Timeouts, resignations, draws, partial Backgammon rounds, and human matches do not earn fund rewards. Human stakes continue to use their existing settlement paths.
+The shared fund pays members **100 TNB per completed computer win** at any difficulty. Each game requires a winning finish.
+
+- **Chess** requires checkmate.
+- **Checkers** requires leaving the opponent without a legal move.
+- **Connect Five** requires five connected pieces.
+- **Shoal Survey** requires locating every fish.
+- **Backgammon** requires winning the whole match, including when the computer declines a double.
+- **Reversi** requires finishing with more disks.
+- **Mancala** requires finishing with the fuller store.
+- **Dots and Boxes** requires claiming more boxes on a completed board.
+- **Hex** requires joining both of the player's edges.
+
+Timeouts, resignations, draws, partial Backgammon rounds, and human matches do not earn fund rewards. Human stakes continue to use their existing settlement paths.
 
 `GET /api/game-fund` publicly reports the balance, reward amount, funded wins, deposited/paid totals, and availability. Authenticated players contribute from their TNB wallet with `POST /api/game-fund/deposits` and `{amount, request_id}`. Amounts must be whole TNB from 1 through 1,000,000,000. Contributions are final and cannot be withdrawn. Reusing a donor's request ID with the same amount returns the original receipt; changing the amount returns 409.
 
-The pool starts empty. Finished Tribes tournaments also fund it with their collected land payments, opening-market sales, historical immigration fees and construction speed-ups. These transfers have tournament source receipts rather than player donation records; historical settled revenue is transferred once during the explicit Tribes cutover. Rewards are not reserved when a match starts: the fund must be enabled and hold at least 10 TNB when the win completes. Otherwise the player earns nothing, free play continues, and later contributions never replay earlier wins. Every completed computer match records `computer_reward` as `paid`, `fund_empty`, or `not_eligible`; active and historical matches can have a null receipt. No client-facing reward-claim endpoint exists.
+The pool starts empty. Finished Tribes tournaments also fund it with their collected land payments, opening-market sales, historical immigration fees and construction speed-ups. These transfers have tournament source receipts. Historical settled revenue is transferred once during the explicit Tribes cutover.
+
+The fund must be enabled and hold at least the reward amount when the win completes. Starting a match does not reserve a reward. Later contributions never pay earlier unfunded wins. Completed computer matches record `computer_reward` as `paid`, `fund_empty`, `not_eligible`, or `guest`. A guest receipt shows what a member could have earned and does not transfer TNB. Active and historical matches can have a null receipt. No client-facing reward-claim endpoint exists.
 
 Fund decisions, game completion, and wallet changes share a database transaction. Row locks serialize fund spending, unique ledger constraints prevent duplicate deposits or rewards, and database constraints enforce `total_deposited = balance + total_paid`. Django admin exposes read-only ledgers and an `enabled` pause control. Run the normal migrations before starting updated workers; no initial funding or extra infrastructure is required.
 

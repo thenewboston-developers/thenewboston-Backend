@@ -11,6 +11,7 @@ import thenewboston.battleship.urls
 import thenewboston.casino.urls
 import thenewboston.chat_rooms.urls
 import thenewboston.checkers.urls
+import thenewboston.chess.urls
 import thenewboston.connect_five.urls
 import thenewboston.currencies.urls
 import thenewboston.direct_messages.urls
@@ -41,6 +42,7 @@ urlpatterns = [
     path(API_PREFIX, include(thenewboston.casino.urls)),
     path(API_PREFIX, include(thenewboston.chat_rooms.urls)),
     path(API_PREFIX, include(thenewboston.checkers.urls)),
+    path(API_PREFIX, include(thenewboston.chess.urls)),
     path(API_PREFIX, include(thenewboston.connect_five.urls)),
     path(API_PREFIX, include(thenewboston.currencies.urls)),
     path(API_PREFIX, include(thenewboston.direct_messages.urls)),

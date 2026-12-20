@@ -113,6 +113,7 @@ def settle_computer_reward(*, game, match_id, user_id, won):
         'mancala',
         'dots_and_boxes',
         'hex',
+        'chess',
     }:
         raise ValueError('Unsupported reward game.')
     fund = _locked_fund()

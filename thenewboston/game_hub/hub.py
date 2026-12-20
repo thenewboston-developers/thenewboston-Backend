@@ -18,6 +18,7 @@ from thenewboston.backgammon import services as backgammon
 from thenewboston.battleship import services as battleship
 from thenewboston.casino.models import CasinoBet
 from thenewboston.checkers import services as checkers
+from thenewboston.chess import services as chess
 from thenewboston.connect_five.models import ConnectFiveChallenge, ConnectFiveMatch
 from thenewboston.dots_and_boxes import services as dots_and_boxes
 from thenewboston.game_rewards.models import GameRewardDecision
@@ -28,7 +29,7 @@ from thenewboston.reversi import services as reversi
 from thenewboston.users.gaming import BOARD_GAMES
 from thenewboston.users.models import User
 
-CACHE_KEY = 'game_hub:public:v1'
+CACHE_KEY = 'game_hub:public:v2'
 CACHE_SECONDS = 180
 # A match in one of these states never reached the board, so it does not count as a play
 NEVER_PLAYED = ('pending', 'cancelled', 'declined', 'expired')
@@ -43,6 +44,7 @@ PLAYER_SIDE = {
     'backgammon': backgammon.player_side,
     'battleship': battleship.player_side,
     'checkers': checkers.player_side,
+    'chess': chess.player_side,
     'dots_and_boxes': dots_and_boxes.player_side,
     'hex': hex_game.player_side,
     'mancala': mancala.player_side,
@@ -156,7 +158,11 @@ def _board_matches(game, user, session, now, request):
         mine = Q(guest_session=session)
     else:
         mine = Q(**{f'{game.first}_id': user.pk}) | Q(**{f'{game.second}_id': user.pk})
-    matches = game.model.objects.filter(mine, status__in=OPEN).select_related(game.first, game.second)
+    matches = (
+        game.model.objects.filter(mine, status__in=OPEN)
+        .defer(*game.detail_fields)
+        .select_related(game.first, game.second)
+    )
     entries = []
     for match in matches.order_by('-pk')[:OPEN_PER_GAME]:
         pending = match.status == 'pending'
