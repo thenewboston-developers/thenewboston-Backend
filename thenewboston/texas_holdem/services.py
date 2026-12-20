@@ -47,12 +47,31 @@ def _notify(host, recipient, table):
     apply_on_commit(stream)
 
 
+def _avatar(user):
+    if not user.avatar:
+        return None
+    # The small version is made in the background, so it can trail a new upload.
+    small = user.avatar_thumbnail and user.avatar_thumbnail_source == user.avatar.name
+    return (user.avatar_thumbnail if small else user.avatar).url
+
+
 def _player(user):
-    return {'id': user.pk, 'username': user.username} if user else {'id': None, 'username': 'Guest'}
+    if not user:
+        return {'id': None, 'username': 'Guest', 'avatar': None}
+    return {'id': user.pk, 'username': user.username, 'avatar': _avatar(user)}
 
 
 def with_members(tables):
-    members = PokerMember.objects.select_related('user').only('table', 'position', 'left', 'user__id', 'user__username')
+    members = PokerMember.objects.select_related('user').only(
+        'table',
+        'position',
+        'left',
+        'user__id',
+        'user__username',
+        'user__avatar',
+        'user__avatar_thumbnail',
+        'user__avatar_thumbnail_source',
+    )
     return tables.prefetch_related(Prefetch('members', queryset=members, to_attr='roster'))
 
 
@@ -144,6 +163,11 @@ class Room:
         stacks = [s['stack'] for i, s in enumerate(self.table.hand['seats']) if i not in self.departed]
         return sum(stack > 0 for stack in stacks) < 2 or (self.computer and not stacks[0])
 
+    @property
+    def stack(self):
+        seats = self.table.hand.get('seats', [])
+        return seats[self.viewer]['stack'] if self.viewer is not None and self.viewer < len(seats) else None
+
     def summary(self):
         return {
             'id': str(self.table.pk),
@@ -153,6 +177,8 @@ class Room:
             'count': self.count,
             'invited': bool(self.invited),
             'your_turn': self.viewer is not None and self.viewer == self.table.hand.get('turn'),
+            'hand_number': self.table.hand_number,
+            'stack': self.stack,
         }
 
     def detail(self):
@@ -161,7 +187,9 @@ class Room:
         players = [{**_player(m.user), 'left': m.left} for m in self.seats]
         if self.computer:
             players = [{**_player(self.user), 'left': False}]
-            players.extend({'id': None, 'username': name, 'left': False} for name in BOT_NAMES[: self.count - 1])
+            players.extend(
+                {'id': None, 'username': name, 'avatar': None, 'left': False} for name in BOT_NAMES[: self.count - 1]
+            )
         host = seated and self.host == self.user
         return {
             **self.summary(),
@@ -169,10 +197,10 @@ class Room:
             'invitations': [_player(m.user) for m in self.pending] if host else [],
             'is_host': host,
             'hand': engine.public_state(table.hand, self.viewer) if seated and table.status != Status.WAITING else None,
-            'hand_number': table.hand_number,
             'version': table.version,
             'viewer': self.viewer,
             'deadline': table.deadline,
+            'turn_seconds': int(TURN.total_seconds()),
             'can_deal': self.can_deal,
             'restart': self.restart,
             'available': self.available,
