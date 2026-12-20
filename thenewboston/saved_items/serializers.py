@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from thenewboston.chat_rooms.serializers import RoomImageSerializer
 from thenewboston.currencies.serializers.currency import CurrencyTinySerializer
 from thenewboston.direct_messages.serializers import ConversationUserSerializer
 from thenewboston.social.serializers.post_image import PostImageReadSerializer
@@ -22,6 +23,7 @@ class SavedItemSerializer(serializers.Serializer):
             other_user = ConversationUserSerializer(partner, context=self.context).data
         elif kind == 'room_message':
             room = {'id': target.room_id, 'kind': target.room.kind, 'name': target.room.name}
+            images = RoomImageSerializer(target.images.all(), many=True, context=self.context).data
         elif kind == 'post':
             post_id = target.pk
             images = PostImageReadSerializer(target.images.all(), many=True, context=self.context).data

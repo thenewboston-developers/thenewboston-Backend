@@ -34,7 +34,14 @@ def test_visitors_can_browse_public_channels_and_read_history(api_client, bucky,
 
     path = f'{URL}/{channel.pk}'
     detail = api_client.get(path)
-    assert detail.data == page.data['results'][0]
+    assert detail.data == page.data['results'][0] | {
+        'moderators': [
+            {'avatar': None, 'avatar_thumbnail': None, 'id': bucky.pk, 'role': 'owner', 'username': 'bucky'}
+        ],
+        'open_report_count': 0,
+        'restriction': None,
+        'viewer_role': None,
+    }
     assert detail.data['is_member'] is False
     assert detail.data['has_unread'] is False
     assert detail.data['member_count'] == 1

@@ -20,8 +20,15 @@ class Room(CreatedModified):
 
 
 class Membership(CreatedModified):
+    class Role(models.TextChoices):
+        MEMBER = 'member'
+        # Appointed by the owner of a channel to help keep it in order
+        MODERATOR = 'moderator'
+
     room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='memberships')
     user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+    # The database fills it in too, for the code that runs while a deploy is under way and does not know the column
+    role = models.CharField(choices=Role, db_default=Role.MEMBER, default=Role.MEMBER, max_length=9)
     # A high water mark, valid even if the particular message is later deleted.
     last_read_message_id = models.PositiveBigIntegerField(default=0)
 
@@ -32,7 +39,8 @@ class Membership(CreatedModified):
 class RoomMessage(CreatedModified):
     room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='messages')
     sender = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
-    content = models.TextField()
+    # Empty when the message is made of images only
+    content = models.TextField(blank=True)
     edited_date = models.DateTimeField(blank=True, null=True)
     client_id = models.UUIDField(blank=True, null=True)
 
@@ -41,3 +49,89 @@ class RoomMessage(CreatedModified):
             models.UniqueConstraint(fields=['room', 'sender', 'client_id'], name='unique_chat_room_message_client_id')
         ]
         indexes = [models.Index(fields=['room', 'id'], name='chat_room_message_page_idx')]
+
+
+class RoomMessageImage(CreatedModified):
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='+')
+    uploader = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+    # Images are uploaded one request at a time before the message is sent, so an image has no message until one lists
+    # it. Images that never get one are removed by `delete_unsent_room_images`.
+    message = models.ForeignKey(RoomMessage, on_delete=models.CASCADE, related_name='images', blank=True, null=True)
+    image = models.ImageField(upload_to='chat/')
+    # Known from the start, so a page keeps room for the image before it has loaded
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ('position', 'id')
+        indexes = [
+            models.Index(
+                fields=['created_date'], condition=models.Q(message__isnull=True), name='unsent_chat_room_image_idx'
+            ),
+        ]
+
+
+class RoomRestriction(CreatedModified):
+    """What the moderators of a channel hold against one user: no writing for a while (mute), or no place in it (ban)."""
+
+    class Kind(models.TextChoices):
+        BAN = 'ban'
+        MUTE = 'mute'
+
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='restrictions')
+    user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+    kind = models.CharField(choices=Kind, max_length=4)
+    reason = models.CharField(blank=True, max_length=200)
+    created_by = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    # Without one it lasts until a moderator lifts it. One that has passed counts for nothing and is replaced by the
+    # next restriction of the user.
+    expires_date = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['room', 'user'], name='unique_chat_room_restriction')]
+
+
+class MessageReport(CreatedModified):
+    """A message that someone asked the moderators of its channel to look at. It goes when the message does."""
+
+    class Reason(models.TextChoices):
+        HARASSMENT = 'harassment'
+        INAPPROPRIATE = 'inappropriate'
+        OTHER = 'other'
+        SPAM = 'spam'
+
+    message = models.ForeignKey(RoomMessage, on_delete=models.CASCADE, related_name='reports')
+    reporter = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+    reason = models.CharField(choices=Reason, max_length=13)
+    details = models.CharField(blank=True, max_length=300)
+    # Closed once a moderator decided to leave the message where it is
+    is_open = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['message', 'reporter'], name='unique_chat_message_report')]
+
+
+class ModerationAction(CreatedModified):
+    """One line of the record of what the moderators of a channel did, for the other moderators to read."""
+
+    class Kind(models.TextChoices):
+        ADD_MODERATOR = 'add_moderator'
+        BAN = 'ban'
+        DELETE_MESSAGE = 'delete_message'
+        DISMISS_REPORTS = 'dismiss_reports'
+        MUTE = 'mute'
+        REMOVE_MODERATOR = 'remove_moderator'
+        UNBAN = 'unban'
+        UNMUTE = 'unmute'
+
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='moderation_actions')
+    moderator = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    # Whom it was about: the user who was muted, or who wrote the message that was deleted
+    target = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    kind = models.CharField(choices=Kind, max_length=16)
+    # The reason that was given, or the start of the message that was deleted
+    detail = models.CharField(blank=True, max_length=300)
+
+    class Meta:
+        indexes = [models.Index(fields=['room', 'id'], name='chat_moderation_action_idx')]

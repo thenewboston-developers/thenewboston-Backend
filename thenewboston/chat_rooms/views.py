@@ -1,9 +1,12 @@
 import re
 
+from django.contrib.auth import get_user_model
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -11,18 +14,43 @@ from rest_framework.views import APIView
 from thenewboston.direct_messages.serializers import ConversationUserSerializer, MessagePageSerializer
 from thenewboston.general.pagination import CustomPageNumberPagination
 
-from .models import Room
+from .images import prepare_image
+from .models import MessageReport, Room, RoomMessage, RoomMessageImage
+from .moderation import (
+    LOG_LENGTH,
+    active_restrictions,
+    can_delete_message,
+    check_can_write,
+    delete_channel,
+    dismiss_reports,
+    get_moderators,
+    get_open_report_count,
+    get_restriction,
+    get_viewer_role,
+    lift_restriction,
+    record_deletion,
+    report_message,
+    require_moderator,
+    restrict,
+    set_moderator,
+)
 from .serializers import (
+    MAX_MESSAGE_IMAGES,
     AddMembersSerializer,
+    ImageUploadSerializer,
     MarkReadSerializer,
     MessageCreateSerializer,
     MessageEditSerializer,
+    ReportSerializer,
+    RestrictionSerializer,
     RoomCreateSerializer,
+    RoomImageSerializer,
     RoomMessageSerializer,
     RoomSerializer,
 )
 from .services import (
     add_group_members,
+    attach_images,
     check_group_owner,
     create_room,
     join_channel,
@@ -34,17 +62,56 @@ from .services import (
     room_summaries,
     visible_rooms,
 )
-from .throttling import RoomCreationThrottle, RoomMembershipThrottle, RoomMessageThrottle
+from .throttling import (
+    RoomCreationThrottle,
+    RoomImageThrottle,
+    RoomMembershipThrottle,
+    RoomMessageThrottle,
+    RoomModerationThrottle,
+    RoomReportThrottle,
+)
+
+# An image is uploaded before its message is sent, so a message that is given up leaves its uploads behind. The limit
+# bounds how many of those one user can pile up before the hourly cleanup takes them away.
+MAX_UNSENT_IMAGES = MAX_MESSAGE_IMAGES * 3
+
+
+def serialize_users(users, request):
+    return ConversationUserSerializer(users, many=True, context={'request': request}).data
+
+
+def serialize_restriction(restriction):
+    timestamp = serializers.DateTimeField()
+    return {
+        'expires_date': restriction.expires_date and timestamp.to_representation(restriction.expires_date),
+        'kind': restriction.kind,
+        'reason': restriction.reason,
+    }
 
 
 def room_detail(request, room_id):
-    room = get_object_or_404(room_summaries(request.user), pk=room_id)
+    user = request.user
+    room = get_object_or_404(room_summaries(user), pk=room_id)
     data = RoomSerializer(room).data
+    data['viewer_role'] = get_viewer_role(room, user, is_member=room.is_member)
+
     if room.kind == Room.Kind.GROUP:
-        members = room.memberships.filter(room__in=visible_rooms(request.user)).select_related('user').order_by('pk')
-        data['members'] = ConversationUserSerializer(
-            [member.user for member in members], many=True, context={'request': request}
-        ).data
+        members = room.memberships.filter(room__in=visible_rooms(user)).select_related('user').order_by('pk')
+        data['members'] = serialize_users([member.user for member in members], request)
+        return data
+
+    # Who looks after a channel is for everyone to see, like the channel itself
+    moderators = get_moderators(room)
+    data['moderators'] = [
+        {**profile, 'role': 'owner' if membership.user_id == room.owner_id else 'moderator'}
+        for membership, profile in zip(
+            moderators, serialize_users([membership.user for membership in moderators], request), strict=True
+        )
+    ]
+    restriction = get_restriction(room, user)
+    data['restriction'] = restriction and serialize_restriction(restriction)
+    is_moderator = data['viewer_role'] in ('moderator', 'owner', 'staff')
+    data['open_report_count'] = get_open_report_count(room) if is_moderator else 0
     return data
 
 
@@ -99,6 +166,12 @@ class ChannelsView(RoomView):
 
 class RoomDetailView(RoomView):
     permission_classes = [IsAuthenticatedOrReadOnly]
+    throttle_classes = [RoomModerationThrottle]
+
+    def delete(self, request, room_id):
+        room = lock_room(request.user, room_id, moderating=True)
+        delete_channel(room, request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def get(self, request, room_id):
         return Response(room_detail(request, room_id))
@@ -175,7 +248,9 @@ class RoomMessagesView(RoomView):
         page.is_valid(raise_exception=True)
         limit = page.validated_data['limit']
         # Recheck membership as part of the message query in case access was just revoked.
-        messages = room.messages.filter(room__in=visible).select_related('sender').order_by('-pk')
+        messages = (
+            room.messages.filter(room__in=visible).select_related('sender').prefetch_related('images').order_by('-pk')
+        )
         if before := page.validated_data.get('before'):
             messages = messages.filter(pk__lt=before)
         rows = list(messages[: limit + 1])
@@ -188,15 +263,18 @@ class RoomMessagesView(RoomView):
 
     def post(self, request, room_id):
         room = lock_room(request.user, room_id)
+        check_can_write(room, request.user)
         serializer = MessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        image_ids = data.pop('image_ids')
         # A retry waits for the room lock before looking up the previous send.
         if client_id := data.get('client_id'):
             message = room.messages.filter(sender=request.user, client_id=client_id).first()
             if message:
                 return Response(RoomMessageSerializer(message, context={'request': request}).data)
         message = room.messages.create(sender=request.user, **data)
+        attach_images(room, request.user, message, image_ids)
         room.memberships.filter(user=request.user).update(last_read_message_id=message.pk)
         room_changed(room, 'message')
         return Response(
@@ -217,19 +295,177 @@ class RoomMessageView(RoomView):
         return room, message
 
     def delete(self, request, room_id, message_id):
-        room, message = self.own_message(request, room_id, message_id)
+        room = lock_room(request.user, room_id, moderating=True)
+        message = get_object_or_404(room.messages.select_related('sender'), pk=message_id)
+        if not can_delete_message(room, request.user, message):
+            raise PermissionDenied('Only the sender or a moderator can delete a message.')
+        record_deletion(room, request.user, message)
         message.delete()
         room_changed(room, 'message', changed_message_id=message_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def patch(self, request, room_id, message_id):
         room, message = self.own_message(request, room_id, message_id)
+        check_can_write(room, request.user)
         serializer = MessageEditSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         content = serializer.validated_data['content']
+        if not content and not message.images.exists():
+            raise ValidationError({'content': ['This field may not be blank.']}, code='blank')
         if message.content != content:
             message.content = content
             message.edited_date = timezone.now()
             message.save(update_fields=['content', 'edited_date', 'modified_date'])
             room_changed(room, 'message', changed_message_id=message_id)
         return Response(RoomMessageSerializer(message, context={'request': request}).data)
+
+
+class RoomImagesView(RoomView):
+    """
+    Upload of one image for a message that is about to be sent. The returned id is then listed in `image_ids` of the
+    message. Images are uploaded one request at a time, so the size of a request does not grow with their number.
+    """
+
+    parser_classes = (MultiPartParser, FormParser)
+    throttle_classes = [RoomImageThrottle]
+
+    def post(self, request, room_id):
+        user = request.user
+        # Without the lock of the room, which nobody should wait for while a picture is being made smaller
+        room = get_object_or_404(visible_rooms(user), pk=room_id)
+        if not room.is_member:
+            raise PermissionDenied('Join this channel first.')
+        check_can_write(room, user)
+        serializer = ImageUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        if RoomMessageImage.objects.filter(uploader=user, message__isnull=True).count() >= MAX_UNSENT_IMAGES:
+            raise ValidationError({'image': ['You have too many images that were not sent. Try again later.']})
+
+        picture, width, height = prepare_image(serializer.validated_data['image'])
+        image = RoomMessageImage.objects.create(room=room, uploader=user, image=picture, width=width, height=height)
+        return Response(RoomImageSerializer(image, context={'request': request}).data, status=status.HTTP_201_CREATED)
+
+
+class ModerationView(RoomView):
+    """Everything the moderators of a channel have to look at, in one answer: reports, restrictions and the record."""
+
+    def get(self, request, room_id):
+        room = get_object_or_404(visible_rooms(request.user).filter(kind=Room.Kind.CHANNEL), pk=room_id)
+        require_moderator(room, request.user)
+        timestamp = serializers.DateTimeField()
+        context = {'request': request}
+
+        open_reports = MessageReport.objects.filter(is_open=True).select_related('reporter').order_by('pk')
+        reported = (
+            RoomMessage.objects.filter(room=room, reports__is_open=True)
+            .distinct()
+            .select_related('sender')
+            .prefetch_related('images', Prefetch('reports', queryset=open_reports, to_attr='open_reports'))
+            .order_by('-pk')[:LOG_LENGTH]
+        )
+        restrictions = active_restrictions(room).select_related('created_by', 'user').order_by('-pk')
+        actions = room.moderation_actions.select_related('moderator', 'target').order_by('-pk')[:LOG_LENGTH]
+
+        def profile(user):
+            return user and ConversationUserSerializer(user, context=context).data
+
+        return Response(
+            {
+                'log': [
+                    {
+                        'created_date': timestamp.to_representation(action.created_date),
+                        'detail': action.detail,
+                        'id': action.pk,
+                        'kind': action.kind,
+                        'moderator': profile(action.moderator),
+                        'target': profile(action.target),
+                    }
+                    for action in actions
+                ],
+                'reports': [
+                    {
+                        'message': RoomMessageSerializer(message, context=context).data,
+                        'reports': [
+                            {
+                                'created_date': timestamp.to_representation(report.created_date),
+                                'details': report.details,
+                                'reason': report.reason,
+                                'reporter': profile(report.reporter),
+                            }
+                            for report in message.open_reports
+                        ],
+                    }
+                    for message in reported
+                ],
+                'restrictions': [
+                    {
+                        **serialize_restriction(restriction),
+                        'created_by': profile(restriction.created_by),
+                        'created_date': timestamp.to_representation(restriction.created_date),
+                        'user': profile(restriction.user),
+                    }
+                    for restriction in restrictions
+                ],
+            }
+        )
+
+
+class ModerationWriteView(RoomView):
+    throttle_classes = [RoomModerationThrottle]
+
+    @staticmethod
+    def get_target(user_id):
+        return get_object_or_404(get_user_model(), pk=user_id, is_active=True)
+
+
+class RestrictionsView(ModerationWriteView):
+    def post(self, request, room_id):
+        room = lock_room(request.user, room_id, moderating=True)
+        serializer = RestrictionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        target = self.get_target(data.pop('user_id'))
+        restrict(room, request.user, target, **data)
+        if data['kind'] == 'ban':
+            room_changed(room)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RestrictionView(ModerationWriteView):
+    def delete(self, request, room_id, user_id):
+        room = lock_room(request.user, room_id, moderating=True)
+        lift_restriction(room, request.user, self.get_target(user_id))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ModeratorView(ModerationWriteView):
+    def delete(self, request, room_id, user_id):
+        room = lock_room(request.user, room_id, moderating=True)
+        set_moderator(room, request.user, self.get_target(user_id), is_moderator=False)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def put(self, request, room_id, user_id):
+        room = lock_room(request.user, room_id, moderating=True)
+        set_moderator(room, request.user, self.get_target(user_id), is_moderator=True)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MessageReportView(RoomView):
+    throttle_classes = [RoomReportThrottle]
+
+    def post(self, request, room_id, message_id):
+        # Whoever can read a channel can report what is written in it, member or not
+        room = get_object_or_404(Room, kind=Room.Kind.CHANNEL, pk=room_id)
+        message = get_object_or_404(room.messages, pk=message_id)
+        serializer = ReportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        report_message(room, request.user, message, **serializer.validated_data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MessageReportsView(ModerationWriteView):
+    def delete(self, request, room_id, message_id):
+        room = lock_room(request.user, room_id, moderating=True)
+        dismiss_reports(room, request.user, get_object_or_404(room.messages.select_related('sender'), pk=message_id))
+        return Response(status=status.HTTP_204_NO_CONTENT)
