@@ -35,6 +35,7 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'tasks.delete_expired_guest_games',
         'schedule': 60 * 60,
     },
+    'sweep_poker_turns': {'task': 'tasks.sweep_poker_turns', 'schedule': 10, 'options': {'expires': 10}},
     'sweep_checkers_matches': {
         'task': 'tasks.sweep_checkers_matches',
         'schedule': 10.0,
