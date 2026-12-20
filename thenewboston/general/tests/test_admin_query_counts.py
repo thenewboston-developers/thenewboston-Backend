@@ -31,6 +31,11 @@ def _make_order(asset_pair, owner, side):
 def _make_admin_row(model_label, index):
     owner = baker.make('users.User', username=f'owner_{index}')
 
+    if model_label == 'currencies.FeaturedCurrency':
+        currency = baker.make('currencies.Currency', owner=owner, ticker=f'C{index:04}')
+        obj = baker.make(model_label, currency=currency, headline=f'Headline {index}')
+        return obj, [currency.ticker, obj.headline]
+
     if model_label in ('currencies.Mint', 'currencies.Whitepaper', 'wallets.Wallet', 'wallets.Wire'):
         currency = baker.make('currencies.Currency', owner=owner, ticker=f'C{index:04}')
         kwargs = {'owner': owner, 'currency': currency}
@@ -95,6 +100,7 @@ def _make_admin_row(model_label, index):
 @pytest.mark.parametrize(
     'model_label',
     [
+        'currencies.FeaturedCurrency',
         'currencies.Mint',
         'currencies.Whitepaper',
         'wallets.Wallet',
