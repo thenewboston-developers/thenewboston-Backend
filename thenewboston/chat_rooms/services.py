@@ -2,7 +2,7 @@
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, Exists, OuterRef, Q, Subquery, When
+from django.db.models import Case, Count, Exists, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
@@ -15,6 +15,9 @@ from .serializers import GROUP_LIMIT
 
 
 def visible_rooms(user):
+    if not user.is_authenticated:
+        return Room.objects.filter(kind=Room.Kind.CHANNEL).annotate(is_member=Value(False))
+
     membership = Membership.objects.filter(room=OuterRef('pk'), user=user)
     return Room.objects.annotate(is_member=Exists(membership)).filter(Q(kind=Room.Kind.CHANNEL) | Q(is_member=True))
 
@@ -42,16 +45,15 @@ def last_post_channel_id(user, channels):
 def room_summaries(user):
     """Count members and look up the read cursor without fetching the entire roster or any message bodies."""
     members = Membership.objects.filter(room=OuterRef('pk')).values('room').annotate(total=Count('pk'))
+    rooms = visible_rooms(user).annotate(member_count=Coalesce(Subquery(members.values('total')), 0))
+    if not user.is_authenticated:
+        return rooms.annotate(has_unread=Value(False))
+
     last_read = Membership.objects.filter(room=OuterRef('pk'), user=user).values('last_read_message_id')
     latest = RoomMessage.objects.filter(room=OuterRef('pk')).order_by('-pk').values('pk')[:1]
-    return (
-        visible_rooms(user)
-        .alias(last_read=Subquery(last_read))
-        .annotate(
-            member_count=Coalesce(Subquery(members.values('total')), 0),
-            # A channel preview has no read cursor, and an empty room has no latest message.
-            has_unread=Case(When(last_read__lt=Subquery(latest), then=True), default=False),
-        )
+    return rooms.alias(last_read=Subquery(last_read)).annotate(
+        # A channel preview has no read cursor, and an empty room has no latest message.
+        has_unread=Case(When(last_read__lt=Subquery(latest), then=True), default=False),
     )
 
 
