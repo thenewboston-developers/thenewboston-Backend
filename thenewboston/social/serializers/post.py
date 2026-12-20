@@ -23,6 +23,7 @@ from ..utils.images import (
     set_post_images,
 )
 from ..utils.mentions import sync_mentioned_users
+from ..utils.reactions import get_post_reactions
 
 
 class PostReadSerializer(serializers.ModelSerializer):
@@ -36,6 +37,7 @@ class PostReadSerializer(serializers.ModelSerializer):
     mentioned_users = UserReadSerializer(many=True, read_only=True)
     like_count = serializers.SerializerMethodField()
     is_liked = serializers.SerializerMethodField()
+    reactions = serializers.SerializerMethodField()
     tip_amounts = serializers.SerializerMethodField()
 
     class Meta:
@@ -55,6 +57,7 @@ class PostReadSerializer(serializers.ModelSerializer):
             'recipient',
             'like_count',
             'is_liked',
+            'reactions',
             'tip_amounts',
         )
         read_only_fields = (
@@ -72,6 +75,7 @@ class PostReadSerializer(serializers.ModelSerializer):
             'recipient',
             'like_count',
             'is_liked',
+            'reactions',
             'tip_amounts',
         )
 
@@ -87,6 +91,10 @@ class PostReadSerializer(serializers.ModelSerializer):
                 return any(like.user_id == request.user.id for like in prefetched_likes)
             return PostLike.objects.filter(post=obj, user=request.user).exists()
         return False
+
+    @staticmethod
+    def get_reactions(obj):
+        return get_post_reactions(obj)
 
     def get_tip_amounts(self, obj):
         prefetched_comments = getattr(obj, '_prefetched_objects_cache', {}).get('comments')

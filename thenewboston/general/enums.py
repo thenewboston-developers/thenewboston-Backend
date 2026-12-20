@@ -20,9 +20,11 @@ class MessageType(Enum):
     UPDATE_DIRECT_MESSAGE = 'update.direct_message'
     UPDATE_DIRECT_MESSAGE_TYPING = 'update.direct_message_typing'
     UPDATE_EXCHANGE_ORDER = 'update.exchange_order'
+    UPDATE_FEED_TYPING = 'update.feed_typing'
     UPDATE_FRONTEND_DEPLOYMENT = 'update.frontend_deployment'
     UPDATE_POST = 'update.post'
     UPDATE_POST_LIKES = 'update.post_likes'
+    UPDATE_POST_REACTIONS = 'update.post_reactions'
     UPDATE_WALLET = 'update.wallet'
 
 
@@ -41,6 +43,7 @@ class NotificationType(Enum):
     POST_COMMENT = 'POST_COMMENT'
     POST_LIKE = 'POST_LIKE'
     POST_MENTION = 'POST_MENTION'
+    POST_REACTION = 'POST_REACTION'
     PROFILE_FOLLOW = 'PROFILE_FOLLOW'
     REVERSI_CHALLENGE = 'REVERSI_CHALLENGE'
     TRIBES_APPLICATION_ANSWERED = 'TRIBES_APPLICATION_ANSWERED'

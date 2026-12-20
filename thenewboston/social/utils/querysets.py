@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Count, F, Prefetch, Q
 from django.utils import timezone
 
+from .reactions import get_reaction_read_queryset
 from ..constants import POPULAR_POST_PERIOD, POPULAR_POSTS_LIMIT
 from ..models import Comment, Post
 
@@ -45,4 +46,5 @@ def get_post_read_queryset():
         'images',
         'likes',
         Prefetch('mentioned_users', queryset=User.objects.select_related('connect_five_stats')),
+        Prefetch('reactions', queryset=get_reaction_read_queryset()),
     )
