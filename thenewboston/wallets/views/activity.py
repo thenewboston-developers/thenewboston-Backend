@@ -1,14 +1,13 @@
-from django.db.models import Count, F, Q, Window
-from rest_framework.exceptions import NotFound
+from django.db.models import Q
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.utils.urls import remove_query_param, replace_query_param
 from rest_framework.views import APIView
 
 from thenewboston.currencies.models import Mint
 from thenewboston.direct_messages.models import DirectMessage
 from thenewboston.exchange.models import Trade
 from thenewboston.general.pagination import CustomPageNumberPagination
+from thenewboston.general.utils.merged_pages import read_merged_page
 from thenewboston.social.models import Comment, Post
 
 from ..models import Wire
@@ -321,71 +320,25 @@ class WalletActivityListView(APIView):
         currency_id = params.validated_data['currency'].pk
         direction = params.validated_data.get('direction')
 
-        paginator = self.pagination_class()
-        page_size = paginator.get_page_size(request)
-        page_number = self.get_page_number(request, paginator)
-        # A page of the merged list never needs more than this many records of a source, so the records read
-        # do not grow with the history of the member
-        limit = page_number * page_size
-
-        count = 0
-        rows = []
         sources = {source_class.name: source_class(request.user, currency_id) for source_class in SOURCE_CLASSES}
-        for source in sources.values():
-            if (queryset := source.get_queryset(direction)) is None:
-                continue
+        querysets = {}
+        for name, source in sources.items():
+            if (queryset := source.get_queryset(direction)) is not None:
+                querysets[name] = (queryset, source.date_field)
 
-            source_rows = list(
-                queryset.annotate(total=Window(expression=Count('pk')))
-                .order_by(F(source.date_field).desc(), '-pk')
-                .values_list(source.date_field, 'pk', 'total')[:limit]
-            )
-            if source_rows:
-                count += source_rows[0][2]
-                rows.extend((timestamp, source.name, pk) for timestamp, pk, _ in source_rows)
-
-        offset = limit - page_size
-        if page_number > 1 and offset >= count:
-            raise NotFound('Invalid page.')
-
-        rows.sort(reverse=True)
-        page_rows = rows[offset:limit]
+        paginator = self.pagination_class()
+        page = read_merged_page(request, paginator, querysets)
 
         items_by_source = {}
         for name, source in sources.items():
-            if ids := [pk for _, source_name, pk in page_rows if source_name == name]:
+            if ids := page.get_ids(name):
                 items_by_source[name] = source.build_items(ids)
 
-        items = [items_by_source[name][pk] for _, name, pk in page_rows if pk in items_by_source[name]]
-        url = request.build_absolute_uri()
-        page_parameter = paginator.page_query_param
+        items = [items_by_source[name][pk] for _, name, pk in page.rows if pk in items_by_source[name]]
         return Response(
             {
-                'count': count,
-                'next': replace_query_param(url, page_parameter, page_number + 1) if limit < count else None,
-                'previous': self.get_previous_url(url, page_parameter, page_number),
+                'count': page.count,
+                **page.get_links(request, paginator),
                 'results': WalletActivitySerializer(items, context={'request': request}, many=True).data,
             }
         )
-
-    @staticmethod
-    def get_page_number(request, paginator):
-        try:
-            page_number = int(request.query_params.get(paginator.page_query_param, 1))
-        except ValueError:
-            raise NotFound('Invalid page.')
-
-        if page_number < 1:
-            raise NotFound('Invalid page.')
-
-        return page_number
-
-    @staticmethod
-    def get_previous_url(url, page_parameter, page_number):
-        if page_number <= 1:
-            return None
-
-        if page_number == 2:
-            return remove_query_param(url, page_parameter)
-
-        return replace_query_param(url, page_parameter, page_number - 1)

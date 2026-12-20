@@ -41,6 +41,15 @@ class CurrencyWithStatsSerializer(CurrencyReadSerializer):
     user_reserved = serializers.IntegerField(allow_null=True, read_only=True)
 
 
+class CurrencyDetailSerializer(CurrencyWithStatsSerializer):
+    """A single currency, which also says how its coins are used, see `with_transfer_stats()` of the currency view."""
+
+    # How often coins were sent from one member to another in public, with a post or as a tip on one
+    transfer_count = serializers.IntegerField(read_only=True)
+    # The coins that were sent that way
+    transfer_volume = serializers.IntegerField(read_only=True)
+
+
 class CurrencyTinySerializer(serializers.ModelSerializer):
     logo = serializers.ImageField(read_only=True)
 
