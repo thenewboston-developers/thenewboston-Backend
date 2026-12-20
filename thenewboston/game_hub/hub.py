@@ -25,6 +25,7 @@ from thenewboston.general.guest_games import guest_session
 from thenewboston.hex import services as hex_game
 from thenewboston.mancala import services as mancala
 from thenewboston.reversi import services as reversi
+from thenewboston.texas_holdem.models import PokerTable
 from thenewboston.users.gaming import BOARD_GAMES
 from thenewboston.users.models import User
 
@@ -68,6 +69,9 @@ def _plays(now):
     }
     for row in CasinoBet.objects.values('game').annotate(total=Count('pk'), week=recent):
         plays[row['game']] = {'total': row['total'], 'week': row['week']}
+    poker = PokerTable.objects.filter(hand_number__gt=0).aggregate(total=Count('pk'), week=recent)
+    if poker['total']:
+        plays['texas_holdem'] = poker
     return plays
 
 
@@ -226,6 +230,19 @@ def _your_matches(user, session, now, request):
     for game in BOARD_GAMES:
         if game.key != 'connect_five':
             entries.extend(_board_matches(game, user, session, now, request))
+    for table in PokerTable.mine(user, session).select_related('creator')[:OPEN_PER_GAME]:
+        invitation = table.viewer is None
+        entries.append(
+            _entry(
+                'texas_holdem',
+                table,
+                mode='computer' if table.mode == 'computer' else 'human',
+                needs_response=invitation,
+                opponent=_player(table.creator, request) if invitation else None,
+                status='pending' if invitation or table.status == 'waiting' else 'active',
+                your_turn=not invitation and table.viewer == table.hand.get('turn'),
+            )
+        )
     # What needs the visitor comes first, then the newest
     entries.sort(key=lambda entry: entry['started_at'], reverse=True)
     entries.sort(key=lambda entry: not (entry['needs_response'] or entry['your_turn']))

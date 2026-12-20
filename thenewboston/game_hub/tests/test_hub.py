@@ -280,7 +280,7 @@ def test_a_member_sees_their_open_matches_and_who_they_wait_for(bucky, dmitry, t
     with CaptureQueriesContext(connection) as queries:
         data = read(bucky)
     # One read per game, one for Connect Five invitations and one for the casino: never one per match
-    assert len(statements(queries)) == 10
+    assert len(statements(queries)) == 11
 
     def state(game, match_id):
         row = entry(data, game, match_id)

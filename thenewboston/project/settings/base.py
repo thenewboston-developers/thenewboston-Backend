@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     'thenewboston.saved_items.apps.SavedItemsConfig',
     'thenewboston.slots.apps.SlotsConfig',
     'thenewboston.social.apps.SocialConfig',
+    'thenewboston.texas_holdem',
     'thenewboston.tribes.apps.TribesConfig',
     'thenewboston.users.apps.UsersConfig',
     'thenewboston.video_poker.apps.VideoPokerConfig',
