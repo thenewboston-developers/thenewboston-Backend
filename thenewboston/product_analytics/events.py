@@ -11,11 +11,12 @@ from .models import AnalyticsEvent, GameAnalyticsContext, GameInvitationContext,
 
 logger = logging.getLogger(__name__)
 
-# Model, first player field/side, second player field/side. Reversi selects colors at creation.
+# Model, first player field/side, second player field/side. Chess and Reversi select colors at creation.
 MATCHES = {
     'backgammon': ('BackgammonMatch', 'white', 'white', 'black', 'black'),
     'battleship': ('BattleshipMatch', 'host', 'host', 'guest', 'guest'),
     'checkers': ('CheckersMatch', 'white', 'white', 'black', 'black'),
+    'chess': ('ChessMatch', 'host', None, 'guest', None),
     'connect_five': ('ConnectFiveMatch', 'player_a', 'a', 'player_b', 'b'),
     'dots_and_boxes': ('DotsAndBoxesMatch', 'blue', 'blue', 'red', 'red'),
     'hex': ('HexMatch', 'red', 'red', 'blue', 'blue'),
@@ -105,7 +106,7 @@ def participant_identity(participant):
 
 def participant_sides(game, match):
     _, first_field, first_side, second_field, second_side = MATCHES[game]
-    if game == 'reversi':
+    if first_side is None:
         first_side = match.host_side
         second_side = 'white' if first_side == 'black' else 'black'
     sides = [(first_field, first_side)]

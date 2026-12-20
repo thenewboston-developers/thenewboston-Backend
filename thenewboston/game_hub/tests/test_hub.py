@@ -16,6 +16,7 @@ from thenewboston.backgammon.models import BackgammonMatch
 from thenewboston.battleship.models import BattleshipMatch
 from thenewboston.casino.models import CasinoBet, CasinoCommitment, CasinoFund
 from thenewboston.checkers.models import CheckersMatch
+from thenewboston.chess.models import ChessMatch
 from thenewboston.connect_five.models import ConnectFiveChallenge, ConnectFiveMatch
 from thenewboston.dots_and_boxes.models import DotsAndBoxesMatch
 from thenewboston.game_hub import hub
@@ -33,6 +34,7 @@ BOARD_GAMES = {
     'backgammon',
     'battleship',
     'checkers',
+    'chess',
     'connect_five',
     'dots_and_boxes',
     'hex',
@@ -259,8 +261,9 @@ def test_a_member_sees_their_open_matches_and_who_they_wait_for(bucky, dmitry, t
     computer = match(HexMatch, hex_sides, bucky, active_side='blue')
     my_move = match(CheckersMatch, ('white', 'black'), dmitry, bucky, active_side='black')
     their_move = match(MancalaMatch, ('host', 'guest'), bucky, dmitry, active_side='guest')
-    # In Reversi the member who made the match picks a color: here the invited member plays black and moves
+    # Both hosts chose to play second. The invited player opens as Black in Reversi and White in Chess.
     reversi = match(ReversiMatch, ('host', 'guest'), dmitry, bucky, host_side='white', active_side='black')
+    chess = match(ChessMatch, ('host', 'guest'), dmitry, bucky, host_side='black', active_side='white')
     dots = match(DotsAndBoxesMatch, ('blue', 'red'), bucky, dmitry, active_side='red')
     # A double waits for the member it was offered to, although the other one has the dice
     doubled = match(BackgammonMatch, ('white', 'black'), bucky, dmitry, active_side='black', double_offered_by='black')
@@ -279,8 +282,8 @@ def test_a_member_sees_their_open_matches_and_who_they_wait_for(bucky, dmitry, t
     read()
     with CaptureQueriesContext(connection) as queries:
         data = read(bucky)
-    # One read per game, one for Connect Five invitations and one for the casino: never one per match
-    assert len(statements(queries)) == 11
+    # One per board game plus Connect Five invitations, poker tables and the casino.
+    assert len(statements(queries)) == len(BOARD_GAMES) + 3
 
     def state(game, match_id):
         row = entry(data, game, match_id)
@@ -291,6 +294,7 @@ def test_a_member_sees_their_open_matches_and_who_they_wait_for(bucky, dmitry, t
     assert state('hex', computer.pk) == ('active', True, False, None)
     assert entry(data, 'hex', computer.pk)['mode'] == 'computer'
     assert state('checkers', my_move.pk) == ('active', True, False, 'dmitry')
+    assert state('chess', chess.pk) == ('active', True, False, 'dmitry')
     assert state('mancala', their_move.pk) == ('active', False, False, 'dmitry')
     assert state('reversi', reversi.pk) == ('active', True, False, 'dmitry')
     assert state('dots_and_boxes', dots.pk) == ('active', False, False, 'dmitry')
@@ -301,16 +305,17 @@ def test_a_member_sees_their_open_matches_and_who_they_wait_for(bucky, dmitry, t
     assert state('connect_five', five.pk) == ('active', False, False, 'dmitry')
     assert state('connect_five', five_computer.pk) == ('active', True, False, None)
     assert state('connect_five', received.pk) == ('pending', False, True, 'dmitry')
-    assert len(data['your_matches']) == 14
+    assert len(data['your_matches']) == 15
     # Whatever waits for the member comes before what waits for somebody else
     waiting = [row['needs_response'] or row['your_turn'] for row in data['your_matches']]
     assert waiting == sorted(waiting, reverse=True)
-    assert waiting.count(True) == 9
+    assert waiting.count(True) == 10
 
     theirs = read(dmitry)
     assert entry(theirs, 'hex', invitation.pk)['needs_response'] is False
     assert entry(theirs, 'hex', sent.pk)['needs_response'] is True
     assert entry(theirs, 'checkers', my_move.pk)['your_turn'] is False
+    assert entry(theirs, 'chess', chess.pk)['your_turn'] is False
     assert entry(theirs, 'mancala', their_move.pk)['your_turn'] is True
     assert entry(theirs, 'backgammon', doubled.pk)['your_turn'] is False
     assert entry(theirs, 'battleship', placed.pk)['your_turn'] is True

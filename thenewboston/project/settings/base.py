@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'thenewboston.casino.apps.CasinoConfig',
     'thenewboston.chat_rooms.apps.ChatRoomsConfig',
     'thenewboston.checkers.apps.CheckersConfig',
+    'thenewboston.chess.apps.ChessConfig',
     'thenewboston.connect_five.apps.ConnectFiveConfig',
     'thenewboston.currencies.apps.CurrenciesConfig',
     'thenewboston.direct_messages.apps.DirectMessagesConfig',

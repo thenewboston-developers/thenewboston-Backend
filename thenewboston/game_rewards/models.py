@@ -63,6 +63,7 @@ class GameRewardDecision(CreatedModified):
                 'mancala',
                 'dots_and_boxes',
                 'hex',
+                'chess',
             )
         ],
     )

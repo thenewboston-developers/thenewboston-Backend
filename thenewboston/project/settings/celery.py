@@ -40,6 +40,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'tasks.sweep_checkers_matches',
         'schedule': 10.0,
     },
+    'sweep_chess_matches': {
+        'task': 'tasks.sweep_chess_matches',
+        'schedule': 10.0,
+    },
     'sweep_dots_and_boxes_matches': {
         'task': 'tasks.sweep_dots_and_boxes_matches',
         'schedule': 10.0,
