@@ -1,8 +1,20 @@
 from django.contrib import admin
 
-from .models import Currency, Mint, Whitepaper
+from .models import Currency, FeaturedCurrency, Mint, Whitepaper
 
-admin.site.register(Currency)
+
+@admin.register(Currency)
+class CurrencyAdmin(admin.ModelAdmin):
+    # Lets a featured currency be picked by typing its ticker
+    search_fields = ('ticker',)
+
+
+@admin.register(FeaturedCurrency)
+class FeaturedCurrencyAdmin(admin.ModelAdmin):
+    autocomplete_fields = ('currency',)
+    list_display = ('currency', 'position', 'is_active', 'headline')
+    list_editable = ('position', 'is_active')
+    list_select_related = ('currency',)
 
 
 @admin.register(Mint)

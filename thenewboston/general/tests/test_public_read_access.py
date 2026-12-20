@@ -53,6 +53,7 @@ PUBLIC_READ_URLS = (
     '/api/currencies/{currency.id}',
     '/api/currency-balances?currency={currency.id}',
     '/api/exchange-orders/book?asset_pair={asset_pair.id}',
+    '/api/featured-currencies',
     '/api/followers?following={bucky.id}',
     '/api/mint-chart-data?currency={currency.id}',
     '/api/mints?currency={currency.id}',
