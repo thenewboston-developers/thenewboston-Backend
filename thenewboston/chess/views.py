@@ -1,15 +1,18 @@
 from django.db import transaction
 from django.db.models import Q
-from rest_framework import status
-from rest_framework.decorators import action
+from rest_framework import serializers, status
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from thenewboston.general.guest_games import GameAccess, GuestGameResponseMixin, guest_session
 from thenewboston.general.views.base import CustomGenericViewSet
 
 from .models import ChessMatch
+from .progress import progress_for
+from .puzzles import open_puzzle, play_puzzle
 from .serializers import MatchActionSerializer, MatchCreateSerializer, MatchMoveSerializer, MatchReadSerializer
 from .services import advance_deadlines, create_match, deadline_passed, perform_action
 
@@ -33,7 +36,7 @@ class ChessMatchViewSet(GuestGameResponseMixin, ListModelMixin, RetrieveModelMix
     def get_queryset(self):
         queryset = super().get_queryset()
         if self.action == 'list':
-            queryset = queryset.defer('history', 'moves')
+            queryset = queryset.defer('history', 'moves').prefetch_related('rating_events')
         user = self.request.user
         participants = Q(host_id=user.id) | Q(guest_id=user.id) if user.is_authenticated else Q(pk__in=[])
         if session := guest_session(self.request):
@@ -115,3 +118,34 @@ class ChessMatchViewSet(GuestGameResponseMixin, ListModelMixin, RetrieveModelMix
     @action(detail=True, methods=['post'])
     def rematch(self, request, pk=None):
         return self._perform(request, 'rematch')
+
+
+class OpenPuzzleSerializer(serializers.Serializer):
+    next = serializers.BooleanField(default=False)
+
+
+class PuzzleMoveSerializer(serializers.Serializer):
+    ply = serializers.IntegerField(min_value=0)
+    move = serializers.RegexField(r'^(?:[a-h][1-8][a-h][1-8][qrbn]?|reveal)$', max_length=6, trim_whitespace=False)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def progress(request):
+    return Response(progress_for(request.user), headers={'Cache-Control': 'private, no-store'})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def puzzle(request):
+    serializer = OpenPuzzleSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    return Response(open_puzzle(request.user, guest_session(request), advance=serializer.validated_data['next']))
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def puzzle_move(request, attempt_id):
+    serializer = PuzzleMoveSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    return Response(play_puzzle(request.user, guest_session(request), attempt_id, **serializer.validated_data))

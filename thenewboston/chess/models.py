@@ -99,3 +99,79 @@ class ChessEvent(CreatedModified):
     class Meta:
         ordering = ['version']
         constraints = [models.UniqueConstraint(fields=['match', 'version'], name='chess_event_version')]
+
+
+INITIAL_RATING = 1200
+
+
+class RatingPool(models.TextChoices):
+    BLITZ = 'blitz', 'Blitz'
+    RAPID = 'rapid', 'Rapid'
+    CLASSICAL = 'classical', 'Classical'
+    PUZZLES = 'puzzles', 'Puzzles'
+
+
+class ChessRating(CreatedModified):
+    user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='chess_ratings')
+    pool = models.CharField(max_length=12, choices=RatingPool.choices)
+    rating = models.PositiveIntegerField(default=INITIAL_RATING)
+    peak = models.PositiveIntegerField(default=INITIAL_RATING)
+    games = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'pool'], name='chess_rating_per_pool')]
+
+
+class ChessRatingEvent(CreatedModified):
+    """Append-only record of the first rated result for a player in a match or puzzle."""
+
+    user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='chess_rating_events')
+    pool = models.CharField(max_length=12, choices=RatingPool.choices)
+    match = models.ForeignKey(ChessMatch, on_delete=models.PROTECT, related_name='rating_events', null=True)
+    puzzle_id = models.CharField(max_length=64, null=True)
+    result = models.CharField(max_length=4, choices=[('win', 'Win'), ('draw', 'Draw'), ('loss', 'Loss')])
+    opponent_rating = models.PositiveIntegerField()
+    before = models.PositiveIntegerField()
+    after = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'match'], name='chess_rate_match_once'),
+            models.UniqueConstraint(fields=['user', 'puzzle_id'], name='chess_rate_puzzle_once'),
+            models.CheckConstraint(
+                condition=models.Q(pool=RatingPool.PUZZLES, match__isnull=True, puzzle_id__isnull=False)
+                | models.Q(
+                    pool__in=[RatingPool.BLITZ, RatingPool.RAPID, RatingPool.CLASSICAL],
+                    match__isnull=False,
+                    puzzle_id__isnull=True,
+                ),
+                name='chess_rating_source',
+            ),
+        ]
+        indexes = [models.Index(fields=['user', 'pool', '-id'], name='chess_rating_history')]
+
+    @property
+    def delta(self):
+        return self.after - self.before
+
+
+class ChessPuzzleAttempt(CreatedModified):
+    """The player's current board. Completed ratings live independently in ChessRatingEvent."""
+
+    user = models.OneToOneField('users.User', on_delete=models.CASCADE, related_name='chess_puzzle_attempt', null=True)
+    guest_session = models.OneToOneField('general.GuestGameSession', on_delete=models.CASCADE, null=True)
+    puzzle_id = models.CharField(max_length=64)
+    ply = models.PositiveSmallIntegerField(default=0)
+    status = models.CharField(
+        max_length=8, choices=[('active', 'Active'), ('missed', 'Missed'), ('solved', 'Solved')], default='active'
+    )
+    rated = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(user__isnull=False, guest_session__isnull=True)
+                | models.Q(user__isnull=True, guest_session__isnull=False, rated=False),
+                name='chess_puzzle_owner',
+            ),
+        ]

@@ -4,9 +4,10 @@ from rest_framework import serializers
 
 from thenewboston.general.guest_games import GUEST_PLAYER, guest_session
 
-from .models import ChessMatch
+from .models import INITIAL_RATING, ChessMatch, ChessRating
+from .ratings import match_pool
 from .rules import in_check, legal_moves
-from .services import player_side
+from .services import player_side, side_user_id
 
 
 class MatchCreateSerializer(serializers.Serializer):
@@ -49,6 +50,7 @@ class MatchReadSerializer(serializers.ModelSerializer):
     guest_mode = serializers.SerializerMethodField()
     in_check = serializers.SerializerMethodField()
     legal_moves = serializers.SerializerMethodField()
+    ratings = serializers.SerializerMethodField()
     server_time = serializers.SerializerMethodField()
     white = serializers.SerializerMethodField()
     your_side = serializers.SerializerMethodField()
@@ -62,6 +64,7 @@ class MatchReadSerializer(serializers.ModelSerializer):
             'guest_session_id',
             'difficulty',
             'computer_reward',
+            'ratings',
             'black',
             'white',
             'computer_name',
@@ -125,6 +128,29 @@ class MatchReadSerializer(serializers.ModelSerializer):
 
     def get_legal_moves(self, obj):
         return legal_moves(obj.position) if obj.status == 'active' else []
+
+    def get_ratings(self, obj):
+        if obj.mode != 'human':
+            return None
+        pool = match_pool(obj.time_limit_seconds)
+        if obj.status == 'finished':
+            # Lists prefetch both events. Games completed before ratings launched stay unrated.
+            by_player = {
+                event.user_id: {'rating': event.after, 'delta': event.delta} for event in obj.rating_events.all()
+            }
+            if not by_player:
+                return None
+        elif obj.status in {'active', 'pending'} and self.context.get('detail'):
+            ids = [obj.host_id, obj.guest_id]
+            current = dict(ChessRating.objects.filter(user_id__in=ids, pool=pool).values_list('user_id', 'rating'))
+            by_player = {pk: {'rating': current.get(pk, INITIAL_RATING), 'delta': None} for pk in ids}
+        else:
+            return None
+        return {
+            'pool': pool,
+            'black': by_player[side_user_id(obj, 'black')],
+            'white': by_player[side_user_id(obj, 'white')],
+        }
 
     def get_server_time(self, obj):
         return timezone.now()

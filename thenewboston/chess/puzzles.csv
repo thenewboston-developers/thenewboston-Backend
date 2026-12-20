@@ -1,0 +1,1200 @@
+p0006,1320,Quiet move,6kr/7p/1p2P1p1/8/p2P1Qn1/P3K2P/1P1N1PP1/R5NR w - -,h3g4 g6g5 f4f7
+p0016,970,Knight mate,r1b3kr/pp1p2pp/1qpbpp1n/8/PnP1PP1P/5N2/1P1PN1P1/R1BQKB1R b - -,b4d3
+p0020,1115,Bishop mate,2k5/2p5/1p2p3/p2p1p1p/P6n/7P/4n2N/2b4K b - -,e2g3 h1g1 c1e3
+p0032,1325,Back rank mate,1r1k1b1r/qpp1pppp/8/p2n1bN1/Q2P4/N5P1/PP1B1P1P/R3KB1R w KQ -,g5f7 d8c8 a4e8
+p0033,1255,Discovered attack,b1r1n2k/pr6/n1p1ppQ1/qp1p2p1/3P2P1/PPP1PP2/5NPB/R1K4R w - -,h2c7
+p0037,960,Back rank mate,k7/5R2/8/2NPR3/2P5/1P4PB/1B1PN2P/2K5 w - -,e5e8
+p0042,1015,Knight mate,r4rk1/p4p1p/3Nn1p1/1p1NQ3/1B2P3/3P4/PPPK4/6q1 w - -,d5e7
+p0046,1055,Back rank mate,r3r1k1/8/2p2p1B/np1p3P/p2P4/2P3q1/R5N1/6K1 b - -,e8e1
+p0052,1425,Queen contact mate,1r3rk1/1p2Q3/p3b1p1/2PpNp1p/1P1P1q1P/2BB1NR1/P5P1/1K1R4 w - -,g3g6 g8h8 e7g7
+p0054,1415,Bishop mate,q3rb1r/1k2n3/5pp1/p2Pp2p/P1Q4P/2P2PP1/2P4K/R1BR4 w - -,a1b1 b7a7 c1e3
+p0060,1130,Rook mate,1rk5/p3bp2/3pn1rp/2pbp2N/8/2K1PP1R/q5P1/6Q1 b - -,b8b3
+p0065,1245,Bishop mate,Q2qkbnr/p1p1pppp/6b1/8/1P2pPPP/2P5/3PB3/RNB1K1NR w KQk -,e2b5 c7c6 b5c6
+p0066,1475,Discovered attack,6kr/pp3n1p/n1rp3b/P3ppp1/2p4q/1PPPKP2/1RQBP1PP/5BNR b - -,g5g4 f3f4 h6f4
+p0074,1405,Queen contact mate,Qnkn4/1p6/3P1rp1/7p/2q4P/5p2/8/3K2R1 b - -,f6d6 d1e1 c4e2
+p0075,1120,Back rank mate,1kr5/4r3/1p3p1Q/1P6/4bP1P/4q3/4P2R/4K3 b - -,c8c1
+p0080,1200,Pawn promotion,2k5/8/2p4p/1pP5/1P1b2P1/8/5p2/7K b - -,f2f1q h1h2 d4e5
+p0081,1080,Rook mate,8/p2Q4/6k1/4p1pp/1P2P3/R5P1/4KP2/7q w - -,a3a6
+p0083,1385,Queen contact mate,1k5q/p5r1/2Q2pn1/3p2p1/3P2Pp/3P3P/4B3/6RK w - -,g1b1 g7b7 c6b7
+p0084,915,Bishop mate,r1bqkbnr/1pppp3/p1n2p2/6p1/5P1p/1P1BP3/P1PP1KPP/RNBQ2NR w kq -,d3g6
+p0086,1205,Queen contact mate,r1kb4/1pp5/3p2pr/pP1P1p2/N1P1nP1p/P6B/6PP/3q1RKR b - -,d1d4 f1f2 d4f2
+p0087,1155,Back rank mate,6k1/3r4/1pR3K1/p7/n5PP/6BN/3P3R/8 w - -,c6c8 d7d8 c8d8
+p0090,1380,Bishop mate,r7/1R6/5kpp/p1b5/b1B1P2P/8/3K4/2n3r1 b - -,g1d1 d2c3 c5d4
+p0093,1135,Knight mate,r1bq3r/5Q2/ppkb4/2pp3p/5P2/1P4PP/P1N1P3/2R3KR w - -,c2d4
+p0096,1305,Queen contact mate,2b3r1/3pb3/6pp/8/P1Q2qP1/2Bp1k1P/3P4/1N4KR w - -,c4d3 f4e3 d3e3
+p0097,1570,Discovered attack,2r4k/1pp5/6Q1/p2P4/2BP3P/N1N3P1/4K3/8 w - -,g6h6 h8g8 d5d6
+p0101,1075,Rook mate,4kb2/3nnppr/1qp1p3/3p3p/2rP1P2/4P1PB/3BN2P/K2R2Q1 b - -,c4a4
+p0107,900,Bishop mate,r4r1k/p1nb1p1p/qp2p1nN/3p2B1/1P1P4/2P5/P3P1P1/RN2QBK1 w - -,g5f6
+p0111,1405,Queen sacrifice,1r2k3/1q2b2r/2np1pp1/p3pb1p/P1P4P/Q4Pn1/B2P1R2/2KR2N1 b - -,b7b1 a2b1 b8b1
+p0117,975,Bishop mate,rnb4Q/ppqkb3/2pp4/4p2p/2P4P/1P3PP1/P2P1P2/1RB1KBR1 w - -,f1h3
+p0118,1075,Back rank mate,1nb1r1k1/1p1p4/r1p2p1p/p1Q5/2R3P1/NR3P2/2Pq3P/6K1 b - -,e8e1
+p0121,1030,Back rank mate,1k1B1b2/1p4pr/4p3/8/P1qP4/8/1R6/1K6 b - -,h7h1
+p0124,1245,Queen mate,2k1nQ2/3rp3/qpp5/p2p2p1/P2P1B2/1PN2NP1/R1P1PP1P/2K2B1R w - -,f8e8 d7d8 e8c6
+p0129,940,Back rank mate,2k1r1nr/p5q1/b1Pb1pp1/1ppN4/6NP/P1Pp1P2/1P1B2B1/1R1QR1K1 w - -,e1e8
+p0131,1420,Queen contact mate,6Q1/4k3/B1p4N/2PpP1Pb/3P4/2R4P/5K2/8 w - -,h6f5 e7d7 g8c8
+p0132,1205,Queen contact mate,7k/8/3Q1P2/B1pP3P/P1P1p3/1r6/8/2K5 w - -,d6f8 h8h7 f8g7
+p0140,1455,Back rank mate,6k1/6br/r1p3bp/2Q3p1/8/5P1P/3q3R/6K1 b - -,a6a1 c5c1 a1c1
+p0143,1100,Bishop mate,5k2/8/np4Q1/p6p/2P2B1P/6P1/5P2/7K w - -,f4d6
+p0147,1380,Back rank mate,1b4k1/1r6/6p1/7p/2P1P1q1/Q7/5P2/5K2 b - -,b7b1 a3c1 b1c1
+p0148,1455,Queen contact mate,1kn2b1r/8/6qp/3p4/p7/P1P1P1P1/1B3r2/R2K1BR1 b - -,g6c2 d1e1 c2d2
+p0154,1475,Bishop mate,3n4/1k6/3bp1bp/pp3p1p/1p3PnP/7q/4R3/1R4K1 b - -,d6c5 e2f2 c5f2
+p0157,1595,Discovered attack,7Q/rp2k3/n2pB3/2p3b1/q1P2p1p/PN3P2/2R3P1/3KR3 w - -,e6g4 e7f7 g4h5
+p0169,1125,Bishop mate,4bk1b/r7/1pp5/p6p/P1PPK2P/1P4q1/2QR2PN/8 b - -,e8g6
+p0172,1325,Bishop mate,bb4k1/4n3/p1pp4/8/1P2P3/2KR1p2/6qr/3R4 b - -,g2c2 c3d4 b8a7
+p0177,1710,Quiet move,8/7k/1p3Q2/6r1/6P1/8/K4P2/1R4R1 w - -,f6g5 b6b5 g1h1
+p0180,855,Bishop mate,rnb2rk1/pp1pbpp1/q1p1p2p/4N2n/P1P2PP1/1P5P/3PP3/RNBQKB1R b KQ -,e7h4
+p0184,995,Smothered mate,r1b2rk1/ppppq1pp/5n2/5p2/P1Pn4/1P4P1/R2BPP1P/3QKB1R b K -,d4f3
+p0185,1090,Back rank mate,2kr1bnr/5Qpp/R7/1p2p3/1P2P1b1/2P5/3P4/4KB2 w - -,a6a8
+p0189,1735,Quiet move,1k6/8/1pQ5/pPp5/P1N5/R2P1NP1/4P1KP/7R w - -,c4d6 c5c4 c6b7
+p0191,1405,Queen contact mate,rnbbr3/1p1p2qp/p2k1p1n/6p1/P1Q1P1P1/1PB2P1N/3NP1BP/4RK1R w - -,c3b4 d6e5 c4d5
+p0195,1485,Discovered attack,2k5/r2r4/2pbp1pP/4n1B1/p2pP2P/3P4/PPP3PK/2R2NR1 b - -,e5g4 h2h3 g4f2
+p0196,1555,Discovered attack,2k5/8/1p6/3pp1q1/b3pnP1/2P1K3/5N1r/N1R5 b - -,f4d3 e3e2 h2f2
+p0199,1545,Discovered attack,2k2r1r/8/p1P1p1K1/5p2/2pP2P1/7p/2q5/7R b - -,f5g4 g6g5 c2f5
+p0202,1245,Bishop mate,2q2k2/r2p4/Pp5b/2p2p1B/Q1P1b2p/N6P/P5r1/K3B3 b - -,h6g7 e1c3 g7c3
+p0208,1265,Back rank mate,2b3k1/7r/p7/1pPp1pP1/1n1P4/4PBPr/1Pq1N1K1/R1B3R1 b - -,h3h2 g2f1 c2d1
+p0210,1425,Rook mate,R7/6k1/2p4p/3p4/1K6/2P5/4q3/5r2 b - -,e2b5 b4a3 f1a1
+p0217,920,Bishop mate,3rqb2/3pn2r/p1pkp1pp/Pp6/1P1B1PP1/2PPP2N/6B1/R2QK2N w Q -,d4e5
+p0219,1350,Bishop mate,r4b1r/p1Q4p/1p2p3/q2p1pp1/3P2k1/4P1P1/PKP2P1P/R4BNb w - -,f1e2 h1f3 e2f3
+p0223,1090,Back rank mate,k7/4Q3/1p6/p2RP3/P7/8/1PnN2PP/3R1K2 w - -,d5d8
+p0225,1085,Rook mate,1rb2Qnn/2pk4/p5r1/B2P2p1/4Pp1p/3P3P/5P2/R1R2BK1 w - -,c1c7
+p0229,905,Smothered mate,r1bqkb1r/ppppnp2/2n3p1/4p1Np/4N3/6P1/PPPPPP1P/R1BQKB1R w KQkq -,e4f6
+p0234,1455,Back rank mate,3qr3/p2k1p1r/4b1p1/b1Q1B2p/p3PP1P/6P1/P1P4R/1RK5 w - -,c5d6 d7c8 b1b8
+p0236,1015,Knight mate,3rk1r1/p1pq1p2/1p4p1/4P2p/P1BPNNbP/BPP5/1R5R/6K1 w - -,e4f6
+p0237,1225,Back rank mate,k2n4/4r3/7p/1bP5/1p1b2P1/7B/7P/1N5K b - -,b5c6 h3g2 e7e1
+p0240,1000,Rook mate,2br1q1k/7p/1p1p2P1/r3p1N1/P1B1P1P1/1P3PK1/R7/Q6R w - -,h1h7
+p0244,1435,Queen contact mate,2kn1b1r/1bn2pp1/4p3/3p3p/q7/2PKPP1P/PP1BN1P1/1R1N1R2 b - -,b7a6 c3c4 a4c4
+p0248,1420,Bishop mate,rn1q1r2/p1pkb3/6Qp/3p4/2N5/P3P1PP/4BP2/n1BK3b w - -,e2g4 f8f5 g4f5
+p0254,945,Bishop mate,3rbb1r/1ppkp3/p1n4n/P3PpNp/8/2P2PB1/BPP4P/2R2K1R w - -,a2e6
+p0258,1100,Knight mate,2k3nr/ppp1p1b1/6pp/2nr1p2/3P1P2/2P4B/1Pq1N2P/2B1KR2 b - -,c5d3
+p0261,1330,Queen contact mate,r6q/1ppb1p2/p2kp1pr/n2p3p/3P3P/P1P1P1PB/P2NP3/1QK3RR w - -,b1b4 c7c5 b4c5
+p0267,1235,Queen contact mate,6k1/8/1pN4K/p5N1/P1P2rbp/1P1R4/3R3P/1Q6 w - -,d3d8 f4f8 b1h7
+p0285,1135,Knight mate,4kb1r/4pp2/rpn2n1p/pNppqP1b/P6P/RP1KP3/2PP2B1/2B3R1 b k -,c6b4
+p0305,1095,Bishop mate,3k1bn1/4p1pr/2Q2p2/7p/p3PP1P/PpB4q/3PR3/RN4K1 w - -,c3a5
+p0313,1000,Queen contact mate,1rk4r/1p6/7p/p6B/Pb1P1N2/4P1R1/1P5q/1RNK4 b - -,h2d2
+p0320,1350,Knight sacrifice,1n1qkb1Q/2rppp1p/1p6/1P4p1/4nP2/6P1/PP2P2P/RKB2BNb b - -,e4d2 c1d2 h1e4
+p0336,975,Bishop mate,4n1k1/3n4/6p1/1B1p1bPp/5P1R/BP2b1P1/2r5/7K b - -,f5e4
+p0341,1230,Rook mate,rk6/5pbr/5ppp/3p4/3P1PPP/2R3N1/5RK1/8 w - -,f2b2 b8a7 c3a3
+p0342,1365,Bishop mate,2k4r/1p1bppbp/p2r1np1/2q5/P1P2P1P/1P6/1QR3P1/1NB2K1R b - -,d6d1 f1e2 d7g4
+p0345,1150,Back rank mate,1r1n1rk1/2R2pp1/Qp1n4/p3p2p/q3P3/P2P1P2/RP4BP/7K b - -,a4d1 g2f1 d1f1
+p0355,1380,Queen contact mate,1k2rb2/4p1p1/1pQ2pb1/1Nn5/p1P2PP1/8/8/3KN3 w - -,c6c7 b8a8 c7a7
+p0356,1305,Rook mate,7R/1r2p3/2kb4/B7/N1P4P/3B2P1/P1N2P2/6K1 w - -,c2d4 c6d7 h8d8
+p0359,1185,Pawn promotion,r4k2/pp2n3/3p4/8/P1P3Q1/1P1NbP2/1Kp1r3/5R2 b - -,c2c1q
+p0361,1035,Rook mate,2r3k1/2p2r2/2N1p1q1/B2p1p2/P2P4/R3PP1K/2PN4/3Q4 b - -,f7h7
+p0363,1325,Rook mate,7r/1p3k1p/6p1/5b2/7P/1r4b1/4P3/2KR4 b - -,h8c8 c1d2 c8c2
+p0365,1280,Discovered attack,Q6n/pp1bk3/7r/b3pppp/P4P2/N1p1q1PN/R3P2P/4KB1R b K -,c3c2
+p0367,925,Knight mate,N3k2r/p3p1bp/1p3qpn/3Q1p2/2Pn2bP/4P1P1/PP1N1P2/1RB1KB1R b K -,d4c2
+p0371,1370,Knight mate,6k1/8/1Q1np2b/4nppp/7P/3q1bP1/7R/6K1 b - -,d3d1 g1f2 e5g4
+p0374,1205,Queen contact mate,r2qkbnr/1p2pp1p/3p2p1/p1p5/3PP3/N6Q/PP1P1PPP/R1B1KBR1 w Qkq -,f1b5 d8d7 h3d7
+p0377,1070,Knight mate,5bk1/rpp3qr/p3b3/4n2p/2P4P/P1N5/1P5K/R1B2B1R b - -,e5f3
+p0378,1210,Back rank mate,2b3k1/2q5/8/1p6/1P1nP2R/3P4/P5P1/1K3B2 b - -,c7c2 b1a1 c2c1
+p0381,1145,Knight mate,r1b1kbnr/1p1npppp/8/p1pp2NQ/Pq6/N3PP2/1PPP2PP/R1BBK1R1 w Qkq -,h5f7 e8d8 g5e6
+p0384,1295,Discovered attack,2Q5/8/7p/1P1P4/3R2P1/1p3P1k/1P1P4/1NB2RK1 w - -,g4g5 h3g3 c8g4
+p0388,1140,Bishop mate,1n6/8/p2PpB2/1p1p2N1/k4P1P/3BP1P1/1P1Q3R/4K3 w - -,d3c2
+p0394,910,Smothered mate,rnbqkb2/pp1pnppr/8/2p1p2p/4N3/2P3P1/PPQPPP1P/R1B1KBNR w KQq -,e4d6
+p0401,1405,Back rank mate,2k5/1pp5/8/Pp3P2/1PP1rP2/B4R2/3q4/1K6 b - -,e4e1 a3c1 e1c1
+p0408,1340,Bishop mate,4r3/b1npnq2/5pp1/ppp1p3/P3P2k/2KP1Q1N/1PPB1PBP/4R1R1 w - -,f3g3 h4h5 g2f3
+p0411,1005,Rook mate,3Q3r/kp6/3p3b/2pP2pp/2P5/1K4P1/4NPBP/7R w - -,h1a1
+p0416,1540,Pawn sacrifice,1r5r/7p/7k/1p2Q3/p2P1NPq/b1P4P/P4P2/1K4RR w - -,g4g5 h4g5 e5g5
+p0422,930,Queen contact mate,rnbk1b2/p4p1r/1p2pn2/1P2N3/P1PNPp2/8/q6P/1R1QRB1K b - -,a2h2
+p0423,1230,Rook mate,8/6pr/1b5k/p3N3/r6P/2p4K/4B3/3R4 w - -,d1d6 g7g6 d6g6
+p0428,1435,Back rank mate,6k1/4Q3/8/5P2/R2P2K1/P7/1r6/R7 w - -,a4a8 b2b8 a8b8
+p0429,1050,Back rank mate,6k1/3Q3q/8/3p1p1p/P2P2p1/4P1P1/1RP5/2K5 w - -,b2b8
+p0436,1425,Queen contact mate,6r1/1nk4p/4p1pP/3p1p2/8/p2K4/5q2/8 b - -,b7c5 d3c3 f2b2
+p0449,925,Back rank mate,6k1/8/4r1p1/1PB4p/p4nn1/P1b5/8/5K2 b - -,e6e1
+p0475,1300,Queen contact mate,1Q6/4pr1q/4Nn1k/r2p4/P6P/R4PP1/1P2P3/3K3R w - -,b8f4 h6g6 f4g5
+p0477,1165,Knight mate,r4rk1/pp2b1p1/n1ppbp1p/7P/6n1/2PP1NN1/1q2P1B1/2RKQ2R b - -,g4e3
+p0478,1340,Bishop mate,rn1k1b1r/pp1b1pp1/5p1p/3p4/1p6/3P1N1P/P1PNB2q/R1BQK3 b Q -,h2g3 e1f1 d7h3
+p0480,1170,Bishop mate,r1b1qb2/pppnpp1r/1k1p1n1p/8/PP2PP1p/2NBKR2/2PP2P1/R1BQN3 w - -,a4a5 b6c6 d3b5
+p0484,1195,Bishop mate,2r4k/2rpB3/2b4p/p3pp1P/2P5/P2B4/5K2/6R1 w - -,e7f6 h8h7 d3f5
+p0487,925,Bishop mate,2rqk3/1Q1ppp1r/2p3pp/8/2Pb1P2/PP5P/N3P1b1/RKB2nN1 b - -,g2e4
+p0489,1010,Rook mate,6k1/2q5/3bppn1/7p/2rpP2P/3N1PP1/5KQ1/1r6 b - -,c4c2
+p0492,1125,Queen contact mate,3q3r/7k/2bp1p2/2p1p3/p1N1P2P/P1PP2R1/5PQ1/6K1 w - -,g3g7 h7h6 g2g6
+p0495,1140,Knight mate,r2k1br1/4pp2/2Q2n2/p1Np2pp/P4PqP/2N1P3/2P5/2K1R1BR w - -,c5b7
+p0498,1560,Discovered attack,1r4k1/p1p5/np3rb1/3P1p1p/3P4/q6P/P7/RK2R3 b - -,f5f4 e1e4 g6e4
+p0499,1100,Bishop mate,1Q2r3/3kp1br/p1qp1p2/P4Pp1/6Pp/1B5P/RB3N2/6K1 w - -,b3e6
+p0502,920,Smothered mate,r2qkb2/p2bnr2/2npp3/pN5p/2PP1Pp1/1P6/1Q1PBP1P/R1B2R1K w q -,b5d6
+p0515,1135,Knight mate,r1b4r/p5k1/2Q3p1/1pNn1p1p/5P1P/3P3N/1q1p2PR/3K1B2 b - -,d5c3
+p0518,1085,Back rank mate,3k4/1Q6/3b2pr/1p3p1p/p2r1PbP/6P1/2R2R1K/2B3N1 w - -,c2c8
+p0521,1400,Bishop mate,7k/8/8/1R1N1Qp1/rPB4p/4PP1P/6P1/2K4R w - -,f5f8 h8h7 c4d3
+p0522,910,Bishop mate,k1N5/5p2/8/p1p2Bp1/P5P1/8/1P1KN2B/8 w - -,f5e4
+p0524,1165,Queen mate,r1bqkbn1/1ppp2p1/2n4r/7p/p3pN2/P1P4P/RP1PP1P1/2BQKB1R b Kq -,d8h4 g2g3 h4g3
+p0527,1040,Knight mate,2b3q1/rp1p3k/n5pn/p3Q3/P1P4p/1P3PPN/3KP1RP/3R1B2 w - -,h3g5
+p0532,1375,Bishop mate,2k1n1r1/1p6/2p5/p6K/Pr4pP/1p6/1P2Bbq1/Q2R4 b - -,e8f6 h5h6 f2e3
+p0534,1145,Queen mate,rn1qkbnr/pppbp1p1/7p/3p1p2/5P2/PPN1P2P/2PP2P1/R1BQKBNR w KQkq -,d1h5 g7g6 h5g6
+p0541,1385,Queen contact mate,Q3q3/1rkn4/8/pPpP1N1P/P5r1/1Pb1P3/8/3K1R1R w - -,d5d6 c7b6 a8a6
+p0549,1095,Rook mate,r1r5/5k2/p1p5/3p1p2/NP1b2q1/B2N4/2P1P2K/5R2 b - -,c8h8
+p0553,1425,Queen contact mate,Q7/4kpr1/8/p4Pp1/P1P3B1/1r6/6K1/b3q3 b - -,b3g3 g2h2 e1g1
+p0556,1400,Back rank mate,3k4/p6R/np1r4/2p1n2p/P2pP3/1P1Pq3/1RP1B3/3QK3 b - -,e5f3 e1f1 e3g1
+p0558,1085,Rook mate,r4k2/1b6/npp3q1/p4r2/P7/1P6/2P2P2/1Q5K b - -,f5h5
+p0562,1255,Queen mate,B4br1/p1ppq1pk/1p6/4Np1p/1P1P3P/2P3Q1/P3P3/R1BK2R1 w - -,g3g6 h7h8 g6h5
+p0565,1285,Discovered attack,7b/5r2/1P3npk/p6p/Pp1Pp2P/6R1/b3BKP1/2q3N1 b - -,f6g4
+p0566,1235,Bishop mate,2n5/pp5k/4P2p/4p3/b7/N3pr2/1n2K2b/8 b - -,a4d1 e2e1 h2g3
+p0568,920,Back rank mate,7k/1R6/8/p1P4p/P2PP2b/2N2R2/4N1P1/5BK1 w - -,f3f8
+p0570,1490,Bishop mate,6k1/6r1/1p1nbp1p/6p1/6P1/3q3P/8/6K1 b - -,d3g3 g1h1 e6d5
+p0573,845,Back rank mate,3r2k1/4bp2/7R/3pB3/b6P/4P3/6r1/4K3 w - -,h6h8
+p0579,1225,Knight mate,2k3n1/1q3rbr/1p2pp2/p1p1p1pp/Q1P1PP2/P1N3PP/R2PN3/2K2B1R w - -,a4e8 c8c7 c3b5
+p0592,865,Bishop mate,rnb1k1nr/pp1p2pp/1qp2p2/2b1p3/4P2P/2N2P2/PPPPN1P1/R1BQKB1R b KQkq -,c5f2
+p0604,1075,Knight mate,r4Q2/pp1b1p1k/n2pp1p1/5n1p/3P4/2P4N/P1P1PPPP/2KR1B1R w - -,h3g5
+p0605,1090,Bishop mate,r1b2n1q/1nr3k1/1p2Qp1b/2p3p1/p1P3P1/P2B4/1BNP1P2/R1NR2K1 w - -,b2f6
+p0606,1160,Knight mate,4k1r1/5p2/7p/p2n2p1/3p1bP1/5P1P/6K1/4q3 b - -,d5e3
+p0607,1450,Queen contact mate,6r1/3n2k1/1p1Bb3/pP1p1p2/P6Q/2P2P2/1R6/2KB4 w - -,b2g2 g7f7 h4e7
+p0609,1400,Pawn mate,n1bq1b1r/pr1kp3/1p2p3/3pn1pp/3P4/P3PPP1/RBQPB2P/R5K1 w - -,e2b5 d7d6 d4e5
+p0617,1265,Queen contact mate,1kb2b2/3p2r1/1p6/2p3pP/8/1P5q/PQ1P3N/R5RK b - -,c8b7 g1g2 h3g2
+p0618,1435,Pawn mate,3r1b1r/pp1k1p1p/2p2n2/4pb2/P1QPpP2/2N1B3/2P4q/1R1B1KN1 w - -,b1b7 d7d6 d4e5
+p0628,1235,Discovered attack,5k2/7p/P4p2/4pP2/Pp1nB1Pn/7P/8/2r1b1K1 b - -,e1g3
+p0633,1470,Discovered attack,2r3k1/2n5/pp1p2p1/4p3/bPP1pbp1/8/R3KP2/1r6 b - -,a4d1 e2e1 d1f3
+p0636,1425,Queen mate,b7/7k/4B3/3pQ1P1/r7/PNP1PP2/1P6/2RNK1R1 w - -,g5g6 h7h6 e5h8
+p0640,1090,Back rank mate,2k2b1r/3p1pp1/1Q5p/4pr2/R7/7N/PPP2P1P/2K5 w - -,a4a8
+p0647,1245,Back rank mate,4kbB1/r2bp1p1/5p2/1Qp1n3/4q1n1/P1P1P3/3P1P1P/R1B1NRK1 w - -,b5b8 d7c8 b8c8
+p0660,1005,Knight mate,r2k1r2/ppp5/1q6/3ppbpp/BP2n2n/BQPP4/P5PN/RN5K b - -,e4g3
+p0662,1130,Bishop mate,1Q4r1/5ppq/B1k5/2bp1n2/Pp2p3/1P6/RB1P1PPP/5RK1 w - -,a6b5
+p0663,890,Back rank mate,2b4k/1p1n4/3rp2B/1Pp1p3/2P1B2P/8/r7/6K1 b - -,d6d1
+p0664,1415,Rook mate,r7/p7/1p6/3n4/b4P2/7R/1k1B4/5QKB w - -,f1c1 b2a2 h3a3
+p0668,1410,Queen contact mate,Q7/2k5/1b6/8/1pPpP3/1P1P1P2/5N1P/4K1R1 w - -,g1g7 c7d6 a8d5
+p0671,1120,Bishop mate,r2q1b2/3pk3/np1n4/p1p1N1pQ/P3b1P1/8/BPP1NP1P/R1B2RK1 w - -,c1g5
+p0673,1040,Back rank mate,2k3B1/8/rp1Qp3/2p4p/3p3P/1p2p3/4q3/7K b - -,a6a1
+p0675,1495,Knight mate,6nr/rp2pk1p/4b2b/p1n1P1p1/8/8/6q1/3K4 b - -,e6b3 d1e1 c5d3
+p0676,1250,Rook mate,1k3r2/4Rpb1/7p/N4B1P/P7/5NP1/2P2P2/6K1 w - -,a5c6 b8a8 e7a7
+p0679,1015,Rook mate,4R3/1k6/p7/B2P2N1/P1p3B1/1P1P4/5R2/5K2 w - -,f2f7
+p0682,1425,Queen contact mate,r1k4r/4Q3/6p1/pppP1p1p/4NpbP/b7/P2N2B1/R5K1 w - -,e4d6 c8b8 e7b7
+p0691,1555,Pawn sacrifice,2r1r3/p1pn3k/2N1p3/1P4P1/PBP1NK2/3B3q/1b6/8 b - -,e6e5 c6e5 b2e5
+p0694,1525,Queen contact mate,r7/pp1p1r1p/1k2n2P/8/8/q5p1/2K5/8 b - -,f7f2 c2b1 a3b2
+p0700,1565,Bishop sacrifice,2k2bn1/r3pR2/pp6/2p3pr/8/1N1PN1qb/PPPQP1B1/4RK2 b - -,h3g2 e3g2 h5h1
+p0712,900,Bishop mate,5knr/p6p/b7/3pbp2/nP5P/2P1P3/P2N1PP1/RKB3R1 b - -,a6d3
+p0714,1470,Queen contact mate,1r5r/2k1bR2/1p4R1/8/Q2P3P/2PN2P1/PP5q/2K5 w - -,f7e7 c7d8 a4d7
+p0715,1030,Pawn mate,1n3bnr/r1q1pbpp/1pp2pk1/p7/3N3P/2B4R/1PP1PP2/1RQ1KB2 w - -,h4h5
+p0721,1500,Discovered attack,7Q/1r6/5p1p/3Pp2k/n1P1P2P/4PK2/P2RB3/2N3R1 w - -,f3f2 h5h4 h8h6
+p0738,1080,Bishop mate,r1b1kbr1/p2n1p1p/2pp1Qp1/q3p3/1p2P2P/1B6/PPPPNPP1/RNB1R1K1 w q -,b3f7
+p0739,1340,Queen contact mate,r1b1kb2/pp2p2r/2p2np1/3pnp1p/8/P1K2P2/1PPBP1P1/RQN2Bq1 b q -,g1c5 c3b3 c5c4
+p0741,1270,Knight mate,7k/1p1N4/p1p5/Q1P4b/2B2B2/P6P/8/6KR w - -,a5c3 h8h7 d7f8
+p0742,1030,Back rank mate,r1bk1bn1/pp3Rpr/n2p4/2pNp1qp/Q7/2P5/PP1PPPP1/1RB1KBN1 w - -,f7f8
+p0744,1455,Rook mate,Q7/6k1/5np1/4R3/1B1p3p/P2q4/5PKP/7R w - -,a8f8 g7h7 e5e7
+p0767,1050,Bishop mate,5k2/r3bb2/p4ppp/2pp4/5KPP/2r4R/3R1N2/2n5 b - -,e7d6
+p0771,1430,Queen contact mate,1n1Q4/r4kbp/bp6/p3P3/P2P4/1PN1P1PN/2P3BP/2K3RR w - -,g2d5 f7g6 d8g5
+p0773,895,Back rank mate,q3k3/3r4/ppprpppB/2p1b2p/2P1P2P/1P4PN/2N2P2/2K5 b - -,d6d1
+p0782,1220,Bishop mate,rnbqkb1r/1pppp3/p4ppn/7Q/8/2PBP2P/PP1P1PP1/RNB1K1NR w KQkq -,d3g6 h6f7 g6f7
+p0784,915,Knight mate,r1bqkbnr/pppp1ppp/4p3/2n5/4PP2/2P5/PP1PN1PP/RNBQKB1R b KQkq -,c5d3
+p0790,1305,Queen contact mate,2b5/3r1p2/1p1p1P1k/p1p2Q1B/3pP3/3P2R1/nq6/6NK w - -,f5g5 h6h7 g5g7
+p0794,925,Bishop mate,rq3rk1/1bpppp1p/ppn2np1/8/PP3b1P/2N2N2/1BPPP1P1/R2QKB1R b K -,f4g3
+p0798,1405,Bishop mate,2k1r1n1/2p1p1br/2p1b1pp/p3Pp2/5P1P/NPP3P1/PB3q2/RQR4K b - -,e6d5 b1e4 d5e4
+p0801,1400,Queen contact mate,6k1/4n2r/bp2p1pp/p3N3/P2PpK2/1P6/R1P5/B5q1 b - -,e7d5 f4e4 g1e3
+p0807,1025,Bishop mate,4nkr1/7R/1pqpb3/p3p1B1/P1P5/1P1P4/4QPP1/R3KB2 w - -,g5e7
+p0826,1115,Bishop mate,1k3rn1/p3p1b1/1pQpbp1r/2p5/P1P5/BP1Pq1P1/N5KP/R6R b - -,e6h3
+p0833,1060,Back rank mate,2k5/2p5/5pp1/1p1Qp1P1/1b1nP3/1P3P1P/2P1P3/R1K2B1R w - -,a1a8
+p0834,1135,Bishop mate,5k2/4b3/6Q1/3P4/P1P1PB2/1PN3P1/8/1K2R3 w - -,f4h6
+p0837,1375,Bishop mate,2k5/8/1Q6/pP6/P1p1pP2/2P2bP1/2P1N2P/2K2B2 w - -,f1h3 f3g4 h3g4
+p0839,1555,Queen contact mate,1r6/r5k1/pp4n1/3B4/1P1N1bb1/N7/Pq6/6K1 b - -,f4e3 g1f1 b2f2
+p0840,995,Knight mate,3k1br1/3p2pp/4pn2/ppp1qp2/3n4/P1NP2PN/RPP1PP2/3QKB1b b - -,d4f3
+p0847,895,Bishop mate,1rb4r/1pkpp1bp/2pq1p2/N3n1p1/N3P3/3PB1PP/PP2QPBR/2K3R1 w - -,e3b6
+p0850,1505,Rook sacrifice,2kr1b2/p2n1p1R/1pp1b3/3p4/P2P4/1PP1Pq2/1RQK1n2/5r2 b - -,f1d1 c2d1 f3d1
+p0853,1085,Bishop mate,rr4k1/p1pbq1p1/P3p3/7p/2KPppnP/1PQ5/P2N2P1/R1B2B1R b - -,d7b5
+p0864,1010,Bishop mate,8/6r1/2BP2kp/1N4p1/p5P1/7P/2P3K1/2Q2R2 w - -,c6e4
+p0867,960,Bishop mate,3qkb1r/r1ppp1p1/2n2n1p/pp3B2/4PP1P/1QPP2P1/P4N2/RNB1K3 w Q -,f5g6
+p0869,1475,Queen contact mate,2B3kr/7q/5Q1b/2B1p1pp/7P/N2P1NPR/Pr3P2/R5K1 w - -,c8e6 h7f7 f6f7
+p0870,1355,Queen mate,r1b1r1k1/1ppp1ppp/2n2q2/p1b1n3/P3P2P/1PNB4/R1PP1PP1/2BQR1K1 b - -,f6f2 g1h1 f2h4
+p0873,1250,Back rank mate,7b/k7/5p2/pn2p1r1/bppn3p/8/7K/8 b - -,d4f3 h2h1 g5g1
+p0874,1470,Bishop mate,2b3k1/8/p2p1p2/P1p1p3/B1PnP3/P2P1P2/3q4/2R1R1K1 b - -,d4f3 g1f1 c8h3
+p0879,1020,Knight mate,2B3kr/2p2q2/pnn3p1/1p1pP1Pp/3Pb2P/2P1K1R1/PP1BP3/R1Q5 b - -,b6c4
+p0885,1110,Back rank mate,2r1k3/p5Q1/npbpq3/2p3p1/2n1P2b/P1N4P/RPN3PB/2K2R2 w - -,f1f8
+p0888,1285,Rook sacrifice,1k6/r1b5/rp6/p1p5/P1P5/1P6/3R2B1/1K1QN1q1 w - -,d2d8 c7d8 d1d8
+p0891,1405,Queen contact mate,4Q3/r1k2B2/5B2/2KP1p2/5P1p/4P2P/2b3N1/8 w - -,f6e5 c7b7 e8c6
+p0894,1230,Discovered attack,5b2/3nk1rp/3p4/1R1Qp1nq/4P3/5PK1/8/3B4 b - -,g5e4
+p0895,865,Rook mate,3r1br1/7R/kp1p3p/p1pPp1p1/P1q5/5n2/1R6/1Q5K w - -,b2b6
+p0900,1150,Back rank mate,8/4Q3/q4pr1/k1p1p3/4P3/3N1P1P/1P3P1R/5K2 b - -,a6d3 f1e1 g6g1
+p0910,880,Bishop mate,r2q1rk1/2ppbp1p/p1n1p3/1p5p/3P1P2/4P3/PPPNB1bN/R1BQK3 b Q -,e7h4
+p0916,1635,Discovered attack,3r2r1/1pp2p2/p1k1b1p1/Pn2P3/1B2N1pb/4Q3/1PP1N1B1/1RK5 w - -,e4f6 d8d5 e3c5
+p0933,1440,Queen mate,3r2k1/np1b2n1/1r1N3Q/2p5/Pp3pq1/8/1PBN3P/1RB2R1K w - -,c2h7 g8f8 h6f6
+p0934,1220,Rook mate,5r1k/1b2p3/p1p5/1p1p1P2/1P1N4/P1q5/3R4/2B2KR1 w - -,d2h2 c3h3 h2h3
+p0937,1140,Knight mate,4qb2/2Bp3Q/rpn1kp1p/p7/6P1/P5PN/NPP1P2P/2KR1B1b w - -,h3f4
+p0943,1405,Rook mate,rn4k1/2p2r2/1p1pb1p1/p4p2/P2PpP2/2P1P1q1/1N2B3/3R1R1K b - -,f7h7 e2h5 h7h5
+p0948,785,Rook mate,8/1B2k2N/1BP5/8/6P1/r1n5/P6P/K5R1 b - -,a3a2
+p0949,1120,Bishop mate,1r4kb/1ppb4/6p1/p2pp1P1/8/3P2qP/4B3/n4K2 b - -,d7h3
+p0965,1090,Bishop mate,2Q2b2/4pb2/1k3prn/p6p/Pp2KPp1/1P4P1/N1P4P/R1B5 w - -,c1e3
+p0967,1105,Bishop mate,3r3k/2R5/4Qnpp/n4p2/1b1B3P/5B2/PP2PP2/RN4K1 w - -,d4f6
+p0969,1645,Discovered attack,r4br1/2p1pbpp/p1np1pk1/1p1n4/PP5P/1KP1q3/1R2P1PR/4NB2 b - -,d5c3 b3a3 c3b1
+p0975,1160,Rook mate,8/1n2N3/1k1p2r1/3P3p/1K3p2/2R5/1B6/7r w - -,e7c8 b6a6 c3c6
+p0976,910,Pawn mate,r4knr/pbp2q2/p5p1/3pp3/1P3p1p/NPKP1P2/1BPQPNPP/5B1R b - -,d5d4
+p0984,1115,Bishop mate,2k1r3/1p2p1R1/1b2b2p/2p2p1p/3p3P/4q3/6P1/5K2 b - -,e6c4
+p0989,1415,Queen contact mate,r1bq1bnr/p3pk2/npQ3p1/3p1p1p/3P4/2P1BN2/PP1NPPPP/2KR1BR1 w - -,f3e5 f7g7 c6g6
+p0990,955,Knight mate,8/6R1/3kr3/1K4p1/P6p/3P3P/3Nn3/7B w - -,d2c4
+p0991,1260,Rook mate,6k1/7p/5R1b/1r4p1/2r5/6RP/8/K7 b - -,c4a4 g3a3 a4a3
+p1006,945,Back rank mate,6k1/4n3/1p4p1/p1p3P1/P5NP/2r5/3r4/K7 b - -,c3c1
+p1008,1005,Back rank mate,2b1kbnr/2p1p2p/1p3pp1/r7/2PP1P2/4B3/1P4qP/2KRQ1NR b k -,a5a1
+p1025,1280,Rook mate,2k5/7R/1pnp1pp1/p2bb1p1/Pp6/4K3/6r1/8 b - -,e5f4 e3d3 g2d2
+p1031,1575,Discovered attack,6k1/3r4/pp1n3r/2b3pp/n1b2p2/5P1P/2NK2PN/1QB4R b - -,d6e4 d2e1 c5f2
+p1043,1125,Knight mate,3nr3/pk2b1R1/1pp4p/3pp3/P4n2/1PP2P1q/1QRN1P2/6K1 b - -,f4e2
+p1049,1350,Queen contact mate,1rkq4/pp4Q1/2p4p/1b6/8/PBP5/P2BP3/R1K1R3 w - -,b3e6 d8d7 g7d7
+p1056,1230,Knight mate,rn4k1/1qp3pr/1pb1Pp1p/3p3B/p2P1N2/b1P4N/P1K2PPP/1R1QR3 w - -,h5f7 g8h8 f4g6
+p1068,1110,Bishop mate,8/5p2/3p2pP/Q7/P2kq1P1/BP6/3K4/1R4R1 w - -,a3b2
+p1071,1480,Rook sacrifice,2q3k1/4r3/1p1bp3/2r2p2/pn6/5B2/6P1/K4R2 b - -,c5c1 f1c1 c8c1
+p1076,1465,Queen contact mate,5kr1/8/1Q6/p2N4/P2K1P1P/1P4P1/2P1P1BR/3R4 w - -,b6f6 f8e8 f6e7
+p1078,1305,Bishop mate,Q7/6pk/7p/3BPp2/1r1P1P2/6PN/7P/3R2K1 w - -,a8g8 h7g6 d5f7
+p1080,1045,Rook mate,8/prr4k/1p6/q1p2PQ1/P1Pp2P1/BP1P1P2/N4KR1/8 w - -,g2h2
+p1082,1425,Queen contact mate,rr4k1/pp1n1p2/2pP1npb/4p2p/1PQ4P/3P1PPR/PB1q4/R5KB b - -,h6e3 g1f1 d2f2
+p1094,805,Knight mate,r1bqkr2/p2pn3/n1pb1pp1/P6p/2N1PK1P/1QPB3N/1P3PP1/R1B4R w q -,c4d6
+p1095,1165,Rook mate,8/3R2p1/kp2r3/8/PPR2Pr1/2P5/8/2B2K2 w - -,b4b5 a6a5 d7a7
+p1099,1285,Queen contact mate,1r2q3/n1pk1p2/P4nr1/1p1P3p/1N1p2bP/1P4b1/2P3B1/R4QKR b - -,e8e3 f1f2 e3f2
+p1102,1310,Queen contact mate,7Q/5k2/p5r1/Pp6/4P3/1N3P2/1R3R1K/3q4 b - -,d1g1 h2h3 g1g3
+p1108,1220,Queen contact mate,q1k1rb1B/p2npp1B/1p2b2n/1P4p1/2pP4/7P/N1P1NP1P/1R2QK1R b - -,e6h3 f1g1 a8g2
+p1116,1010,Knight mate,4qk1n/4p3/6p1/3BBpNp/7P/3PQ1P1/1P2P3/4KB2 w - -,g5h7
+p1122,1425,Queen contact mate,7B/k1p4R/8/1Q3pq1/8/8/8/3K4 w - -,h7c7 a7a8 b5b7
+p1126,1085,Back rank mate,2b3r1/1r2b2k/1p1p1p1n/p1p1p2Q/2N1P2P/2PP1P2/5q1R/2RK4 b - -,g8g1
+p1128,890,Rook mate,6k1/1r6/1p1p4/p1bP2Bp/P1P1bPpP/1r6/R5P1/2RN3K b - -,b3h3
+p1131,1090,Bishop mate,3Q4/4prbk/1p1pbp1p/2p3p1/4P1P1/4qP1P/6B1/3K1R2 b - -,e6b3
+p1134,1110,Rook mate,5Q2/k7/1p4p1/1BN2p2/6qp/1P2R3/PB1P4/2K2R2 w - -,e3e7
+p1135,1110,Rook mate,3Q4/p3nk1p/2pp2p1/n1b3P1/1p1p4/1P1B2Nb/PBPN1r1P/2K1R2R w - -,e1e7
+p1140,905,Back rank mate,7k/7r/2ppP2N/1P3P1P/p1P5/Pr6/3BK3/6R1 w - -,g1g8
+p1141,1065,Rook mate,2b1kbr1/R3n3/8/1rp5/3p1Qp1/3PB3/3K1PPP/1q3B1R b - -,b5b2
+p1144,1415,Queen contact mate,rnbq2nr/pp2b1pp/2ppkp2/4p2Q/4P3/1PN4N/P1PPBPPP/1RB2RK1 w - -,e2g4 f6f5 h5f5
+p1148,1030,Pawn mate,r4r1k/p5p1/4pp1p/2R4K/p2p2PP/P2b4/P2q3R/8 b - -,g7g6
+p1152,1205,Knight mate,2b1r1k1/1pQp1p1p/6p1/4p3/P1P1n2q/7P/NP1PPPP1/n1BK1B1R b - -,e4f2 d1e1 a1c2
+p1158,1560,Rook sacrifice,1rb5/2bp4/1p4p1/p2B4/n1N4k/6qP/4r1P1/2BR2K1 b - -,e2e1 d1e1 g3e1
+p1161,990,Bishop mate,q1b2b1r/r3p1pn/np4kp/p1pp1p2/B4P2/PPBNP2P/2PP2P1/RN1Q1RK1 w - -,a4e8
+p1178,1335,Rook mate,nr5k/1b1B2p1/8/B3p1r1/2QpPR2/p2P2P1/7P/4K3 w - -,f4h4 g5h5 h4h5
+p1181,1305,Queen contact mate,1n4nr/1b1pk1p1/r1pbP2p/p7/3P2PN/1P2PQ1P/2Pp4/1K3R1R w - -,f3f8 e7e6 f8f7
+p1182,1410,Bishop mate,1r6/1kp4Q/np1b1B2/p2pp3/P7/5qP1/7P/5NK1 b - -,d6c5 f1e3 c5e3
+p1183,1580,Discovered attack,r3k2q/2p1b3/2p2r1p/p2pK3/P1N3Q1/2P4P/1P4BP/1RB4R b - -,f6f5 e5e6 h8f6
+p1185,1075,Rook mate,1kn5/1r4r1/8/Qp2p1b1/2p1P1P1/B1P3q1/8/R6K b - -,g7h7
+p1194,960,Smothered mate,r1bqkb1r/3nnp1p/1p1p2p1/p1p5/P1N1P2P/1P1p1Q2/1BP1BPP1/1R2K1NR w Kkq -,c4d6
+p1207,815,Back rank mate,2k5/2p5/1p1p4/pNnP3p/2r1p3/4bp2/8/5K2 b - -,c4c1
+p1211,1455,Pawn sacrifice,5bk1/4q1p1/rpn4p/pNp1p2K/P5P1/1P3N2/R2P3P/3Q3n b - -,g7g6 h5g6 e7f7
+p1221,1080,Back rank mate,r3k3/6Q1/1p2p2p/n2nP3/p2P2P1/N4R1B/bP2K2P/8 w - -,f3f8
+p1227,1300,Bishop mate,k7/5R2/8/p1BN4/P1P1P2P/1P4P1/8/6K1 w - -,d5b6 a8b8 c5d6
+p1228,1270,Pawn promotion,2nr4/5p1k/R2p2p1/1B6/1N1b4/1b5q/3BKp1P/8 b - -,f2f1q
+p1229,1325,Rook mate,4R3/1N6/p5p1/3nB1kp/P7/1P3PPP/8/7K w - -,h3h4 g5h6 e8h8
+p1241,1395,Bishop mate,rnk4r/3pb1p1/b1n1pp2/7p/Pp2P1PN/1P2KP1P/RBP4q/1N2Q1R1 b - -,e7c5 b2d4 c5d4
+p1258,940,Rook mate,8/2pr3k/1pb1p3/p1qp1p2/P2R4/2NP4/3Q2R1/2K5 w - -,d4h4
+p1265,1195,Discovered attack,r2b1n2/3k4/2R5/p1pPBpp1/B7/PP3P2/8/2K1Nb2 w - -,c6c7
+p1266,970,Rook mate,6k1/2r4p/1n3p1n/1b2p2B/p3P3/P4KP1/1r6/6RR b - -,c7c3
+p1278,1440,Rook mate,B4Q2/2pk4/1p5p/pP5n/P2P2R1/1q6/6PK/R7 w - -,a8c6 d7e6 g4e4
+p1280,1115,Knight mate,r2q4/1kp5/6Q1/1Nb4p/1n2P3/1P4PP/4N1R1/B3KB2 b - -,b4c2
+p1292,970,Knight mate,r1bqkr2/p2pp3/1p5b/1NpP1p1p/2B4P/1P3NP1/2P2P2/4QR1K w q -,b5d6
+p1295,930,Knight mate,2rk4/1bp1b1pr/1p2pn1p/1B1pNp2/Nn1P3P/4PP2/PPP3P1/RQK4R w - -,e5f7
+p1302,1415,Queen contact mate,3kb3/7Q/1pp5/p2pn3/P2N1p1p/BP3PrP/3NP3/2KR1B2 w - -,d4e6 d8c8 h7c7
+p1309,1035,Pawn mate,1nbq1b1r/r1pppnpp/1p3pk1/p2N4/3P2PP/8/PPP1PP2/1RBQKBR1 w - -,h4h5
+p1310,925,Back rank mate,3nk3/p1pbp1Pr/qp4pn/7p/2PP4/1P2N1P1/P3N2P/R1B1QRK1 w - -,f1f8
+p1316,1265,Rook mate,8/8/k2p4/7p/3r4/3np2P/2R3K1/1R6 w - -,c2a2 d4a4 a2a4
+p1323,1360,Rook mate,5r2/1r1k2p1/8/R6p/1p6/3PB2K/8/3q4 b - -,d1h1 h3g3 f8f3
+p1324,1070,Queen contact mate,2b1r1k1/4np2/r2p4/p2p2p1/p7/q4PKR/2P1P1BQ/8 w - -,h3h8 g8g7 h2h6
+p1325,1145,Bishop mate,6k1/N5p1/p4n2/P2p1b1p/K2P4/2q1Bn2/8/R7 b - -,f5c2
+p1331,1020,Bishop mate,2k1r3/7p/1pp3pb/r2b4/6p1/8/8/3K1R2 b - -,d5b3
+p1335,1405,Queen contact mate,1N2k2r/1p3pb1/3p4/p1pnpb1p/7P/3P2q1/PPPKP3/1RBQ1B2 b - -,g7h6 e2e3 g3e3
+p1338,1385,Back rank mate,8/5k2/8/p1p5/2P2P2/PP2R1QP/1K4B1/8 w - -,g2d5 f7f8 g3g8
+p1340,1110,Knight mate,5Q2/8/p1p1k3/P2pP3/1P1P4/3N4/7B/K7 w - -,d3c5
+p1341,1405,Rook mate,1Q6/6k1/p7/q1p1P2P/2p4p/P3P2K/RP1P3P/2B2R2 w - -,b8f8 g7h7 f1f7
+p1343,820,Back rank mate,8/4n3/1k2B2p/pb5P/3P4/1P2p1r1/1R6/4K3 b - -,g3g1
+p1351,995,Bishop mate,1r4k1/3qp1br/3n1pp1/2Qp3p/p2P1P1n/N1PKP3/PP1BB1bN/2RR4 b - -,g2e4
+p1352,1180,Back rank mate,6k1/r3b3/6K1/p4B2/P1P5/RP6/6P1/7R w - -,f5e6 g8f8 h1h8
+p1364,1445,Knight mate,r1b2Bk1/p2p1p1p/2n2qp1/1R6/2P1n3/QP5N/P3P1PP/2K2B1R b - -,f6c3 c1b1 e4d2
+p1381,1325,Queen mate,2k1rb2/p1q3r1/bp3pp1/3p3p/3P3P/5NRP/3N4/BQ1K4 b - -,a6e2 d1e1 c7g3
+p1383,1245,Back rank mate,1kr2r2/8/7p/N3p2P/bp2P3/3P2pR/1K6/6N1 b - -,c8c2 b2a1 f8f1
+p1384,1005,Bishop mate,4q2r/p4pp1/p2Q4/4P2p/3BPk2/7P/P1PN1P1R/RN1K4 w - -,d4e3
+p1392,1255,Bishop sacrifice,r1bqk1r1/ppppbpp1/n6p/8/5pP1/PP1P4/1BPNP3/R2QKBNR b KQq -,e7h4 h1h4 d8h4
+p1396,1130,Bishop mate,5k2/8/6Q1/8/3P4/P1P1B3/P4P1P/R3R1K1 w - -,e3h6
+p1409,1120,Knight mate,6k1/3r1r2/1p1qp1pn/p2p1p1p/P2K1P1P/2P1P1PQ/1P1B4/nb3B1R b - -,a1b3
+p1411,1625,Quiet move,7B/8/8/4P2k/3Q4/1PPB3N/1K1P1PPP/3rR3 w - -,e1d1 h5h6 d4h4
+p1421,1500,Discovered attack,7k/8/3n4/4N1R1/1P1B3P/5PP1/2r5/6K1 w - -,e5f7 h8h7 g5g7
+p1423,960,Back rank mate,7k/Q7/np4bp/2p3p1/1qP5/3P1R2/8/5B1K w - -,f3f8
+p1428,1415,Back rank mate,2k5/1b5Q/2p4p/2rpq3/8/P1P2R2/R3P1B1/6K1 w - -,f3f8 e5e8 f8e8
+p1430,1150,Bishop mate,2kr1br1/p2pp3/7p/n2b1p1p/P2P1q2/2PK4/1B2P3/RN2Q3 b - -,d5e4
+p1435,935,Knight mate,7r/p2b1p1p/1pp2kr1/4p3/PP1nP3/3P1P1N/2P4K/2R1QB1R b - -,d4f3
+p1438,1185,Knight mate,8/1kp5/1r2p1Q1/3p1p1p/P2PnP2/4nN2/2P3P1/K5R1 b - -,e3c2 a1a2 e4c3
+p1440,855,Rook mate,8/r2k1p2/p7/1p1pb3/1P6/PK1Pn2p/7r/6R1 b - -,h2b2
+p1447,1565,Discovered attack,2k2r2/pp6/2b1P3/2b4Q/3r3P/3p2P1/8/6K1 b - -,d4h4 h5c5 h4h1
+p1451,1310,Back rank mate,7k/6q1/8/1Q2P2P/3P4/r7/6r1/3K1R2 b - -,a3a1 b5b1 a1b1
+p1453,1260,Rook mate,2r3k1/8/8/3pPR2/8/2P2P1P/1B2R3/6K1 w - -,e2g2 g8h8 f5h5
+p1461,1275,Discovered attack,3rr1k1/3n1pp1/1p6/p1pK1P1p/P7/1PP5/1NQ3P1/5q2 b - -,d7b8
+p1473,1515,Discovered attack,1q6/2r5/kp2pB1R/p1pp1p2/P6P/1P6/3N1n1K/8 b - -,c7g7 f6e5 b8e5
+p1489,965,Bishop mate,2k2b2/p1p1p3/1pp2p2/4n2K/PPbr4/8/2R5/R7 b - -,c4f7
+p1491,1355,Bishop mate,7k/1b5r/4Qpp1/r2p1p1p/Pbq2P2/6NP/1P4PB/R5KR b - -,b4c5 e6e3 c5e3
+p1494,995,Knight mate,1nbq1br1/rpppk1p1/4pp2/p1P3nB/3P1N2/1P5P/P2B1PPN/R2QR1K1 w - -,f4d5
+p1495,1155,Pawn mate,r5n1/1p4p1/pnb1p3/1q1p1k2/3K1p1r/1PQ4P/P3P1B1/RN5R b - -,e6e5
+p1498,915,Knight mate,r1bq1b2/1p1k1ppr/3p1n2/pNp1p2p/PnP1P3/RP3P1P/1B1PN1P1/3QKBR1 b - -,b4d3
+p1508,865,Back rank mate,qn5k/r1p4r/2n1B3/p1p1p2p/P3N2P/1PP2P2/Q1R2KR1/2B3N1 w - -,g2g8
+p1518,1270,Knight mate,r1bk4/1p1p1p1p/1q1b2p1/4p2n/2p1P2P/P1B2PP1/R1PP3K/Q2R4 b - -,b6f2 h2h1 h5g3
+p1528,1185,Rook mate,5rn1/p2p4/bpk4b/2p1Pr1p/P1P1p2P/7R/RP1P4/1NB1K1N1 b - -,f5f1 e1e2 f8f2
+p1532,1110,Rook mate,2R5/8/7k/8/4N3/P5Q1/1PP1PPN1/2K2B2 w - -,c8h8
+p1541,1325,Back rank mate,3r1b1r/p1kpppp1/Bn6/2qb1n1p/8/2P2P1P/PP1PR1P1/R1BQ1K2 b - -,f5g3 f1e1 c5g1
+p1544,955,Queen contact mate,2rk4/1pp2Rp1/3br3/pB5p/P1PP3P/6q1/1B4P1/1R3Q1K b - -,g3h2
+p1545,1310,Back rank mate,8/n5kp/bp6/p1pBp1N1/P1P1N1P1/1P3RR1/3KPB1r/8 w - -,g5e6 g7h8 f3f8
+p1554,1380,Queen contact mate,5B2/1b5r/2kP1p1p/5PpP/4p1P1/8/7q/5K2 b - -,b7a6 f1e1 h2e2
+p1559,1465,Back rank mate,1rr3k1/5n2/2p1p1p1/Q3P3/P1P2P1p/q2P3P/2K2RB1/6BR b - -,b8b2 c2c1 a3a1
+p1562,985,Knight mate,r6k/5B2/pR1p1N2/2p1nbp1/P1Pp4/3n2PP/3P2RK/4r3 b - -,e5f3
+p1563,1135,Bishop mate,3n2kr/6p1/2p2p1p/1pbpp2P/r5PR/pq6/8/2K5 b - -,c5e3
+p1573,1235,Discovered attack,rnb3r1/p1pp1p1p/1p1kq2n/1P2p2P/N1P1P1p1/P4N2/1R1BBP2/3QR1K1 w - -,d2b4
+p1580,875,Bishop mate,rnbq1rk1/pppp1ppp/4p3/2b3P1/P5n1/1PN2N2/2PPPP1P/R1BQKB1R b KQ -,c5f2
+p1586,1165,Queen contact mate,r1bqkb1r/p1pp1ppp/1pn1p3/8/2N3n1/2P2P1N/PP1PP2P/R1BQKB1R b KQkq -,d8h4 h3f2 h4f2
+p1588,1410,Rook mate,1rn2k2/1p6/3p4/2p3QB/P1P5/BP1P3b/1K1R4/7r w - -,d2f2 h3f5 f2f5
+p1590,1515,Queen contact mate,3k4/8/7B/3p3b/1Q6/3r4/5PN1/2R3K1 w - -,h6g5 d8e8 b4e7
+p1593,1265,Rook mate,1k2b1r1/8/pP2p3/7p/1P3r1P/1R6/8/3RN2K b - -,f4h4 b3h3 h4h3
+p1596,815,Back rank mate,6k1/1N1R4/rp2P1K1/p1pP4/P1P2b2/8/8/r7 w - -,d7d8
+p1598,1535,Discovered attack,r2q1r2/n2bn3/1p5p/2p1P1k1/2B1P2R/1PQ1N3/PKP5/R1B5 w - -,e3f5 g5g6 h4h6
+p1608,1360,Queen contact mate,R7/4B1bk/2Q5/3P4/2R5/3P3p/5P2/6K1 w - -,c4h4 g7h6 c6h6
+p1609,960,Rook mate,1nq3n1/4b1r1/1pp2ppp/3p4/3P1P2/r1PPB1k1/2QR3R/2K3N1 w - -,d2g2
+p1611,1145,Rook mate,3r2k1/n4q2/p1pPbpp1/n7/Pb1pPBP1/3P1B1R/5P1R/1K3Q2 w - -,h3h8 g8g7 h2h7
+p1612,1425,Discovered attack,8/4N1kn/1qp1p2r/1p2Rp1p/1B1n4/1P4p1/1R4B1/6K1 b - -,d4e2 g1h1 b6g1
+p1616,1220,Discovered attack,6k1/8/r2p4/b1pP1p2/2P2P2/K7/8/2n1r3 b - -,a5c3
+p1623,1405,Queen mate,2r5/1p6/3b4/k2P4/P1P1P3/1P2QR1N/R4P2/2K2B2 w - -,e3a7 a5b4 a7b6
+p1629,1415,Back rank mate,3r3r/6pk/p2bBp1p/1p5P/5P1P/8/Pq6/4K1R1 b - -,d6b4 e1f1 d8d1
+p1646,1270,Discovered attack,rnb5/pp3Q2/1qkb1ppr/2p1p3/3p3P/PP1P1N2/2K1PPBP/RN2B1R1 w - -,f3d4
+p1654,880,Knight mate,1rbqkb2/pp1pn1pr/n1p1pp2/7p/1PNP4/B4N2/P1P1PPPP/R2QKB1R w KQ -,c4d6
+p1659,910,Smothered mate,2rqkr2/2ppbp1p/bp2p2n/4n1p1/P1PPP1P1/1P2B2P/3RNP2/3QKB1R b K -,e5f3
+p1660,1010,Rook mate,2b4k/2prn3/p2b4/1p1p4/1P1P1p2/B1P2R2/6Q1/6K1 w - -,f3h3
+p1661,950,Rook mate,3Q3b/6rk/4q1p1/P2p1p2/5Pp1/2P3P1/RP1PP1K1/1NB3R1 w - -,g1h1
+p1664,1380,Discovered attack,3k4/r1p3p1/1p6/pB5p/7P/2P3NR/3b2P1/q2n3K b - -,d1f2 h1h2 f2g4
+p1670,870,Bishop mate,1nb1k1nr/r2pb3/pp6/2pKPQ1p/NPP5/5N1P/P3PPP1/R4B1R b - -,c8b7
+p1671,1705,Quiet move,5k1b/8/5p2/p2p4/4qP2/7r/4N3/2K5 b - -,e4e2 c1b1 h3h1
+p1674,1145,Discovered attack,3qnb2/Q5p1/4r3/3p4/3P1P2/1P2P3/P1N2R2/2R1K1k1 w - -,e1e2
+p1685,1135,Knight mate,k3rb2/2Q1n2r/bp1n2p1/3P3p/N2p4/6K1/PP3PBP/1RB5 w - -,a4b6
+p1702,1065,Rook mate,2r3k1/p2p4/2qb1ppp/P1pn4/1p2K1P1/1P1P1P1N/R1B3QP/4N3 b - -,c8e8
+p1704,1010,Bishop mate,r3q1nr/2p5/3p4/3Pp2p/4P1k1/3B2Pb/PP1Q1P1P/3R2K1 w - -,d3e2
+p1706,920,Rook mate,kr6/6Q1/pp6/3nP3/6P1/2r1pq2/1R6/R5K1 w - -,a1a6
+p1718,1345,Discovered attack,6k1/8/5Bp1/P2P2P1/2B4p/3P4/6Q1/4N2K w - -,d5d6 g8h7 g2b7
+p1723,1425,Back rank mate,4k1nr/1pQ2pb1/4b2p/3pp1p1/1P4P1/2PqPPNB/3P3P/RNB1R1K1 w - -,a1a8 e6c8 a8c8
+p1728,1165,Bishop mate,2r3k1/8/3B3R/6Np/4P2P/2P1K1P1/r7/8 w - -,h6g6 g8h8 d6e5
+p1729,810,Back rank mate,2k5/6r1/1R6/p1p1p3/P1P1P2R/bP2Nn2/3P1P2/7K b - -,g7g1
+p1744,855,Queen contact mate,2b1r3/qp1k4/p1p3N1/3p1PPR/PP2p3/2P3b1/2N1K3/R2Q1B2 b - -,a7f2
+p1753,915,Rook mate,8/5Rb1/1k6/p1p4p/Pp6/1P4P1/2nB1P2/4R1K1 w - -,e1e6
+p1756,815,Back rank mate,2k3n1/8/4P1N1/1p1r1p1B/1n5P/N4PP1/8/bK6 b - -,d5d1
+p1759,1525,Queen contact mate,2r3k1/p4p1b/5p2/6qr/3p3p/Q6R/4K3/5B2 b - -,c8c2 e2e1 g5d2
+p1761,1405,Discovered attack,6k1/8/1p3b2/p3p1p1/b4p2/8/1K6/5r2 b - -,e5e4 b2a2 f1a1
+p1763,1245,Queen contact mate,1B1bk1n1/6pr/q3pp1p/p1p4P/b3P1P1/2P5/KP4Q1/RN4R1 b - -,a6c4 b2b3 c4b3
+p1767,1400,Knight mate,1n5r/rp2b1p1/p2n1p1p/q1p1k2P/P3p2R/1PN1P1PB/R1QP1P2/B3K1N1 w - -,f2f4 e4f3 g1f3
+p1769,1265,Bishop mate,1n4k1/rbq5/1p2p1p1/p2p1p1p/P2PPb1B/1P3N1P/5PP1/4KBR1 b - -,c7c1 e1e2 b7a6
+p1770,1015,Queen contact mate,rnb2kn1/p6r/1p5p/1Qp1pp2/P1Pb3K/NP3qP1/3P3P/2B1R3 b - -,f3g4
+p1773,1090,Back rank mate,2k3r1/8/Rpp2n1p/p3pp2/P6P/4q3/1R6/1N1Q1K1B b - -,g8g1
+p1774,1400,Queen contact mate,8/1p4p1/6k1/4Q3/2P3Pp/3P4/r1nN3P/7K w - -,e5f5 g6h6 f5h5
+p1787,920,Back rank mate,5r2/5p1n/1k6/3qp1pp/7b/2Pp4/8/5K2 b - -,d5h1
+p1790,1185,Pawn mate,6r1/2Q1p1b1/k4pp1/3p1b1p/1P1Pn2P/NP2BN2/2P2PP1/3R2K1 w - -,b4b5
+p1798,1120,Rook mate,2R5/4r3/pp2ppp1/5P1k/2P5/1R5P/1P5P/1KB3q1 w - -,c8h8 e7h7 h8h7
+p1807,1185,Back rank mate,6k1/3N1r1p/8/4B3/R3P1P1/4r3/8/6K1 w - -,a4a8 f7f8 a8f8
+p1813,1175,Rook mate,6kr/5p2/1R6/7P/1p4r1/3R4/1P6/1N5K b - -,h8h5 d3h3 h5h3
+p1814,1120,Bishop mate,BnbB3k/8/p1p3Q1/2Pp3p/P7/6P1/P4P1P/R5K1 w - -,d8f6
+p1819,1205,Discovered attack,1r6/2p4p/b2bn1pB/Np1k4/3p2P1/2P2R2/1P4B1/1R1K3N w - -,f3f5
+p1820,1275,Knight mate,r1q1nrk1/3bbp2/6p1/pP1p3p/1n2N3/RP2BQ1P/3KNPP1/5BR1 b - -,c8c2 d2e1 b4d3
+p1824,1360,Discovered attack,4bb1k/2p1p1r1/r1n2p2/pn1p4/K2P2pp/2P1P3/RP1B4/Q3Nq2 b - -,f1c4 b2b4 a5b4
+p1839,1055,Discovered attack,1rk5/1p6/p1bb4/Pp6/1P2p2p/2P4n/8/7K b - -,e4e3
+p1841,1435,Discovered attack,6kr/Bp1b2r1/2p3p1/3p1p1p/3P3P/QPPB3K/P2q4/4N2R b - -,f5f4 d3f5 d7f5
+p1843,1410,Back rank mate,6k1/4Q3/p5p1/3p2Pp/q2r3P/8/8/1K6 b - -,a4b3 b1c1 d4d1
+p1844,1525,Discovered attack,2k5/r1p4p/8/1b1P3p/p2P3P/8/P1R5/1Kbr4 b - -,c1a3 c2c1 d1c1
+p1846,855,Rook mate,3B2k1/1b4n1/8/1P5p/1R4pP/6P1/7K/4r3 b - -,e1h1
+p1851,885,Bishop mate,2bqkb1r/n1ppp1p1/pr3p2/1p1P3p/4BB1P/8/PPPQ1PPN/2KR2NR w k -,e4g6
+p1853,1225,Queen contact mate,1qbk3r/4np1p/3b2p1/p1pP2P1/2QnP3/P2P1p1P/RP3K2/2B2BNR b - -,d6g3 f2e3 b8f4
+p1863,1070,Rook mate,8/2r1k3/8/1q2p1p1/7p/5P1P/K3N1PR/5Q2 b - -,c7a7
+p1869,980,Back rank mate,8/1k3p1r/2pp3p/p3b3/1p1pP2q/5P2/1R4R1/6K1 b - -,h4e1
+p1870,1235,Bishop mate,3b1kr1/5pp1/Q2p3p/p2p3P/P2P4/5qP1/1P1B1P2/2R1KBR1 w - -,a6d6 f8e8 f1b5
+p1875,1445,Queen contact mate,5k2/rbpn4/1p1p2R1/p4p1p/PnP5/RP6/1q6/3K4 b - -,b7f3 d1e1 b2e2
+p1881,1205,Queen contact mate,6rk/2N5/QR6/1B2Pppp/7P/P1P3P1/5R2/2K5 w - -,b6h6 h8g7 a6f6
+p1885,1365,Bishop mate,1k6/1p3p1N/1p5B/2pP1Q2/7p/1PP2P2/4r1PP/R1K2R2 w - -,h6f4 e2e5 f4e5
+p1889,1485,Discovered attack,q5r1/1rp1p3/1pb1k2b/p5p1/3B2P1/1PN4P/P4Q2/3RN1K1 w - -,f2f5 e6d6 d4c5
+p1891,1430,Queen contact mate,1k4r1/5p2/6pb/Q2p3p/4q2P/2P2nPB/6K1/8 b - -,e4e2 g2h1 e2h2
+p1895,1055,Rook mate,r7/8/p1Prk2p/6p1/1P1P2R1/6P1/q4P2/2KR2Q1 b - -,d6c6
+p1899,970,Back rank mate,2k5/r4p1n/1B1Rp3/p6r/P4pNp/1n3B1P/N5P1/5RK1 w - -,d6d8
+p1901,1565,Discovered attack,r1k2b1r/2p1p1pp/1p2q3/p3n1B1/P2n3P/R1N3P1/1PP2P2/1Q2KBR1 b - -,e5f3 e1d1 e6e1
+p1902,1275,Discovered attack,1r2k3/2p2pr1/pp3q2/3p1n2/7p/1P1PPK2/P1P2P1P/5R1R b - -,f5d4
+p1910,1160,Bishop mate,r3r1k1/1Q3pp1/4bn1p/3p2b1/3P4/2q2PP1/4PKB1/5RNR b - -,g5e3
+p1917,1450,Queen contact mate,2k5/8/p1p4P/QpP1R3/3P2r1/P1P1K3/1BN5/5q2 b - -,g4g3 e3e4 f1f3
+p1918,1110,Back rank mate,1rb2kn1/2p1b1p1/4p3/8/p1P5/8/P2q4/6K1 b - -,b8b1
+p1922,815,Rook mate,5b1k/Nb5n/1p3pQ1/2p1p3/2P1P2P/PP3PP1/6RK/1r1r4 b - -,d1h1
+p1926,1085,Bishop mate,1q5r/5nb1/5k1p/Q1B2P2/P7/1PP1R2P/2P1R3/6KB w - -,c5e7
+p1927,1255,Knight mate,8/7k/2Q3p1/3pNp2/1b1P3p/8/KB2q3/8 w - -,c6g6 h7h8 e5f7
+p1931,1170,Knight mate,8/3Q4/1p1N1k2/4pP1p/p7/2PB3R/1P3P2/3R2K1 w - -,d6e4
+p1934,1500,Discovered attack,7k/8/1P1Q4/8/pPPPP3/3B3P/1RN2P2/2K5 w - -,d6f8 h8h7 e4e5
+p1936,1265,Back rank mate,2k1r3/p3b1B1/1pP1p3/3p1p1p/n6P/P2B2Q1/2PPNRP1/1NR3K1 w - -,d3a6 c8d8 g3b8
+p1937,1385,Queen contact mate,2k3nr/Q2p1p1p/3b2p1/2pNp3/2p1P3/5NP1/4KP1P/7q w - -,d5b6 c8d8 a7d7
+p1939,935,Knight mate,r2qkb1r/ppp1p2p/3p1ppn/8/1n6/2P1P1Pb/P2PNP1P/RNBQK2R b KQkq -,b4d3
+p1940,1030,Bishop mate,r1nk2r1/7R/1p4p1/1PpPB1q1/P4Nb1/1P1B4/R7/2K1Q3 w - -,e5c7
+p1948,1560,Discovered attack,1k6/p1qr4/3b4/1P3P2/7R/1PP5/1B1KB3/R5r1 b - -,d6f4 d2c2 d7d2
+p1951,810,Queen mate,rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq -,d8h4
+p1952,1165,Rook mate,7k/6rq/1p3p2/p1pPp2p/P1P1P3/4RP2/3NB1rN/5K2 b - -,g2g1 f1f2 g7g2
+p1956,1085,Knight mate,r1br4/1p6/k1p5/2Q5/1pP4P/3PP3/q1N3P1/2R1KB1R w K -,c2b4
+p1960,1020,Knight mate,r1b2r2/pp2qpp1/n2b1n2/2ppp2p/7k/PQPPP2P/1P1NKPP1/1RB2B1R w - -,d2f3
+p1964,1215,Queen contact mate,k4r2/8/3q4/p1p4Q/rn3P1P/3B2P1/1P2R3/3K4 b - -,a4a1 d1d2 d6d3
+p1967,1490,Queen contact mate,8/1k6/4q1pP/R2p1pK1/3P4/2Q1PN1B/2P2P1P/R7 w - -,a5a7 b7b6 c3c5
+p1979,1115,Bishop mate,4k3/1p5p/3Q3b/6p1/4p3/2P3Pn/1q1PB2P/3RK2R w - -,e2h5
+p1981,1330,Rook mate,8/8/4pp1p/3pn2P/1b6/k3K1N1/r7/8 b - -,b4c5 e3f4 a2f2
+p1982,1290,Back rank mate,rnbk1b1r/p4pp1/2p4p/3pp2q/1p6/6P1/6B1/6K1 b - -,f8c5 g1f1 h5d1
+p2001,1480,Rook sacrifice,4r2r/4b2p/k4pp1/3Rpb1q/P7/1QP2P2/1P2PRN1/4K1N1 w - -,d5a5 a6a5 b3b5
+p2003,965,Knight mate,r1b2q2/p2pp3/n7/1p1P1p2/kP2nPpp/P2NP3/Q5PP/4KB1R w - -,d3b2
+p2006,825,Back rank mate,r1br2k1/2pp2bp/4p3/1PP4p/4Np2/1p4PB/4P3/1K3R2 b - -,a8a1
+p2018,930,Knight mate,B1bqkb1r/3pn1p1/n3pp2/pNp4p/2P5/4PN1P/PP1P1PP1/R1BQKR2 w Qk -,b5d6
+p2021,1170,Back rank mate,1k5N/7p/4p3/1rn3Q1/2b1P2P/2p3P1/5P1R/N3K3 b - -,b5b1 g5c1 b1c1
+p2028,1380,Rook mate,4k3/2Q4n/r1n2p1b/2P2b1p/1P3r1P/1K2p3/4P2R/8 b - -,f4b4 b3c3 a6a3
+p2030,1390,Queen contact mate,2b3kn/3p1rpp/4pp2/p7/2KP4/8/1q6/8 b - -,c8a6 c4c5 b2b4
+p2038,1275,Back rank mate,7k/8/6p1/p1pnp2p/P5r1/8/5N1K/4n3 b - -,e1f3 h2h1 g4g1
+p2047,1165,Knight mate,3r1bn1/4pk2/2Q3pr/3p3p/8/5NP1/PBP1qPKP/7R w - -,f3g5
+p2049,1285,Back rank mate,2kr3r/1bp1nppp/pp6/4p3/1bN1n2N/1P2P3/P1P1KPPP/1RB2B1R b - -,e4c3 e2e1 d8d1
+p2055,840,Back rank mate,1n3knr/5pp1/1p1N4/4R2p/1p6/4P2N/2PP1P1P/r1BK1B1R w - -,e5e8
+p2059,1435,Rook mate,2k1r3/B7/7p/P5p1/1R6/5qn1/8/6K1 b - -,e8e1 g1h2 e1h1
+p2060,965,Bishop mate,2bR4/2r5/1pk4N/p1p4P/P1B2N2/1P2rPP1/1KP5/8 w - -,c4d5
+p2063,1165,Knight mate,1r2b3/7Q/B1p1pk2/2PpN3/pp5P/8/PPPN1PPR/3K4 w - -,e5g4
+p2064,1265,Rook mate,8/8/4pk2/1Rpnnp2/2p5/2p2PN1/2r5/6K1 b - -,e5f3 g1h1 c2h2
+p2079,880,Bishop mate,r1b2rk1/1ppp1ppp/n2bpnq1/p7/P2P2P1/1PP4P/1B1NP3/R2QKB1R b Q -,d6g3
+p2084,1425,Knight mate,1n2k3/rp2bpr1/p2p1p2/2P3pp/1PPK4/NQ2Pb2/P7/4q3 b - -,e1d2 b3d3 b8c6
+p2086,1480,Queen mate,r3n1k1/pppbpr2/3p3p/1P4p1/N1q5/7P/P2NP1n1/Q2K3R b - -,g2e3 d1e1 c4h4
+p2087,1520,Discovered attack,2b2rk1/1rppp1b1/pp5p/8/PPPP2PP/R3P1R1/7Q/1qn1K3 b - -,c1b3 e1e2 b1f1
+p2101,1445,Queen contact mate,r4k2/7Q/4p3/3pnp1p/N7/4B1bP/PPP3N1/R2K1B1R w - -,e3c5 f8e8 h7e7
+p2113,1075,Back rank mate,1r4k1/5n2/p1B5/4p3/P1b1P1p1/6P1/q5R1/2K5 b - -,b8b1
+p2115,1255,Discovered attack,1Q1B1knr/5pp1/b1N5/p3P2p/2p1P3/5PP1/PPPb3P/R4KNR w - -,d8e7
+p2118,935,Rook mate,R7/Q7/5pkp/4r1p1/PbP1p1P1/7P/2q5/2N3KR w - -,a8g8
+p2119,1405,Knight mate,r1b4r/pp1pk3/2n4p/5Q2/4N3/1P1P3P/P7/R1K5 w - -,f5f6 e7e8 e4d6
+p2120,1335,Rook mate,4r3/4bkpR/3p4/5p2/1PPB2n1/6P1/8/KQq5 b - -,e8a8 d4a7 a8a7
+p2121,1225,Bishop mate,4kr2/6R1/B3b3/p1p1ppBp/R6P/5P2/5KP1/8 w - -,a6b5 e6d7 b5d7
+p2128,900,Rook mate,8/2r1k3/p4n2/r1p1b3/2P2p2/1K5p/2B5/8 b - -,c7b7
+p2130,1070,Bishop mate,1r3Q2/qp6/2b2p2/p1pk1p1P/P3pP2/RP2P1P1/1N1PB3/4n1KR w - -,e2c4
+p2133,1075,Back rank mate,5rk1/4r3/3p1p1b/R5pp/3n4/6qP/5N2/7K b - -,e7e1
+p2137,895,Back rank mate,3r4/6bk/5p1p/1P2p3/4P2R/2P5/5rP1/QK6 b - -,d8d1
+p2140,1540,Discovered attack,2kr2r1/2pp1p1p/4P3/7p/p3P2P/2PK1P2/q7/8 b - -,d7e6 d3e3 a2d2
+p2141,800,Back rank mate,2bk1b2/4p1pn/rp2r3/p6p/7P/P2p4/RP4P1/1K4BR b - -,e6e1
+p2142,1535,Pawn sacrifice,q2r4/n5Q1/2ppkpp1/8/PBPPPP2/6P1/3N1R2/6K1 w - -,f4f5 g6f5 e4f5
+p2148,1145,Bishop mate,1n4k1/1b3p2/1p2p1n1/1P1p4/1b1P4/5P2/2q5/K7 b - -,b4c3
+p2151,1150,Discovered attack,1rb2r2/1pN1nkqp/5p1b/2Pp4/pP1K1p2/3B1P2/P2PN2P/R1B1R3 b - -,f6f5
+p2153,1115,Knight mate,5Q2/1p1q3p/n5p1/p5k1/P3PpP1/3P3B/R4P1P/4NRK1 w - -,e1f3
+p2160,1105,Bishop mate,2k1n2r/8/1Q4p1/P2B1pb1/3p2qp/2p5/4P3/5K2 w - -,d5e6
+p2165,1360,Queen contact mate,6kr/r1p5/b1p1p1p1/2Pp1pP1/Pp2P3/3q2Rp/7N/6K1 b - -,d3g3 g1h1 g3g2
+p2169,1430,Discovered attack,2r4q/2p4n/p1B2p2/3Ppk1p/1P6/P1P1BNPP/5P2/2RR3K w - -,f3h4 f5e4 d5d6
+p2180,1085,Bishop mate,3B3n/p4k2/4pp2/3p4/1b1P2QP/1q4P1/5PBN/K5R1 b - -,b4c3
+p2183,1440,Queen contact mate,1nkr1b1r/2p2pp1/pp1pb3/2P4p/P2pP1nP/NP4q1/3K4/1RBQ1BNR b - -,g3e3 d2c2 e3c3
+p2188,1040,Bishop mate,rnb2rk1/p1p2ppp/4pn2/1p6/3q1b1P/1P6/P1PPP1P1/RNBQKB1R b - -,f4g3
+p2194,1545,Discovered attack,1nk1n3/p7/1pp3pB/4p1P1/P1P1p1r1/8/3r1b1K/7R b - -,f2e1 h2h3 g4h4
+p2195,1240,Discovered attack,4QB1k/n1b4r/1p6/p1p2p1p/P3p2P/2NP1PPN/1PP2K2/R4B2 w - -,f8h6
+p2201,1130,Pawn mate,6k1/r2p4/bp6/p1p1qp1Q/2P5/1K1B3p/2RN4/r2R4 b - -,a5a4
+p2206,1235,Rook mate,R7/1n5k/1P4p1/7p/3Np2P/8/1K1P4/5R2 w - -,f1f7 h7h6 a8h8
+p2208,1355,Queen contact mate,6k1/n1rBn1p1/1r1b1p2/2p4Q/4P1PP/5P2/5N2/R1K2b1N w - -,d7e6 g8f8 h5f7
+p2209,1430,Queen mate,1k1r1b1r/pp2pppp/2n2n2/2pp1q2/5P2/NPP1K3/P2PP1PP/R1B1QBR1 b - -,f5e4 e3f2 e4f4
+p2211,1505,Queen contact mate,q4k2/2p5/2P5/PR1P4/1P1B2Q1/6P1/2R4K/4r3 w - -,c2f2 f8e8 g4d7
+p2213,1485,Back rank mate,r2qk3/p1p4r/np3pR1/7p/PnQpPB2/1P3P1P/2P4P/b2K1B2 w - -,c4e6 d8e7 g6g8
+p2219,1325,Rook mate,4R3/3n3k/6p1/N2B1p1p/b2p1P2/6r1/1K6/N3R3 w - -,e1e7 h7h6 e8h8
+p2223,1155,Rook mate,6k1/2p1pp2/3r3p/1p2b1p1/2p3P1/r7/5K1P/1q5N b - -,d6d2
+p2224,1445,Queen contact mate,N7/1p1n3k/6pn/5p2/P4b1B/1P6/4q3/K7 b - -,f4e5 a1b1 e2b2
+p2225,1150,Knight mate,7r/ppN2pbp/2np1k1p/8/P1PpQ1bP/1P4q1/4P3/1K1R1BNR w - -,c7d5
+p2226,1210,Back rank mate,6k1/2p4p/1p5n/3P1pp1/PQP5/4qP1P/6PR/1NR4K b - -,e3c1 b4e1 c1e1
+p2228,1225,Back rank mate,rk6/ppr5/6bn/4P1N1/P1PQ1P1p/1P5B/5P1P/2R3K1 w - -,d4d8 c7c8 d8c8
+p2231,1265,Knight mate,8/1k4q1/5p2/R1ppp3/8/P1Pnn3/3rN3/1K6 b - -,d2b2 b1a1 e3c2
+p2233,1135,Bishop mate,rnbr4/p6p/1p5k/3p4/3b2P1/1q5P/1P6/QRK4B b - -,d4e3
+p2238,1300,Rook mate,r3n1r1/1q2b1k1/1p4P1/pPp2P2/P1P1p3/B1NnP1Q1/R2PN1PR/6K1 w - -,h2h7 g7f8 h7f7
+p2242,1275,Queen contact mate,1rbqk1nr/ppp2ppp/2n1p3/2b5/2P1pPP1/PP6/R2PB2P/1NBQK1NR b Kk -,d8h4 e1f1 h4f2
+p2247,960,Smothered mate,r1b2rk1/1ppp1p1p/3b1q1n/p3p1p1/PnP1P3/1PN3PP/3PNPB1/R1BQKR2 b Q -,b4d3
+p2249,1260,Rook mate,2r3k1/1r3p2/6p1/4R2p/8/8/K7/R7 b - -,c8a8 e5a5 a8a5
+p2265,1405,Rook mate,8/7p/4Q3/6k1/8/4N1P1/3PKPR1/nq6 w - -,f2f4 g5h5 g2h2
+p2270,1435,Queen contact mate,2r2k2/1p2p2p/n1p2b2/p2p4/P4P1P/1P1P2P1/N1q5/1RN3KR b - -,f6d4 g1f1 c2f2
+p2289,1395,Discovered attack,r1b1kbnr/1pp1ppp1/p6p/q2p4/1n1P1B1P/N7/1PP1PPPQ/R3KBNR b Kkq -,b4d3 e1d1 a5e1
+p2296,1430,Bishop mate,2b2rk1/1pn1bppp/2p1p3/8/1pQPq3/7P/PN1KN1n1/R1BR4 b - -,e7g5 e2f4 g5f4
+p2300,1305,Bishop mate,2kb4/r7/3p2q1/1P6/2PN1pP1/1K6/4B1R1/8 b - -,g6b1 b3c3 d8a5
+p2302,1400,Knight mate,r1q2bnr/4p1p1/1pn1kpQp/p1pp4/5PPP/PPNBP3/1BPP3R/2R3K1 w - -,d3f5 e6d6 c3b5
+p2304,1445,Queen contact mate,2n3k1/2rpb3/bpp4Q/7P/P2q4/1P3PP1/6BR/4K3 b - -,e7b4 h6d2 d4d2
+p2318,1245,Queen mate,1rb2rk1/pn1n1p2/1b6/1Q6/1P6/1KP2R2/P3PP2/5q2 w - -,f3g3 g8h8 b5h5
+p2324,1135,Bishop mate,8/pbk5/1p2Q3/2p2p2/1nP2P2/1P2P1P1/1B1R4/N3KB2 w - -,b2e5
+p2325,1365,Discovered attack,2k2br1/1n1q4/5P2/2P3np/p2rPp1p/3N1P2/3RB2K/2RQ4 b - -,d7h3 h2g1 g5e4
+p2330,1115,Bishop mate,B3k1q1/7b/5Q2/8/3P4/P1P5/1P1K1P2/R1B5 w - -,a8c6
+p2331,1215,Knight mate,1n3b1r/rp2pp1p/p1p1k1p1/2Pp1b2/5qnP/PP1P4/2QNPPP1/R1B1KBNR b - -,f4f2 e1d1 g4e3
+p2343,1150,Pawn mate,1nq2b1r/rpk1p2b/5p2/pPPQ4/5p1P/B1P2P2/P3PRB1/RN1K4 w - -,b5b6
+p2359,935,Bishop mate,b1k5/4b3/1p6/p2p4/K2P4/1P2PR2/2n5/4r3 b - -,a8c6
+p2360,1355,Bishop mate,5k2/2r2p2/1P1pbN1p/p1q3p1/4P1P1/3P3P/3K2B1/8 b - -,c5f2 d2d1 e6b3
+p2365,1425,Queen contact mate,n2r4/1k6/4QP2/pp6/3PNBP1/PPP5/8/6K1 w - -,e4c5 b7a7 e6a6
+p2377,1430,Queen mate,r1bq1bQ1/p1ppk3/np6/1N3p1p/1P1P1B2/P7/2P1P1PP/R1K2BNR w - -,f4g5 e7e8 g8g6
+p2379,1180,Pawn mate,7r/q5Q1/npppk3/p6p/P1PP1P2/1R4PP/1PK1N3/2B2R2 w - -,f4f5
+p2385,1190,Pawn mate,rn3br1/2q1pnp1/1p1k4/pBp2p1p/8/P1PPN2N/1P1B1PPP/1R1KR3 w - -,e3f5 d6d5 c3c4
+p2387,1190,Back rank mate,5rk1/b7/p1p3p1/B2p3p/6bP/8/1PP3P1/1QK5 b - -,a7e3 a5d2 f8f1
+p2388,1345,Bishop mate,k7/5R2/1p5b/1P1N4/1B1P4/7P/8/1R4K1 w - -,d5b6 a8b8 b4d6
+p2401,1135,Bishop mate,2kr1b1r/6pp/pnp1p1n1/1p2Pb2/1P3P1q/P1B1P3/2P1K1PP/1RQ2B1R b - -,f5g4
+p2402,1400,Back rank mate,2krbb1r/p1p4p/n4n2/1p2N3/8/1P1PP3/P1QKNq2/R1B5 b - -,f6e4 d2d1 f2f1
+p2404,1135,Knight mate,1rbk1b2/1p1ppp2/p3n1p1/4n3/1B6/5P1Q/PPq1N1PP/R3KB1R b - -,e5d3
+p2406,1525,Back rank mate,1k6/p7/1pQ1p3/4p3/1b6/1P1r4/1B2N3/R4K1R w - -,b2e5 b4d6 h1h8
+p2408,1435,Rook mate,5k2/8/p3Q3/1p6/1P5P/3B2q1/P1PBP3/2KRR3 w - -,d2h6 g3g7 e1f1
+p2413,1245,Queen mate,3rk1nr/1p1bp3/6Pp/p1pqbp1R/8/NPP3N1/PB1P2P1/R2QKB2 b Qk -,e5g3 e1e2 d5e4
+p2428,1095,Back rank mate,1r4k1/r5p1/2R2pBp/p1Pn1P1P/P2P4/8/2q5/5K2 b - -,b8b1
+p2429,1345,Discovered attack,r1br2k1/2qp4/1p1n2p1/p7/PpPP3P/8/1B3R1K/1QNB4 w - -,b1g6 g8h8 d4d5
+p2439,1410,Rook mate,1r4k1/2q1rp2/p1np3Q/2p1p3/P1P1P1pb/8/R1B1N3/6RK w - -,g1g4 h4g5 g4g5
+p2447,1145,Bishop mate,5k1r/2r5/6Q1/2b2p2/n1P5/3q3P/5P2/4K2R b - -,c5b4
+p2454,1545,Discovered attack,4qr1k/4b2p/3r2pn/B3Np2/P7/2Q1PP1P/1PP3P1/R1K4R w - -,e5f7 h8g8 f7h6
+p2460,975,Smothered mate,r1bqkb1r/3nppp1/pp3n1p/1Npp4/7P/P2B1NP1/1PPP1P2/R1BQR1K1 w kq -,b5d6
+p2471,1220,Queen contact mate,r2r2k1/8/4pppB/p2p4/P2P3P/3Q1B2/R3P3/1R4K1 w - -,d3g6 g8h8 g6g7
+p2472,945,Pawn mate,rnq2b1r/1pp1p1pp/4b1k1/pB1p4/P2KpPn1/2P5/1PQP2PP/RNB3NR b - -,c7c5
+p2476,1430,Queen contact mate,2kr1b1r/Q2pp1pp/5p2/1B5P/1P2bq2/2N5/PP3P2/R3K1NR w KQ -,b5a6 e4b7 a7b7
+p2483,860,Bishop mate,1rbqkb1r/1pppp2p/2n2p1p/p7/4P3/2NP3N/PPP1BPPP/R2QK2R w KQk -,e2h5
+p2487,1525,Knight sacrifice,1n6/r1qp1p2/1prbk3/p3p1Q1/P1b1P3/2B3PN/2PP1P1P/2R1R1K1 w - -,h3f4 e5f4 g5f6
+p2488,995,Knight mate,2r1k2r/p5p1/bq1p2p1/1p2n3/1Q6/5PP1/P1P1N2P/2RBKN1R b - -,e5f3
+p2493,995,Back rank mate,4br1k/r6p/8/6QP/1P6/6PN/8/5RK1 w - -,f1f8
+p2494,1420,Knight mate,1k2r2r/6pp/2Q4n/P3p3/4P3/BPNK4/2PP1P1P/6qb w - -,a3d6 b8a7 c3b5
+p2496,1445,Knight mate,2kr3r/1pp1ppbp/5np1/R2p4/P5bP/3N4/1P1KP1P1/n4qNR b - -,f6e4 d2e3 a1c2
+p2526,1040,Rook mate,7b/4Q3/k7/p7/2P2p1p/PP6/K3P1PP/3R1B1R w - -,d1d6
+p2530,1165,Queen contact mate,5br1/4p1k1/3p1q2/2p5/2P2P2/1P1PP1P1/P2B3R/2R1K2Q w - -,h2h7 g7g6 h1h5
+p2531,1170,Bishop mate,1rb1qrk1/1ppp1p2/2n2np1/p3p1N1/2P5/1P1K1P1P/P2PP2R/1RBQNBb1 b - -,c6b4 d3c3 g1d4
+p2542,1370,Rook mate,5k1r/8/bpN3Qp/p5p1/P1PPP1P1/1q6/3KR3/8 w - -,e2f2 b3f3 f2f3
+p2552,1020,Knight mate,1rk2b1r/2pbpp1p/pp6/3Nn1pq/1PPNP3/P5P1/RB1P2B1/2Q1KR2 b - -,e5d3
+p2555,1345,Bishop mate,6nk/r7/p1p3pp/Pp3p1r/6b1/5n2/1b4K1/8 b - -,h5h2 g2f1 g4h3
+p2560,1385,Queen contact mate,r1bq1b2/pppkp3/n1np2Q1/8/P1PP1p1p/2N5/1B2PP1P/2KR1B1q w - -,f1h3 e7e6 g6e6
+p2562,940,Queen contact mate,1r3kr1/2pp2p1/5p1p/p1q5/PB2b1PP/1K6/RN6/5B2 b - -,c5b4
+p2574,1430,Queen contact mate,2r3k1/1p2np1n/3b2p1/p3p3/q2pP2P/5PN1/1K2BBP1/7R b - -,c8c2 b2b1 a4a2
+p2575,1165,Back rank mate,5B2/8/3pk3/b1p4P/P1b2Pr1/3p4/8/K7 b - -,a5c3 a1b1 g4g1
+p2578,1160,Queen contact mate,5k2/2p1q3/rpb1Pp2/b2P1B1p/pn2KP2/B3P1P1/8/3N4 b - -,c6d5 e4d4 e7c5
+p2584,1035,Bishop mate,rn1r4/kb1p1p2/p1pB3p/6pP/NpP1Q1N1/1P5R/q3PPP1/3K1B2 w - g6,d6c5
+p2586,1115,Bishop mate,3r2k1/8/5p1Q/4pBp1/2P3P1/P1P2R2/3P2PP/R1B3K1 w - -,f5e6
+p2587,945,Bishop mate,3R4/5p1r/4p1pk/7p/1p2b2P/6BK/r7/8 b - -,e4f5
+p2594,1280,Rook mate,2r5/3k3p/3n4/p4n2/P2P1P2/1P2Pb2/3K4/4R3 b - -,d6e4 d2d3 c8c3
+p2596,920,Back rank mate,6kr/p5p1/1p4B1/7p/P6P/1P4P1/3R4/1QK1N3 w - -,d2d8
+p2603,1110,Back rank mate,1rk2b2/pp2nn1r/2p3p1/P4b2/NP2pP2/8/3q4/5K2 b - -,h7h1
+p2604,1280,Back rank mate,2k5/1p3p2/3p1bp1/3n4/8/5r2/K7/8 b - -,d5b4 a2b1 f3f1
+p2614,1405,Knight mate,2r2b1r/2p1kp2/6p1/N2Qp2p/2P1N3/P3P1Pq/1P3P1P/R1B1R1K1 w - -,a5c6 e7e8 e4f6
+p2615,1425,Knight mate,1k2nb2/p5p1/8/2p1KPR1/8/3P3r/q7/2B2R2 b - -,f8d6 e5e4 e8f6
+p2616,1235,Back rank mate,n1k5/r4pR1/3Q4/5P1p/7b/7B/1r6/5K2 b - -,a7a1 d6d1 a1d1
+p2623,1070,Knight mate,5rnr/1q1n2pp/p1p1P3/Ppkp3Q/7P/2PR1BN1/3N2P1/2K1R3 w - -,g3e4
+p2628,1165,Knight mate,1r6/3p4/7p/BppQnq2/5k2/PPN5/2P2PR1/2RK1Q2 w - -,c3e2
+p2633,1395,Queen contact mate,1k6/6Q1/6p1/3pp1qp/8/N2PP1PB/P6P/R1B3K1 w - -,a1b1 b8a8 g7b7
+p2634,1445,Back rank mate,1r2kb2/pbp4p/1p3B2/3p3P/Pn4p1/RP2q3/4P1PN/4KB1R b - -,b4d3 e1d1 e3c1
+p2643,985,Knight mate,1R6/4prkn/5pq1/2NP4/P6p/1P6/N5B1/2Q3K1 w - -,c5e6
+p2644,900,Bishop mate,1r1qkb1r/1ppnp3/3p2p1/3Pp2p/p6P/3BQ3/PPP3PN/R1B1K2R w KQk -,d3g6
+p2646,1570,Knight sacrifice,4Q2b/n5kr/3r1ppp/p7/P2N1PPP/1P1P2R1/2P4R/2K5 w - -,d4f5 g6f5 g4f5
+p2647,1485,Queen mate,4k1qr/N6p/1Q2p1p1/8/P1RP3P/8/2P2RP1/2b3K1 w - -,c4c8 e8e7 b6c7
+p2649,1265,Back rank mate,8/1r5p/p5k1/2R1p1p1/P5P1/5b1P/3r4/6K1 b - -,b7b1 c5c1 b1c1
+p2653,1060,Knight mate,7Q/kb6/7R/8/4n3/NP4Pp/P1P5/R5K1 w - -,a3b5
+p2655,1450,Knight mate,4R3/5p1k/2p2bpr/2P1pn1p/N7/1P6/P6K/4q3 b - -,e1f2 h2h1 f5g3
+p2659,1230,Bishop mate,1r3k1q/8/5pr1/pp1p1N2/5P2/1P1PQ1P1/2P1P1B1/3K4 w - -,e3e7 f8g8 g2d5
+p2665,1420,Bishop mate,2r1bb2/1p2p1pr/p4nk1/P1Pp1p1p/3P1P2/1P2q2N/6P1/B2R1K1R b - -,e8b5 d1d3 b5d3
+p2669,1430,Queen contact mate,2r2k2/4rp2/3p2p1/4p3/4q2p/7P/3K4/8 b - -,c8c2 d2d1 e4e2
+p2675,990,Knight mate,2k3r1/1R6/8/B4N1p/P2P3P/KP2P3/2P5/3n2r1 w - -,f5d6
+p2685,1350,Discovered attack,8/5r1p/4p2k/p1b1B3/Ppp1PP1P/5pN1/8/2Q4K w - -,f4f5 c5e3 c1e3
+p2686,1500,Rook sacrifice,4Q3/1bq5/2np1k1K/p1p5/P1P1P1Pb/1P1P3P/N3B2R/8 w - -,h2f2 h4f2 g4g5
+p2691,1110,Rook mate,6r1/2pkp1b1/1p3p1p/8/3P1PR1/4r3/7K/5q2 b - -,e3h3
+p2694,1420,Queen contact mate,7k/8/1r6/R7/P2n4/1P5p/1K6/6q1 b - -,b6b3 b2a2 g1b1
+p2696,1430,Back rank mate,5b1r/2pk2pp/Q7/4pn2/1P2qpb1/NQP5/P2P1PPP/R1B2KNR w - -,b3e6 d7d8 a6c8
+p2710,1045,Bishop mate,1rb2rk1/pppp1ppp/2nbp2n/8/PP2P3/R2PqP1P/1BP1N1P1/1N1QKB1R b K -,d6g3
+p2711,1225,Back rank mate,R7/1r5n/5p1k/n5p1/3RP3/6PN/r6P/5K2 b - -,b7b1 d4d1 b1d1
+p2717,905,Smothered mate,1r1qkbnr/p1pNppp1/1p5p/3pn3/7P/1PP1P3/P2PNPPR/R1BQKB2 b Qk -,e5d3
+p2718,1520,Pawn sacrifice,1rbrn1k1/1pppn1p1/5p2/R3p3/K3P1BQ/P2P1NPP/1q6/8 b - -,b7b5 a5b5 b2b5
+p2730,1410,Back rank mate,2kr1r2/pp2p1bp/n1p2pp1/3p4/N2P1P1n/2P1P3/PPQ1N1q1/1RB1K3 b - -,h4f3 e1d1 g2f1
+p2739,1265,Back rank mate,r4rk1/p1Q1pp2/5bpp/1b1p4/1q6/4PN1P/3P1P2/4K1R1 b - -,b4b1 c7c1 b1c1
+p2740,1240,Bishop mate,7r/1bBN3k/p3p3/1p3p1p/3p3P/3P2R1/P3PP2/2K2B2 w - -,d7f6 h7h6 c7f4
+p2741,1450,Queen contact mate,8/N1k2pp1/8/3p4/PQ3p1P/2N2Pb1/1PP5/3K1R2 w - -,c3d5 c7d7 b4e7
+p2749,1455,Back rank mate,2k4r/1pp1bb2/1nnpp3/5prp/2PP4/PN5q/1P2QK2/3B4 b - -,h3g3 f2f1 g3g1
+p2758,1500,Discovered attack,7k/2pp1Q1p/2bb4/p1p1p3/P7/2PqP1NP/3P1P2/R1B1K1R1 w - -,f7f6 h8g8 g3e4
+p2767,900,Smothered mate,2k2b2/pq2p2r/n1p1P1pp/1pn5/7P/1P1P2PB/PQNB1P2/1NKR2R1 b - -,c5d3
+p2770,1380,Back rank mate,2k5/Q7/2p1p3/1p1p3R/p1r5/b3K3/8/8 w - -,h5h8 a3f8 h8f8
+p2771,975,Bishop mate,r2qkb1r/ppp1pppp/5n2/n3N3/2B1b2P/N7/PP1P1PP1/R1BQK2R w KQkq -,c4f7
+p2773,1460,Queen mate,1b1Q4/6k1/6p1/PP1B1p1p/2PP1PbP/q1B1P1P1/5KR1/6N1 w - -,d8g8 g7h6 g8h8
+p2776,1225,Rook mate,b6k/3R4/rp3P2/pNb4B/P4N2/1P1P1P2/4K3/8 w - -,f4g6 h8g8 d7g7
+p2779,1275,Queen contact mate,7R/1k1q4/2p5/1p3n2/5B2/2r5/K4Q2/8 w - -,h8b8 b7a6 f2b6
+p2780,1430,Queen contact mate,3B4/3b2bp/2pk2p1/3p2Pn/r6P/2q5/2P1PP2/1RQK1B1R b - -,a4d4 c1d2 c3d2
+p2781,1140,Queen contact mate,4r2k/7r/2pR4/1b2P1B1/3p4/3P1PQ1/1q6/5BK1 w - -,g5f6 h7g7 g3g7
+p2785,1065,Back rank mate,5k2/1Q4r1/R5pp/p1p5/P1P1p2P/4p1P1/8/5BK1 w - -,a6a8
+p2788,1275,Queen contact mate,2k2b2/3n3q/p1pp1p1r/4pb2/1RP3p1/4R3/3N4/5K2 b - -,h6h1 f1g2 h7h2
+p2789,1105,Rook mate,6R1/3k1p2/1Q4p1/5p1r/3P1P1p/3r1N1P/4RPPK/8 w - -,g8d8
+p2799,885,Bishop mate,2k5/3n2r1/7p/bp2p2P/4P2K/1B3P1P/1P1PNR2/2B5 b - -,a5d8
+p2802,1340,Back rank mate,2k3r1/3p2p1/b1n5/p1b1p3/1p2P2P/1P3r2/2PK4/1RR5 b - -,c5e3 d2e1 f3f1
+p2809,930,Knight mate,r1bqkb1r/p3np2/1p1p2pp/4p3/Np2N2P/3P4/2P1PPP1/R1BQKB1R w KQkq -,e4f6
+p2811,945,Smothered mate,2kr1bnr/ppp1pppp/8/3pq3/Pn6/4P2P/1PPPNPP1/R1BNKB1R b KQ -,b4c2
+p2813,1090,Queen contact mate,2k3r1/1p4br/3B1p1p/p2bp1p1/2pn4/7K/1R6/4q3 b - -,e1h4
+p2815,840,Rook mate,5kr1/7p/7r/1ppRp3/p5P1/P4p2/5P2/5RK1 b - -,g8g4
+p2818,880,Smothered mate,rnbqkb1r/1p1pnpp1/2p4p/p3p3/2N1P3/1P5N/P1PP1PPP/R1BQKB1R w KQkq -,c4d6
+p2820,1180,Discovered attack,1rbqkb2/1ppppppr/7p/p4K2/Pn1P1Pn1/R1N4N/1PP1P1PP/2BQ1B1R b - -,d7d5
+p2824,1065,Knight mate,4r1k1/1p1R3p/3n2p1/Bpb1p2q/4P3/3P4/4n1B1/4NK2 b - -,e2g3
+p2826,1135,Knight mate,1Q6/3kn3/p1p2p1n/p2pp3/N6P/4PP2/PP1PK3/R1B4R w - -,a4c5
+p2835,1515,Quiet move,5k1r/1b1R4/6p1/RK5p/7P/8/8/8 w - -,d7b7 g6g5 a5a8
+p2842,1665,Quiet move,r1b1kr2/1p1p2pn/p2p4/P2P3p/4P3/5P2/7q/2K5 b q -,f8f3 c1b1 f3f1
+p2843,870,Smothered mate,r1bqkb1r/pppp1p1p/7n/2n1p1p1/P3P3/N1P3P1/1P1PNP1P/R1BQKB1R b KQkq -,c5d3
+p2846,1375,Back rank mate,N4b1r/pp1k1npp/3p1p2/2p1p2P/P2nP3/3Q1P2/1P1P1q2/R1BK4 b - -,f2g1 d3f1 g1f1
+p2852,1420,Queen mate,3r1r1b/4kp1p/1p6/p3p1p1/B5P1/6RP/6K1/1q6 b - -,d8d2 g2f3 b1d3
+p2853,1005,Knight mate,2nk3N/1rp1b1p1/1p2p2p/1Q1p3P/3PnP1R/2P1P3/PP4P1/1RK2B2 w - -,h8f7
+p2868,1025,Pawn mate,r3rqk1/1pp4p/p3p1pn/K2p1pN1/3P1P1P/4P1P1/1PbBQ3/7R b - -,b7b6
+p2869,1335,Bishop mate,2k5/7R/4N3/1P1N4/P3K3/8/RB6/8 w - -,d5b6 c8b8 b2e5
+p2877,1245,Rook mate,5r2/6k1/p7/BpP5/3r4/P2p4/3N4/3R2K1 b - -,d4g4 g1h2 f8h8
+p2885,1165,Back rank mate,Nk6/p2n4/r7/3Bp1Rp/8/1P6/2P4P/3R2K1 w - -,g5g8 d7f8 g8f8
+p2886,1445,Knight mate,6k1/r4np1/np3p2/p6p/b1KN1P1P/P1N1R3/2P3q1/2B5 b - -,f7d6 c4d3 a6c5
+p2892,975,Rook mate,rnn4R/pq2bp2/8/2ppP1k1/8/N1P1PB2/PPQP4/R1B1K3 w Q -,h8h5
+p2902,1215,Back rank mate,1R1q2k1/p1pp1r1p/b3pp1B/8/3PB3/2b2P1p/P1P1P2P/3Q1RK1 w - -,b8d8 f7f8 d8f8
+p2903,1290,Queen contact mate,2bk1b2/r1p3pr/1p1p4/3P2qp/p1PNQp2/3B3P/n5P1/3R1RK1 w - -,d4c6 d8d7 e4e6
+p2904,1275,Pawn promotion,r3q1nr/6Pk/1pp4p/p5p1/PnP1p3/1P4Nb/1B1NPPR1/RQK2B2 w - -,g7h8q h7g6 h8g7
+p2906,1395,Back rank mate,2r5/6k1/3q2p1/p3pb1p/P4p1P/1P3R2/K7/8 b - -,c8c2 a2a1 d6d1
+p2911,1205,Back rank mate,2B5/6k1/1P6/2p3r1/2P2R2/8/4r2P/7K b - -,e2e1 f4f1 e1f1
+p2916,1095,Bishop mate,4r1kr/3n4/Q6b/B1p1p3/P1PpP2p/3P3q/1P5P/R5KB b - -,h6e3
+p2921,1445,Queen mate,4k3/8/pp1p1pp1/8/b6P/2r3P1/6KQ/2b1q3 b - -,a4c6 g2h3 e1e6
+p2925,1630,Discovered attack,r6Q/1p1k4/2n1n3/1BbNP3/4P3/1pB5/7P/3RK3 w - -,d5b6 d7e7 d1d7
+p2927,1295,Rook sacrifice,6k1/8/7b/2p1p2P/B1br2p1/R7/1P1r4/K7 b - -,d2d1 a4d1 d4d1
+p2929,960,Smothered mate,rnbqkb1r/pp1pnp1p/8/1Np1p3/2B3p1/4P3/PPPPNPPP/R1BQ1RK1 w kq -,b5d6
+p2931,1075,Rook mate,4Q3/2r5/1r2pk2/5p2/P3bP1P/P3P1R1/R2P4/3B2K1 w - -,g3g6
+p2932,1115,Bishop mate,6k1/3n4/7Q/N1b4P/p3B3/P5P1/1P6/1K6 w - -,e4d5
+p2934,1545,Rook sacrifice,1k6/7p/p6p/7K/1p3q2/3r3P/P5Q1/8 b - -,d3h3 g2h3 f4g5
+p2941,1315,Queen contact mate,1nbq3k/r1pp4/1p3p2/p3Nn1p/B1P5/PPN5/5KQP/6RR w - -,e5f7 h8h7 g2g6
+p2946,1395,Back rank mate,1n3b2/r1k5/4Rp2/4pQ2/7q/3PP3/4KP2/8 b - -,a7a2 e2d1 h4h1
+p2949,920,Rook mate,3n1r1q/2R5/3P3p/kp1N2pP/4p1n1/BR6/8/6K1 w - -,c7a7
+p2958,1345,Bishop mate,5k2/3b4/1p1P1p1p/p5p1/6q1/8/5P1P/Q6K b - -,d7c6 f2f3 c6f3
+p2959,1295,Rook mate,1Qbk1r2/2p2p2/7p/1Bp5/6qp/P7/1P1P1P1K/R3R3 b - -,g4h3 h2g1 f8g8
+p2964,1365,Queen mate,6k1/2r2n1p/1p1bb3/pBp1ppp1/P1P5/BP1PKP2/6q1/R7 b - -,f5f4 e3e4 g2e2
+p2965,925,Smothered mate,r1bqkb1r/pp1pnppp/n1p5/4p3/3PN3/7N/PPP1PPPP/R1BQKB1R w KQkq -,e4d6
+p2966,1420,Queen contact mate,3r4/5k2/8/p6q/P1Ppnb1p/1P1R4/6K1/B4R1Q b - -,h5g4 d3g3 g4g3
+p2970,980,Knight mate,1rb3n1/p1ppq1rk/2n1p1pp/2b2p2/2P2P2/2NKP3/RP1PB1P1/1NBQ3R b - -,c6b4
+p2984,1090,Back rank mate,1k4r1/1p6/7p/p1pp3P/P7/2r1q3/8/1R1K4 b - -,g8g1
+p2990,1150,Bishop mate,r6k/p3bp2/np1p1n1p/1N2pb2/P1pP4/Q3P3/1P3q2/R1BK2R1 b - d3,f5c2
+p2991,1380,Back rank mate,8/3p1r2/4k1p1/2P4p/p2P3q/B7/8/6K1 b - -,h4g3 g1h1 f7f1
+p2992,1170,Bishop mate,rnbqk2r/2ppbp1p/pp4p1/2n1p3/P7/2N1NP1P/1PPPP1P1/1RBQKB1R b Kkq -,e7h4 g2g3 h4g3
+p3004,1390,Discovered attack,2k5/3pnp1r/2pR4/p3p2p/P1b5/5PPN/5NKP/4r3 b - -,c4f1 g2g1 f1h3
+p3011,1215,Pawn mate,7r/r1ppqnpp/bp3p2/p3p2k/PnP1P2P/R2PQPP1/3K1NBR/2B5 w - -,g3g4 h5g6 h4h5
+p3015,1225,Bishop mate,8/p3r1r1/2p2k2/Pp6/1P3P1P/1RP5/3K4/1bB5 b - -,g7g2 d2d1 b1c2
+p3025,1375,Bishop mate,7k/5Q2/7p/BB1P2pP/P2P2P1/5P2/5P2/RN2K3 w - -,f7f8 h8h7 b5d3
+p3029,1060,Discovered attack,1r4nr/1b1k2bp/2nqpp2/3p4/1P3pP1/P1P4P/3NP2K/R2QNBBR b - -,f4f3
+p3031,1025,Rook mate,2b1r3/r2p3p/p3p1p1/q1p4k/2P1QPn1/1P4P1/1B1NB1R1/4K1N1 w - -,g2h2
+p3033,1150,Bishop mate,r1bqk1r1/ppppbp2/n5pp/8/4nPP1/1P1N3P/PBPPP3/RN1QKB1R b KQq -,e7h4 d3f2 h4f2
+p3043,1000,Bishop mate,rn3b1r/2p1pk1p/1p1p1p1p/pB1P4/Q1N4P/1Pq5/P3KP2/1R4R1 w - -,b5e8
+p3046,1180,Queen mate,3rkb2/qp1bp1p1/2prn3/3p1p1p/p2P1P1Q/2P1PP2/PP1N3P/2KR1BNR w - -,h4h5 g7g6 h5g6
+p3047,1665,Discovered attack,1r3r2/pp4k1/2p2p2/P1b3p1/2P4p/7B/K1nq4/8 b - -,c2a3 a2b3 d2c2
+p3050,1455,Discovered attack,rnb2k1r/pp1p4/2q2p1p/4p1p1/4P1K1/PBP2PPP/1P1NN3/RQB4R b - -,d7d5 g4h5 c6e8
+p3055,1415,Queen contact mate,4Q3/rbqp1pk1/nppb2pp/p5N1/2P5/1PNB4/P2P2PP/1R5K w - -,e8f7 g7h8 f7h7
+p3062,1435,Knight mate,4rk1r/1p6/qP4Q1/P7/2PNpp2/1RB2p1p/3R4/5K2 w - -,c3b4 e8e7 d4e6
+p3066,1410,Queen contact mate,2b5/p2p2k1/4r3/Pp5Q/2nP4/2P5/1P5P/5RK1 w - -,f1f7 g7g8 h5h7
+p3068,1265,Queen contact mate,1rk3q1/6pr/3R4/2p1PP1p/7b/B1PQ4/b2N4/6K1 w - -,d6c6 c8b7 d3a6
+p3070,1465,Queen contact mate,r7/rb1p4/5Qpk/pp5p/3PP2P/PP1BNPb1/3R4/2K4R w - -,e3f5 h6h7 f6g7
+p3071,1110,Back rank mate,2k5/6Q1/8/4P3/P3N3/2P4P/1P4P1/R1B2RK1 w - -,f1f8
+p3076,1225,Quiet move,1r5N/2r1nk2/2p5/pp1p1p2/6p1/8/4q3/2K5 b - -,b8h8 c1b1 h8h1
+p3080,1395,Pawn promotion,2rk4/2p2P2/ppb5/3p4/2r2pN1/B7/PK2P1P1/4RB1R w - -,f7f8q c6e8 f8e7
+p3081,1045,Rook mate,6Q1/k7/p7/P5pN/4P3/5BPP/8/2KR4 w - -,d1d7
+p3086,1455,Bishop mate,r5k1/4Q3/2b2ppb/p3p2p/P1P1P1qP/NP6/5r2/BRR1NB1K b - -,f2f1 h1h2 h6f4
+p3087,1435,Queen contact mate,r1qk4/7Q/npp1p3/p7/P6P/1K6/RB2NPP1/1N3B2 w - -,b2f6 d8e8 h7e7
+p3088,1425,Knight mate,2r2rk1/1p3np1/p1p2n1p/2bp1P2/P7/1PK4P/2PPP3/1qBQ3R b - -,f6e4 c3d3 f7e5
+p3099,920,Smothered mate,r1b2rk1/1pppbppp/p1n1p3/P3P3/1nPP2P1/8/1P1NNP2/R1BQKB2 b Q -,b4d3
+p3118,1090,Rook mate,3r3k/1p2r2n/p4p2/P3p1pp/1PK1P3/4qP2/Q7/8 b - -,e7c7
+p3122,1455,Queen contact mate,4r1k1/p2b2p1/nppppn1r/8/N1P2P1b/BP6/6KP/1R1q4 b - -,h6g6 g2h3 d1g4
+p3124,935,Smothered mate,r1bqkbnr/1p1pnpp1/2p5/pN2P2p/2P1PP2/7N/PP1K2PP/R1BQ1B1R w kq -,b5d6
+p3127,1010,Rook mate,7r/8/2p1p3/1k1p1nP1/1b1n1P2/8/5K2/r7 b - -,h8h2
+p3128,1495,Queen contact mate,6k1/1Q6/8/p1p4P/n2p2P1/3P1BB1/1PPq1PK1/1RN5 w - -,f3d5 g8f8 b7f7
+p3133,1425,Queen contact mate,2k5/3p3r/7p/pP2r3/b4NPP/2qP2R1/4P3/1K3B2 b - -,e5b5 b1a2 c3b2
+p3136,915,Bishop mate,Qnk1r1r1/2p5/1p3q2/1P3p1p/P1bP3P/2P2Nb1/3BP1B1/1R3KR1 b - -,c4e2
+p3137,860,Bishop mate,4rk2/2r1b3/1p4K1/p1pBP3/b4B2/3PN3/8/8 w - -,f4h6
+p3141,1445,Bishop mate,r1b5/p3Q3/np4p1/3k2B1/3p2P1/NP2PP2/P6P/R2K1BNR w - -,e3e4 d5c6 f1b5
+p3155,1425,Queen contact mate,1r2r1k1/2pn1b2/1p6/pP1p2q1/P5p1/1RPK4/1N6/Q7 b - -,f7g6 d3d4 g5e5
+p3159,1225,Pawn promotion,1k6/1P6/8/3KPQP1/p6r/P7/8/1N1b4 w - -,f5c8 b8a7 b7b8q
+p3161,1495,Queen contact mate,1Q6/1p1bkqpr/1Rp2pnp/8/4p1PP/2B5/r1P2P1N/2R3K1 w - -,c3b4 e7e6 b8d6
+p3166,1290,Back rank mate,b3kq2/3p1p1r/1Q6/p2p2pp/3N4/1P3P2/P2P2PP/1K4RR w - -,g1e1 f8e7 b6b8
+p3174,1000,Knight mate,r4q1k/2Q5/1p3n2/p4p1p/P1Bp1N1P/5b2/1P6/R5K1 w - -,f4g6
+p3178,1285,Queen contact mate,4kb1r/1pq2pp1/4r2p/pP6/3Pp1n1/1P6/1RP2PK1/1Q2R1N1 b k -,c7h2 g2f1 h2f2
+p3183,1090,Back rank mate,5k2/3Q4/6p1/2qN3p/7P/3b2P1/6B1/4R2K w - -,e1e8
+p3184,825,Back rank mate,6k1/5ppr/1pR4p/1p2p1b1/1P4P1/4n3/7P/r4BK1 b - -,a1f1
+p3187,1395,Queen contact mate,rr4k1/pp2Q3/5pp1/3p3p/2q5/5P1P/P4P2/R3K1R1 w - -,g1g6 g8h8 e7g7
+p3191,1440,Bishop mate,8/7k/5Q2/2b1p1B1/P2rP1b1/8/R5B1/5R1K w - -,f6f7 h7h8 g5f6
+p3211,1465,Queen contact mate,r4rk1/p1p2p1p/1pbp2p1/8/1P1P3P/P1N3Nq/R1P1R3/2b3K1 b - -,c1e3 e2f2 h3g2
+p3212,930,Bishop mate,q3rb2/k3p2p/p1p4n/3b3p/PB1P1P2/N4P1B/1QP1N2R/R4K2 w - -,b4c5
+p3213,1420,Back rank mate,r3n2B/1p6/1b5k/5B1p/3R3P/1p3PP1/4q3/6KQ b - -,a8a1 f5b1 a1b1
+p3217,750,Rook mate,1q5k/2p2p2/1p6/8/6Q1/1N3P2/6Pb/R5KR w - -,h1h2
+p3225,1000,Bishop mate,rnbqkb1r/3pp1p1/p1p5/1p1n1B1p/3PN2P/2P2NP1/PP2PP2/R1BQK2R w Qkq -,f5g6
+p3231,1515,Back rank mate,3r2k1/2pq4/6P1/1p2p1Pp/1N4b1/3q4/8/2K5 b - -,d3a3 c1b1 d7d1
+p3234,1400,Queen contact mate,4r3/r1p4k/P5p1/1R2pp2/2B4P/5K2/7q/1n6 b - -,e5e4 f3e3 h2d2
+p3249,1295,Knight sacrifice,rnbqkbr1/2ppp1pn/1p6/p6p/P3N3/3B1NP1/1PPP1P1P/R1B1QRK1 w q -,e4d6 c7d6 d3g6
+p3250,1125,Knight mate,1k1b3r/4nrp1/Qp2p3/p1p2p1p/P1P2P1P/BP1NP1q1/R1n1B3/5K1R b - -,c2e3
+p3251,880,Bishop mate,rnbqkbnr/1pppp3/5p1p/p5p1/2P1P3/1Q6/PP1PBPPP/RNB1K1NR w KQkq -,e2h5
+p3252,1195,Knight mate,r1bn1bB1/3pk1p1/1pn5/pN2pP1p/P7/1PN2PPP/R1PP4/3QK2R w K -,c3d5 e7e8 b5c7
+p3254,1085,Back rank mate,5k2/Q7/8/7R/P1P1P3/1P5P/6B1/1N3K1R w - -,h5h8
+p3264,895,Bishop mate,rnr3k1/ppp1nppp/8/qb4P1/1b1Q3P/1P2BP2/1RP2KB1/1N4NR b - -,b4e1
+p3273,1070,Rook mate,1n2b2r/1r3p2/2Q4p/k3p2P/p2pP1P1/5P2/R3R1B1/7K w - -,a2a4
+p3279,895,Bishop mate,5qk1/1rb2p2/rpbp1B1p/p4Bp1/P1PP2P1/2NQ3P/5P1N/2KR4 w - -,f5h7
+p3295,940,Bishop mate,1R3br1/2p1p1np/2kpb1p1/8/N3P3/4B3/1P2BPPP/4K1R1 w - -,e2b5
+p3299,910,Bishop mate,7k/N6b/2R3p1/p6p/P1B2B1P/2PP4/7K/8 w - -,f4e5
+p3301,1425,Rook mate,1R6/Q1pb1pk1/p2p1r2/b3p1N1/6q1/8/4P2K/7B b - -,f6h6 g5h3 h6h3
+p3302,1285,Back rank mate,r1b1k1nr/pp1p1pbp/6n1/2p1p1Q1/q1N1P3/6PN/PPPPBP1P/R1BK3R w kq -,c4d6 e8f8 g5d8
+p3308,985,Knight mate,1n6/1b5p/1p3kp1/5p1n/1PPP3P/4b2B/1r6/R3NK2 b - -,h5g3
+p3309,1295,Pawn sacrifice,5b2/rb5r/pppkp1p1/4np1p/PP1K3P/1RN1P1PB/2PN1P2/2B4R b - -,c6c5 b4c5 b6c5
+p3312,1135,Bishop mate,4r1k1/4r2p/1p6/p1pbpp2/P7/q7/5P2/BK6 b - -,d5e4
+p3321,1645,Quiet move,3k4/Q4r2/pNp1p3/5p2/1P1p4/3N2P1/P1P1PP1P/2R1KB1R w K -,a7f7 f5f4 f7d7
+p3324,950,Bishop mate,r1bq1knr/pppp1ppp/n3p3/8/P4b2/N1P2P1P/RP1PP1P1/2BQKBNR b K -,f4g3
+p3325,1440,Queen contact mate,5nr1/3qk1b1/1Q5p/4pbpB/2P5/P5P1/4NB1P/4R1K1 w - -,f2c5 d7d6 b6d6
+p3327,1445,Queen contact mate,2k1n3/8/3R4/K2Q4/6PP/2r5/7R/8 w - -,d6d8 c8c7 d5d7
+p3333,830,Rook mate,2n3k1/8/2p5/p2rp2p/P3p2P/1P2n1PK/1NP5/3r4 b - -,d1h1
+p3334,1510,Discovered attack,2k5/r5p1/n2bp1r1/B1p3n1/b1P1p1K1/8/8/5R2 b - -,g5f3 g4h3 g6g3
+p3335,1460,Back rank mate,5k2/3Q2p1/5p1r/7p/2N2p2/1q6/3P2PP/RB2N1RK w - -,a1a8 b3b8 a8b8
+p3338,915,Knight mate,Bnkr4/b1pb1n2/5pN1/7p/4Pq2/5P2/6PP/1N2QR1K w - -,g6e7
+p3341,915,Smothered mate,r1bqkb1r/3pnp1p/2n3p1/pNp1p3/4P3/1P5N/P1PPBPPP/R1BQ1RK1 w kq -,b5d6
+p3344,1405,Bishop mate,k7/pb6/1p2P1p1/3P1n1p/5BPP/4PK2/2q4N/8 b - -,b7d5 e3e4 d5e4
+p3347,1435,Rook mate,1r6/7k/ppQ5/3p1PP1/1P1P2R1/N3P2P/P2BR1K1/8 w - -,c6g6 h7h8 g4h4
+p3356,1300,Discovered attack,3q4/rb1n3r/1pp2npp/p2pp2k/P7/1PPPPPP1/1BRQK1B1/6R1 w - -,g1h1 h5g5 e3e4
+p3361,1325,Bishop mate,1k6/1p5r/p5R1/P4r1p/B2B4/1P4P1/K3R2P/8 w - -,e2e8 b8c7 d4b6
+p3362,1130,Back rank mate,7k/2r5/1Rp5/2P1P2N/3n4/1P1B2P1/5P2/6K1 w - -,b6b8 c7c8 b8c8
+p3364,1465,Queen contact mate,4Q3/p1p1p3/1p2k3/6PB/3P3P/P3B3/3N1KPR/1Nq5 w - -,h5g4 e6d6 e8d7
+p3367,870,Bishop mate,2bqkbnr/2pnppp1/8/r2B2Np/1p6/1P4P1/P2PPP1P/RNB1QRK1 w k -,d5f7
+p3369,1430,Bishop mate,6k1/8/8/3P3Q/PB3P1P/3NP1P1/RP1R4/6K1 w - -,h5g6 g8h8 b4c3
+p3374,1220,Bishop mate,6k1/5p2/b1B1p1p1/p7/P4b1P/2N5/KB1n4/4r3 b - -,a6c4 a2a3 f4d6
+p3376,1430,Back rank mate,Q7/3k4/6p1/1P6/3P1Pq1/P1P5/5RP1/B3R1K1 w - -,a8c6 d7d8 e1e8
+p3380,1165,Pawn mate,N3N1R1/b6k/2n2p2/4p3/K1P3P1/5P2/8/8 w - -,e8f6 h7h6 g4g5
+p3381,1510,Queen contact mate,2k2b2/5npr/6R1/4pP1p/7q/1r6/8/6K1 b - -,f8c5 g1g2 h4h3
+p3382,1310,Queen mate,8/8/pk4Np/7P/6PK/1nr5/5R2/3q4 b - -,d1h1 f2h2 h1h2
+p3383,1320,Queen contact mate,r4r1k/p3N3/p6p/P3n2b/2pq4/1P3p1K/R2P4/2B2R2 b - -,d4g4 h3h2 g4g2
+p3395,1275,Back rank mate,2k2br1/p1p4p/2rpPp2/1p5P/4P3/5BP1/3KR3/5Nq1 b - -,g1d4 d2e1 c6c1
+p3399,1275,Bishop mate,1nq2r1k/3p4/7b/p1p3N1/P1B3PR/1P6/3B1PQ1/2K5 w - -,d2c3 f8f6 c3f6
+p3402,1250,Queen contact mate,2k5/3b1q2/8/pp1p4/2Pb2P1/P3N2B/7P/R5KR b - -,d4e3 g1g2 f7f2
+p3406,1515,Queen contact mate,k1b5/r7/4p1p1/1RPpn2p/7b/8/5q2/2K5 b - -,h4g5 c1b1 f2a2
+p3437,1365,Queen contact mate,2k5/Q4b2/2pp4/6qp/8/1n6/8/7K b - -,f7d5 h1h2 g5g2
+p3438,1055,Knight mate,2k1rb1r/1p1nppp1/2p5/3p1P1p/P2P3P/2B1q3/RPPN2P1/2NK1B1n b - -,h1f2
+p3442,1120,Knight mate,8/4r1B1/bpQnk3/q4p1p/P6P/5N2/2P5/6K1 w - -,f3g5
+p3447,1605,Discovered attack,2k1rbr1/1p2pp1p/p1p5/n2p2p1/P2P2P1/2PqP2P/1P1n1P2/3KQBNR b - -,d2f1 d1c1 a5b3
+p3477,1290,Queen contact mate,6k1/4Q1p1/b1p4p/1p2p3/4P1P1/1P1P1P1N/3q3P/b4BKR b - -,a1d4 h3f2 d2f2
+p3482,985,Knight mate,2B1k3/4b2p/8/3p3P/1Pb1n1P1/8/r7/6BK b - -,e4g3
+p3488,1060,Bishop mate,5rk1/B7/1P1r4/pB4Kp/P6P/2b2bP1/8/6R1 b - -,c3d2
+p3490,1055,Back rank mate,r1b3k1/1pQ5/7p/PpPp2p1/3r2P1/B6P/1R3P2/4R1K1 w - -,e1e8
+p3491,1305,Queen mate,r5k1/1ppbb2r/2np1pp1/p3p2p/P1P1P2q/NPB2P2/1Q2B2N/4RK1R b - -,d7h3 f1g1 h4g3
+p3495,1410,Rook mate,2k5/8/1Q4nq/RP1p1p1p/5P1P/8/R3B2K/8 w - -,a5a8 c8d7 a2a7
+p3498,1460,Discovered attack,R7/6r1/4k3/p1Bpb3/P5P1/5N1B/5P1P/1K5R w - -,g4g5 e6f7 f3e5
+p3499,1400,Queen contact mate,2k4r/1rpbnp2/1p2pnpp/3p4/3P1PPb/4BQ1B/q3P1R1/2RK1N2 b - -,d7a4 c1c2 a2c2
+p3503,1425,Queen mate,2k1nbnr/pp2p1pp/r7/4QpB1/2KP3P/q1P1Pb2/5PN1/8 b - -,f3e2 c4d5 a3a5
+p3504,1385,Pawn sacrifice,1nb2Q2/rpkr2p1/p1p5/P2PP3/R2P4/5PqP/4K3/5B2 w - -,d5d6 d7d6 f8d6
+p3507,825,Back rank mate,2k5/3b4/5pr1/2PP4/1P2rpn1/p7/6P1/6K1 b - -,e4e1
+p3512,915,Knight mate,rnbq2r1/1pk3pp/p2ppp2/3p4/3K4/1PN1PP2/P1PP1nPP/R1Q2BR1 b - -,b8c6
+p3519,1565,Pawn sacrifice,r3q2r/1Q3p1p/3kpp1b/p7/b1BPP3/5N2/PP1N1PPP/R3K1R1 w Q -,e4e5 f6e5 d2e4
+p3520,1425,Queen contact mate,1rbk2r1/3pbppp/pp2p3/2p5/2B5/1P5P/5q2/1RK5 b - -,e7g5 c1d1 f2d2
+p3528,1340,Bishop mate,r1bk4/1p2p2N/1qpp2p1/p7/n3Pr1P/8/PPPP2P1/RNB1K2R b KQ -,b6f2 e1d1 c8g4
+p3529,1560,Back rank mate,4r1k1/1r6/p1p5/3p2Pp/3R1P1P/2q5/6K1/8 b - -,e8e2 g2f1 c3e1
+p3545,1505,Back rank mate,r3r1k1/1ppb4/3pp1p1/5p1p/1N1P1Pqb/8/8/2R2K2 b - -,d7b5 c1c4 a8a1
+p3550,965,Pawn mate,2rbk1nr/2p4p/1pnP4/p5p1/2P5/BPq3PP/P3P3/1R1QNRK1 w - -,d6d7
+p3554,1325,Back rank mate,1r3nk1/1bp3pr/pp2p1p1/5pP1/PnPP4/1q6/3QB3/RNB3K1 b - -,b3g3 g1f1 h7h1
+p3564,1290,Queen contact mate,2kr1b1r/5P2/3p1p2/1pp1p1P1/4q1b1/BPP5/P2PN3/2RQK3 b - -,h8h1 e1f2 e4f3
+p3565,1440,Bishop mate,3k2nr/1Q2ppbp/1p2b3/r5P1/pP3PP1/N2P3q/P3B3/R1B3K1 b - b3,g7d4 c1e3 d4e3
+p3570,960,Back rank mate,2k5/5R2/6RP/1P3P2/P3PBP1/1P6/3P4/6K1 w - -,g6g8
+p3573,1125,Back rank mate,4k2b/r7/3Q4/PR5p/P3P2P/2P4P/B3N2K/8 w - -,b5b8
+p3577,1415,Queen contact mate,2r5/7Q/1pqpk2B/2p4P/p1P1PP2/N1bP4/P7/6K1 w - -,f4f5 e6f6 h7g7
+p3581,1110,Rook mate,7R/2b1k3/1p6/5Q1P/8/qP6/2P3P1/3R2K1 w - -,d1d7
+p3592,1260,Rook mate,4b3/2R5/1r3pk1/4p1p1/4P1Bp/5P2/8/6K1 w - -,g4f5 g6h5 c7h7
+p3597,1455,Rook sacrifice,7k/r1p1R3/pp3p2/3q4/P2P3p/NPP2r1b/1Q1B1P2/R5K1 b - -,f3g3 f2g3 d5g2
+p3603,1065,Bishop mate,r1b1qbk1/3p4/pp3np1/n1p1pp1p/7P/BPNPKPr1/2P1PN2/2R1QB1R b - -,f8h6
+p3604,1415,Rook mate,4Q2b/7r/5kp1/2PP1p1p/1NP1p2P/4n1P1/8/R5K1 w - -,a1a6 f6g7 a6g6
+p3605,1245,Bishop mate,5rk1/1p6/2r1n2p/2pNB2B/PpP1P1PP/6R1/6P1/2K4N w - -,d5e7 g8h7 h5g6
+p3606,1425,Queen contact mate,8/r3k2p/2q5/5p2/1P1P1B2/3K2PQ/P3BN2/3R4 b - -,a7a3 d3d2 c6c3
+p3618,1375,Rook mate,1k3b2/2prn3/Q7/2r3p1/P1PpP2p/5P1P/7B/4R1NK w - -,e1b1 c5b5 b1b5
+p3624,870,Back rank mate,k1B1n3/r7/1R6/2p1B3/p1b2PP1/b3p2P/8/6K1 w - -,b6b8
+p3639,1465,Knight sacrifice,1rbq1bnr/2pkp1p1/p2p2Qp/1pnP4/6PP/P1P2N2/1P1NPP2/R1B1KB1R w KQ -,f3e5 d6e5 g6c6
+p3649,1270,Queen mate,r1bqkb1r/pp3ppp/8/1n1pB3/3Pn1P1/5P1P/2P1P3/RN1QKBNR b KQkq -,d8h4 e5g3 h4g3
+p3652,780,Back rank mate,2k5/2p4N/2P3p1/4n3/7P/K2Pr3/4PR2/7q w - -,f2f8
+p3662,1135,Bishop mate,r5kN/pp6/n1pb4/3P2Bp/5P2/4KQP1/2q5/8 b - -,d6c5
+p3663,805,Back rank mate,8/bp1kr3/8/p2P1Pp1/P4p2/RP1P1P1p/7P/R2N3K b - -,e7e1
+p3664,1105,Rook mate,5rk1/p1r4p/6p1/P7/8/R5PP/6K1/1q6 b - -,c7c2
+p3665,1010,Queen contact mate,2b3nr/r2p2bp/p3kp2/2p1p3/4P1PQ/1qNPBPP1/4N1B1/n1K4R b - -,b3c2
+p3668,930,Bishop mate,1rbq1rk1/1ppp1pp1/p3pb1p/8/2Pn1P2/3P4/PP1NP2P/R1BQKBNR b KQ -,f6h4
+p3671,1085,Knight mate,1r6/r3b1pp/p1p1p1k1/1p1p1p2/1q1P3P/4PbP1/PPP1B3/RQNK3n b - -,h1f2
+p3672,1425,Queen contact mate,r1bnr1k1/pp3p1p/3p3Q/2pNp3/4P3/1P1P1PP1/P1P4P/R4BKR w - -,d5f6 g8h8 h6h7
+p3678,1345,Queen mate,r1bqkbr1/1p1p4/p1n2p2/3NpNp1/2p1P3/P1P1R3/RP1P1PPP/2BQ2K1 w - -,d1h5 g8g6 h5g6
+p3679,1015,Bishop mate,r3k2r/2R3p1/2N1B2p/7n/p3n3/B3P3/P1b2PPP/R5K1 w - -,e6f7
+p3689,1060,Knight mate,Q7/4rkbr/P5p1/B2P2Pp/2N2P1P/8/8/3R2K1 w - -,c4d6
+p3695,1240,Back rank mate,3r2k1/2p3n1/p1P2RpB/N7/PPN1p3/2P4b/2r5/K7 b - -,d8d1 h6c1 d1c1
+p3701,1725,Quiet move,6kr/1b2Q2p/2p1ppp1/1p6/4PP1N/RN2n2P/6P1/6K1 w - -,e7b7 e3d5 a3a8
+p3703,1205,Back rank mate,2k1q3/3p1p2/b1r4b/2pNp1pN/6r1/BB6/3P1R1P/Q3K3 b - -,g4g1 f2f1 g1f1
+p3713,925,Rook mate,3r1b1r/p1k4p/P2p1n2/1R1P1Bp1/1pPNpP2/1P4P1/2Q3R1/2K5 w - -,b5b7
+p3714,975,Back rank mate,2r5/1Q6/6pk/4p2p/6bP/4b1P1/3r4/7K b - -,c8c1
+p3723,1080,Queen contact mate,r3n1k1/6bp/bB4p1/pp2p1N1/4P1P1/PP1q4/3r4/R1K3Q1 b - -,d3c2
+p3725,1045,Bishop mate,3R4/1pr5/5B1k/pQ3p1p/P3pP2/1P4Pq/3b3P/R5KB b - -,d2e3
+p3727,890,Smothered mate,rnbqkbr1/1ppppppp/p7/3Nn3/1P6/2P1P3/P2PNPPP/R1BQKB1R b KQq -,e5d3
+p3734,1190,Pawn mate,2b5/Q3p3/1pkp1pp1/8/3PP3/N3BNP1/1PP2P2/2KR3R w - -,d4d5
+p3735,1205,Back rank mate,1RBrk2q/4ppr1/b1p3pb/p2pN3/p2P1P2/2P3P1/3NP1R1/2BQ2K1 w - -,c8d7 e8f8 b8d8
+p3740,1205,Queen contact mate,1r3rk1/1p3p2/p4P2/2q1p2B/P5p1/6P1/2P5/R1Q4K w - -,c1g5 g8h8 g5g7
+p3743,1020,Knight mate,2qk1b1r/1bn1pppp/8/2p1Nn2/QpP2P2/3P2PP/PP5R/RNB1K3 w - -,e5f7
+p3753,1085,Back rank mate,q1k5/7Q/5B2/4P1p1/P1PR3p/1K4pn/8/8 w - -,d4d8
+p3759,1365,Bishop mate,r6r/p2p4/n2B1kpn/7p/2Pp3P/K4bP1/8/3q4 b - -,d1a1 a3b3 f3d1
+p3764,1355,Pawn sacrifice,2rqkb1r/p3ppp1/4bn1p/3p4/1B2nP1K/5N1P/PPP1P1P1/RN1Q1BR1 b k -,g7g5 f4g5 h6g5
+p3769,1035,Bishop mate,3q1rk1/1R6/3p2pp/1b1n4/1p1b4/7P/3N1PP1/1Q1BK1R1 b - -,d4f2
+p3772,1405,Bishop mate,k7/p7/8/4QBPp/q1p5/P3PPP1/8/2R3K1 w - -,f5e4 a4c6 e4c6
+p3774,1130,Bishop mate,r1b1k3/p4p2/n1P2n2/Q3p3/2Pq2p1/NP6/R1K2PP1/5r2 b q -,c8f5
+p3776,1120,Pawn mate,4rr2/1n1np1b1/1p3pk1/p7/P1QP1P1R/1N4P1/1P2NR1K/2B5 w - -,f4f5
+p3777,1375,Queen contact mate,4Q3/6k1/6p1/p1r5/3q4/5P2/6PK/8 b - -,c5h5 h2g3 d4h4
+p3780,1075,Rook mate,6k1/3r1p2/1R3n2/p3p1pp/8/5PPP/6K1/4q3 b - -,d7d2
+p3788,1455,Back rank mate,5rk1/p1B1nnbp/3p4/2p2p2/P1b5/4q3/1PK3R1/8 b - -,c4b3 c2b1 e3e1
+p3790,1310,Rook mate,6k1/8/3N2p1/4pp2/3pb3/4b1KP/8/5r2 b - -,e3f2 g3h2 f1h1
+p3791,1200,Queen mate,1r4k1/3nb3/1qpnprp1/pp1p1p2/3P1P2/PPP1P1P1/1BNN3R/6KQ w - -,h2h8 g8f7 h1h7
+p3796,1445,Back rank mate,2b2br1/3kpppp/1p5q/3NQ3/1B1NP3/1P5P/r2P1PP1/2KR1B1R w - -,e5c7 d7e8 c7c8
+p3797,1075,Back rank mate,r3kb2/3np1p1/2p4r/3p2Np/3P3P/2qB4/4QPPR/1K3R2 b - -,a8a1
+p3798,885,Back rank mate,B1k5/n2bp3/6pb/p1p1B3/2P1P3/P4pP1/1R1P4/3QR1K1 w - -,b2b8
+p3801,1475,Queen contact mate,3k4/6Q1/2p5/8/1qP2N2/8/P1K3P1/R2B4 w - -,f4e6 d8c8 g7c7
+p3819,1245,Queen contact mate,r2k2N1/1b3p2/1n1p4/pB5p/P7/R4PP1/2P1NK1P/3Q2R1 w - -,d1d6 b6d7 d6d7
+p3825,1090,Back rank mate,2k3r1/np4p1/2p5/8/4P3/1R4Q1/6PP/r1B4K b - -,a1c1 g3e1 c1e1
+p3826,1370,Bishop mate,7R/4b1Bp/4k1p1/P4p2/5P1P/7q/1P6/1R4K1 b - -,e7c5 g7d4 c5d4
+p3827,970,Knight mate,r1br2k1/1p1pnpp1/3b1n2/p1p1p2p/4P2P/2NB2PN/1PPPRPQK/2q5 b - -,f6g4
+p3828,1285,Back rank mate,k7/pbpQ4/1p3R2/1P1p4/r2Pq2P/2P5/6P1/2b2BKR w - -,d7d8 b7c8 d8c8
+p3830,1440,Bishop mate,q2k2nb/8/p1p1Qp1p/2p5/P1P1PP2/1rB3PN/R6P/4R1K1 w - -,c3a5 b3b6 a5b6
+p3831,960,Discovered attack,rnb3kr/1p1p2pp/2p2p2/p4K1P/5N2/1Q1B4/P4q2/1R5R b - -,d7d5
+p3839,1415,Knight sacrifice,2b1q1r1/7k/prp3pp/1p3p2/1P1B3P/PQ2PNP1/2P1B3/1R4KR w - -,f3g5 h6g5 h4g5
+p3858,860,Bishop mate,rnbqk2r/pp1p1p1p/3bpn2/2p3p1/2P5/1P3P1P/P2PP1P1/RNBQKBNR b KQkq -,d6g3
+p3869,1370,Queen mate,2b2bn1/2Nnp2Q/rp1q1kpp/2pp1p2/p4P1P/P1PPP1P1/1P1BN3/1RK2BR1 w - -,c7e8 f6e6 h7g8
+p3871,1280,Queen contact mate,2r1k3/1p5p/2p3pn/2B1Pp2/5q2/5N2/QPP1B1PP/1R3K1R w - -,a2e6 e8d8 e6e7
+p3874,1270,Back rank mate,2k2bn1/p1p1p2r/1p4p1/3R3p/P2P1B1q/2r1P3/2PNBP1P/3QK1R1 w - -,e2a6 c8b8 d5d8
+p3878,1240,Queen contact mate,k7/8/2pN4/6N1/P1pP4/8/1B3PQ1/2KR4 w - -,g2c6 a8a7 c6b7
+p3879,1425,Queen contact mate,5k2/4b2Q/1p3pp1/2p5/2R1PBnN/3q1NPb/P4P2/2R3K1 w - -,h4g6 f8e8 h7e7
+p3894,1390,Queen contact mate,2r5/p3pk2/1p3p1B/2pp1q2/P2b4/N2P1P2/1r6/n2KR3 b - -,f5d3 h6d2 d3d2
+p3895,1100,Bishop mate,2kb1rnr/Q5pp/1p1pnp2/2p1p3/2P1P3/2NP3B/PP5P/R1K1B2q w - -,h3e6
+p3907,920,Back rank mate,2k2br1/p4p2/P1pq1rp1/7p/2Bpn2P/7R/1PQ1N3/R1BK4 b - -,f6f1
+p3921,990,Smothered mate,r1bqkb1r/ppp2p1p/2n1p1p1/4n3/4pN2/1P4P1/P1PPNP1P/R1BQKB1R b KQkq -,e5f3
+p3941,1295,Queen contact mate,1k4r1/2nR4/8/4Q3/2P5/4PK2/4NBP1/7q b - -,h1g2 f3f4 g2g4
+p3949,1400,Knight mate,r1b2r1q/1ppp2p1/p2k4/P6n/7Q/PB3N1P/3N1P2/6KR w - -,d2e4 d6c6 f3d4
+p3954,1715,Quiet move,4r1n1/3k4/1p4p1/3b1p1p/5P1P/6PK/4q3/6R1 b - -,e8e3 g1g2 e2g2
+p3971,915,Smothered mate,r1bk1Bn1/2p4r/4ppp1/p2p3p/3n1P1P/1P1N4/PNP1P1PR/KR3B2 b - -,d4c2
+p3972,1010,Knight mate,1r3r2/3N2n1/1p2p1pp/pN1p1k2/P2P1P2/2P1P3/2P3q1/2KQR3 w - -,b5d6
+p3974,1310,Pawn promotion,r5k1/1Q6/2n2p1b/1p4p1/p5Pp/P1P4P/1P2p2R/1qB3K1 b - -,e2e1q g1g2 b1e4
+p3978,930,Back rank mate,1Qb1rbk1/1p1p1pp1/1R6/p4B2/7P/6P1/6r1/2K5 b - -,e8e1
+p3984,1095,Back rank mate,6k1/4Q3/8/1N5P/3P1P2/3KP3/1PP5/R1B5 w - -,a1a8
+p3992,1370,Queen contact mate,4r3/1k6/8/R1Q5/P1PP4/RP3P1P/5P1K/8 w - -,a5a7 b7b8 c5c7
+p4010,860,Back rank mate,1rb3k1/pppp2pp/4p1r1/PB2b3/P5Pq/B3P2N/R1PN3P/3Q1RK1 w - -,f1f8
+p4011,1065,Rook mate,5nkr/1bpp4/1p6/p2P4/N1P1QpP1/PP3P2/5K2/3q4 b - -,h8h2
+p4013,895,Bishop mate,rnbqkb1r/1pppp2p/5np1/p3Np2/2BP4/4P3/PPP2PPP/RNBQ1RK1 w kq -,c4f7
+p4022,1360,Queen contact mate,3q4/3prppp/rp1b1n2/p1p1k3/2P3P1/P2PBb2/1PQ5/RNK2BR1 w - -,d3d4 e5e6 c2f5
+p4032,1270,Queen contact mate,8/6k1/1r1rb3/1ppp3Q/1p3NP1/3PP2B/1q1b3P/6KR b - -,d2e3 g1f1 b2f2
+p4045,905,Knight mate,1rbqkb1r/pp3p1p/2pp1np1/2n1p3/2P5/1P2PPP1/P2PN2P/R1BQKBNR b KQk -,c5d3
+p4050,845,Back rank mate,1r1q3k/ppr2pp1/n7/3p1N1p/5P2/b2P1Q1P/P5P1/1K3B1R b - -,c7c1
+p4062,1115,Bishop mate,rnb4Q/pp1pbk1p/1qpnpp2/8/1P1P4/N7/P1P1BPPP/R1BK2NR w - -,e2h5
+p4071,1270,Back rank mate,1k6/6R1/1nb1B2K/2p5/8/P7/3R4/8 w - -,d2d8 b6c8 d8c8
+p4079,840,Back rank mate,6k1/8/2p2ppp/p7/P6P/4b1r1/4B3/5K2 b - -,g3g1
+p4088,1445,Knight sacrifice,6r1/1R6/7R/p2Nn3/k3p2Q/7P/5PPK/4q3 b - -,e5f3 g2f3 e1g1
+p4089,1370,Rook sacrifice,2B3k1/rpp3pp/2n5/p2p3q/4rP2/P1P3n1/1P1PP1NR/1RBQK3 b - -,e4e2 d1e2 h5e2
+p4104,995,Bishop mate,r4rk1/p4pp1/1pp3q1/7p/8/7N/PP1P1P1P/R1Bb3K b - -,d1f3
+p4106,910,Back rank mate,8/p1k5/p1p1r1pp/3p4/PP4PP/2P3R1/5r2/1RK5 b - -,e6e1
+p4115,1225,Discovered attack,r1bqkb1r/p1pp2p1/1p3p1p/8/nn1P4/6PN/PPP1BP1P/RNBQR1K1 w kq -,e2h5
+p4116,1130,Back rank mate,Q3b2k/4p1br/5p1p/3p1PpP/3P4/PPP3P1/4P1N1/2K1R1R1 w - -,a8e8 g7f8 e8f8
+p4124,1465,Back rank mate,rn4kr/7p/p4Q2/3R1p2/bPP1p1p1/P1R1B1K1/4NPP1/7q w - -,d5d8 a4e8 d8e8
+p4131,1305,Rook mate,1R6/3k4/8/8/4PBP1/7r/PP3P1P/2R3K1 w - -,c1c7 d7e6 b8b6
+p4135,930,Bishop mate,1rbq2k1/2pn2br/3ppnN1/pP5p/2BPp3/PPN3P1/1B3P1P/R2Q1RK1 w - -,c4e6
+p4136,1205,Back rank mate,6k1/R7/2p3p1/2P1r2p/4b1p1/5n2/5P2/3R3K w - -,d1d8 e5e8 d8e8
+p4142,1435,Pawn sacrifice,r1qk4/2p4r/4Pnpp/1Q1PR1p1/pB4P1/P1P4P/3R1P2/1N4K1 w - -,e6e7 h7e7 b4e7
+p4149,930,Pawn mate,q2k1b1r/5p2/2Pp1Np1/p1pNp3/P3P2p/1P2R1PB/3P3K/B7 w - -,c6c7
+p4152,1160,Discovered attack,8/r2bnr2/1ppbk1pp/8/p4pPP/2B5/PP1KNP2/4QB2 w - -,e2f4
+p4155,1440,Rook mate,r4kr1/6p1/1p4Q1/1pnnP3/7B/2P3P1/7K/5q2 b - -,a8a2 g6c2 a2c2
+p4157,1770,Quiet move,rk3br1/3Qp1pp/7n/p1p4P/1p1pNP2/1P6/P1PP1NPR/2R1KB2 w - -,e4c5 d4d3 d7b7
+p4164,1425,Queen mate,6r1/3Q2pq/2p2k1n/4p2p/1P4P1/p4P1N/5B1P/4R1KR w - -,g4g5 f6g6 d7e6
+p4167,1295,Queen mate,8/8/5k2/2P1NN2/PP4PP/8/Q7/6K1 w - -,e5d7 f6g6 a2g8
+p4169,1250,Queen contact mate,1n4rk/5r2/2p1p3/R4p2/3P1Ppq/1PP1p1n1/3N2B1/1QBR2K1 b - -,g3e2 g1f1 h4f2
+p4173,1425,Queen contact mate,2b3R1/2k5/2p5/p7/4nP1B/2q5/4K1P1/8 b - -,c8a6 e2d1 c3d2
+p4175,995,Bishop mate,r1b2bnr/1pqp2p1/p1pkn1Qp/4pp2/PPP1P1PP/3PBN2/N4PB1/1R2K2R w - -,e3c5
+p4179,1645,Discovered attack,2k4r/6p1/8/p1bppn1p/q7/2P1PNPP/1K1BQPB1/1R5R b - -,c5a3 b2a1 a3c1
+p4187,955,Knight mate,rnbqkbn1/1p1pr3/p1p1pp1p/6p1/P1NPP3/1PN5/2P2PPP/R1BQKB1R w KQq -,c4d6
+p4189,1735,Quiet move,3k4/6Q1/n2P4/8/6PP/2B2P2/3K4/3R4 w - -,d1e1 a6b8 g7c7
+p4195,1165,Bishop mate,1r4k1/pp3p1p/4b3/4p1b1/2n1P1P1/5P1P/5KBR/3q4 b - -,g5h4
+p4200,1180,Queen contact mate,1rk2b2/4p3/pp5p/7q/1P1PpNn1/PRP3P1/2QB1P2/6K1 b - -,h5h2 g1f1 h2f2
+p4207,1285,Rook mate,6k1/1p1b2p1/p2b4/P7/3pP1P1/1K3P2/3r2B1/6R1 b - e3,d7e6 b3a4 d2a2
+p4211,1155,Knight mate,r1b1kr2/1ppp1p2/5Q2/pNb1n2p/P3P3/5P2/1PP1N1PP/2KR1B1R w - -,b5c7
+p4214,1505,Queen contact mate,3k4/6Q1/8/5P2/2P1P2N/1P2K3/PR1BB1PP/6r1 w - -,d2a5 d8c8 g7c7
+p4217,1385,Back rank mate,1nk2q2/Q2pb3/8/1PpB2p1/5pb1/B2P4/5PKP/8 w - -,a7b7 c8d8 b7b8
+p4218,925,Bishop mate,1rbqkb1r/ppn1pppp/5n2/2p1N3/P1B5/4P2P/1PPP1PP1/R1BQK1R1 w Qk -,c4f7
+p4223,1095,Rook mate,4Q3/2k4K/8/4P1P1/N7/PPP4P/3B2P1/RN3R2 w - -,f1f7
+p4224,965,Knight mate,r2q1bnr/pppbp3/1nkp2Bp/6p1/1P6/P1N1P1P1/2PPNP1P/1RBQK2R w K -,e2d4
+p4230,1160,Knight mate,2Q1nb2/k2n1p1r/3pq1pp/P7/4PP2/N2P4/1B2BRPP/R5K1 w - -,a3b5
+p4233,1080,Back rank mate,b7/2B4k/r2r3p/2p2P2/2P1p1P1/1q2P3/1P2Q1NR/2K2B2 b - -,a6a1
+p4237,1445,Rook mate,2qr2k1/1bb4r/ppnp2K1/2p1p3/P1P1P3/RPBNN3/2BP1R2/8 b - -,h7g7 g6f6 d8f8
+p4246,980,Back rank mate,2n4r/4bkp1/p3p3/Bp1bP2P/n2r1P2/P3R3/2P5/RK2N3 b - -,d4d1
+p4249,910,Bishop mate,rnb1kbnr/1p2p2p/2p5/p4p2/P3pP1P/1N6/1PP1BP2/R1BR2K1 w kq -,e2h5
+p4252,1405,Bishop mate,rnq2r1k/3p4/p5Q1/5p1p/b1P1p2P/7K/P2PP1B1/R1B2R2 w - -,c1b2 f8f6 b2f6
+p4253,1435,Queen contact mate,8/2R1p1r1/1p2k3/1P3p2/r3P1P1/3QNB2/8/6K1 w - -,d3d5 e6f6 d5f5
+p4257,1435,Bishop mate,2bk4/8/6Q1/2pN1p1p/p3p3/6P1/P4PRP/1K3B2 w - -,g6f6 d8d7 f1b5
+p4262,950,Bishop mate,rnbq2k1/pppp1ppp/4r3/1Nb1p3/4n2P/1P3P1R/P1PPN1P1/1RBQKB2 b - -,c5f2
+p4266,1135,Back rank mate,1n1rk3/rp2qpb1/p2p4/P3p3/2P1Qp2/2PP1P1b/R3PK1P/1N2B2R b - -,e7h4 f2g1 h4e1
+p4277,1315,Quiet move,8/3n4/2p4N/8/3b1Pk1/6r1/8/7K b - -,g4h3 f4f5 g3g1
+p4278,1360,Queen contact mate,7r/r2n4/1ppN3k/p7/P2pP1Q1/1q3P2/6P1/6K1 w - -,d6f5 h6h7 g4g7
+p4286,1200,Queen contact mate,rnbq1b2/1p2kp1Q/3p4/p1p1p1p1/B3P1n1/2N5/PPPP1PPP/R1B2KNR w - -,c3d5 e7e6 h7f5
+p4288,835,Rook mate,3R4/8/k1p4p/N1P3p1/P3P1P1/2P2P2/1P5P/2R3K1 w - -,d8a8
+p4294,1120,Pawn mate,r2q1b1r/pppbppp1/2npkn1p/8/2PP1P2/N2Q4/P2BP1PP/R3KBNR w KQ -,f4f5
+p4296,1465,Queen mate,r2k4/7P/p4p2/p1p2n2/2q5/8/1K6/8 b - -,a8b8 b2a1 c4a4
+p4304,1305,Queen contact mate,2bn1b1r/ppN1kppp/3p4/1Qp1n3/3pq3/N7/PPP2PPP/R1BK1B1R w - -,c1g5 f7f6 b5e8
+p4310,1350,Queen sacrifice,k2r1b2/rn3q2/2Q1pp1p/P1R1p1p1/1R1p2P1/1P5P/1B6/1N5K w - -,c6c8 d8c8 c5c8
+p4315,875,Rook mate,2r4k/3R4/5N2/2p2P1N/1p4P1/1Pn4P/1R6/6K1 w - -,d7h7
+p4322,1060,Knight mate,2bq1b2/1ppkp3/r2n2Q1/p4p1p/P2P4/2P1PN2/1P1B1PPP/R4RK1 w - -,f3e5
+p4337,970,Knight mate,4kbnr/3b1ppp/3pp3/3N4/2QPP1PB/7B/2P1KP1P/2q3NR w k -,d5c7
+p4340,1415,Pawn sacrifice,2bqrb1r/p4n2/3p1npp/1p1Ppp1k/1Pp5/B1P1PNPP/P1Q1NP2/2KR1B1R w - -,g3g4 f5g4 e2g3
+p4344,1310,Pawn sacrifice,r1bq1rk1/pppp4/2n2p1p/2b1p1p1/P1P1K3/3P1NPP/RP2PP2/1NQ2B1R b - -,d7d5 c4d5 f6f5
+p4350,1305,Queen contact mate,r1b1r1k1/3p1pp1/1p3n1p/pNp1p3/P1P1P2P/3q1P2/1Pn3PR/1RB3K1 b - -,d3d1 g1f2 d1e1
+p4356,955,Rook mate,5R2/1k6/8/1PP1r1Pp/7N/6P1/5P2/3R2K1 w - -,d1d7
+p4358,1440,Discovered attack,1QN4k/3p4/p5pr/P3Pp1p/2p2PnP/6PR/2PBP3/b3KB2 w - -,c8e7 h8h7 b8g8
+p4367,1455,Rook mate,2br4/6Q1/ppp1k3/4pp1p/P1P4b/1N1B1q2/1P1R4/1K4R1 w - -,g1g6 h4f6 g6f6
+p4379,1650,Discovered attack,r1b2k2/1ppp3p/p4pp1/4p2n/1K1n3q/3P1P1P/PPPNP1P1/R1Q2Bb1 b - -,d4c6 b4b3 h4b4
+p4381,1520,Queen contact mate,r3q1nr/p1p1k2p/1p4pP/8/3Q4/6P1/PPPB3P/R4BKR w - -,a1e1 e7f8 d4g7
+p4395,885,Bishop mate,r1bqkb1r/pp1npppp/2p2n2/6N1/2B2P2/4P3/PPPP2PP/R1BQK2R w KQkq -,c4f7
+p4403,1185,Queen contact mate,7q/3pn1k1/3N1p2/1R6/2P1PQP1/P1PP3r/5P2/R5K1 b - -,h3h1 g1g2 h8h3
+p4404,1005,Knight mate,1r4n1/q1p1p3/1p1k4/4pB2/1P4PK/8/2PN2Q1/8 w - -,d2c4
+p4422,1265,Back rank mate,8/3p1k2/1p1Pn3/p1p1pN2/P1b2pr1/5R2/1P5r/4K3 b - -,g4g1 f3f1 g1f1
+p4424,1405,Back rank mate,1rb1kb2/pp1p2p1/n7/2pN4/2P4r/3PB3/q7/2K5 b - -,h4h1 e3g1 h1g1
+p4429,1425,Back rank mate,2k4r/1b6/1p5p/4p1r1/P3P3/QPq2B2/4KP2/8 b - -,b7a6 e2d1 g5g1
+p4433,1080,Back rank mate,1k3b2/rp2r3/6p1/p1p4p/PP1p4/R2P2q1/8/5K2 b - -,e7e1
+p4434,970,Back rank mate,2r1k2r/8/4q2n/Q2p3p/p4p1p/5P2/1R1N1PBR/5K2 b - -,c8c1
+p4441,1180,Bishop mate,5bkr/3p2pp/B2p4/5P2/P4P1N/7q/8/4Q1K1 w - -,a6c4 d6d5 c4d5
+p4445,1355,Back rank mate,5k1r/4p1bp/5ppr/1P1Q4/6q1/2P3P1/RB1N4/1NK3R1 w - -,a2a8 g4c8 a8c8
+p4452,895,Knight mate,r1bqkbnr/1pppppp1/p6p/8/1nP1PP2/1P6/P2PN1PP/RNBQKB1R b KQkq -,b4d3
+p4457,1185,Rook mate,2kr4/5R2/7p/2P3n1/6PK/6R1/4r3/8 b - -,e2h2 g3h3 h2h3
+p4459,935,Knight mate,rnbr4/pp1p1p1k/2p1p3/8/PbBPn3/4P3/1PP1NPPP/RNBK3R b - -,e4f2
+p4463,1200,Queen contact mate,2rr2k1/3p1p2/3P2pb/nB4Np/4P3/PP1p2P1/5Q1P/1K1R4 w - -,f2f7 g8h8 f7h7
+p4473,1170,Back rank mate,5k2/p2p4/b7/2pBB3/2P1PP2/2QP3p/q7/1N2K3 w - -,e5d6 f8e8 c3h8
+p4476,1210,Pawn mate,3r2k1/2pb2n1/Q1p2prp/2b5/P1P1Pp2/2q3P1/R5KP/5B1R b - -,f4f3
+p4483,1525,Queen contact mate,r1q5/5k2/3Q4/1ppNB1n1/8/p3P3/P1PNRPP1/R5K1 w - -,d6f6 f7e8 f6e7
+p4484,1400,Queen contact mate,1q5r/p6k/8/1p2P3/4NPQ1/PP6/2r5/R4K2 w - -,e4f6 h7h6 g4g5
+p4486,1250,Back rank mate,7k/r1p2r1p/2B4p/p1P2p1P/P4P2/4RNQ1/2b3PR/6K1 w - -,e3e8 f7f8 e8f8
+p4488,1535,Discovered attack,r1b1kb2/q2ppN2/5p2/p1p4Q/7P/NP6/P1P2PP1/2KR1B1R w - -,f7g5 e8d8 g5e6
+p4489,875,Bishop mate,3rkb1r/2nbp3/q1pp3p/pp4pP/2PP4/PQKB2N1/1P4P1/RNB4R w - -,d3g6
+p4492,1185,Bishop mate,1rbqkb1r/p1p1pppp/1pnp4/6N1/5Q2/N2P4/PPP2P1P/R1B1KB1R w KQk -,f4f7 e8d7 f1h3
+p4495,1105,Back rank mate,6k1/4Q3/R3p1p1/3pNp1p/P2P1P1P/1P2PNP1/8/1K4R1 w - -,a6a8
+p4496,915,Back rank mate,1rbn2k1/2np2r1/1pp2R2/p3p3/P1P5/BP1PP3/Q1N1BK2/7R w - -,f6f8
+p4498,885,Rook mate,2R5/p1N2kp1/1p3p1p/8/P3nP2/BP5P/1K1b4/6R1 w - -,c8f8
+p4502,1405,Rook mate,1rb4k/1p1p4/3r4/p3p2P/4P3/2P2q2/Q7/6KN b - -,d6d1 g1h2 d1h1
+p4507,1450,Rook mate,4r1k1/2Q1pr2/4b1p1/2PpBp1p/7P/K3PNPB/5P1R/1q6 b - -,e8a8 c7a5 a8a5
+p4511,1265,Bishop mate,1r3q2/1p4pp/p7/5p2/5P2/P3Q3/PBP1P1Pk/3RKBR1 w - -,e3h3 h2g1 b2d4
+p4512,1065,Queen mate,1qn3kr/4bn2/7p/QN1p2p1/P2P2P1/1RPBPp2/1R1B1K2/7q b - -,b8h2
+p4525,1275,Queen contact mate,2k5/2p1b1pr/1p5p/p2p2qb/P7/1P2P3/NR3P2/2B1QR1K b - -,h5f3 h1h2 g5g2
+p4530,960,Smothered mate,r1bqkb1r/3ppp1p/n1p3p1/pN6/3P4/5N2/PP1PQPPP/R1B2RK1 w kq -,b5d6
+p4532,975,Rook mate,8/B4k2/p1p2b2/1p6/1P2r2P/PK3pP1/3r1P2/8 b - -,d2b2
+p4533,1425,Queen contact mate,r2k4/nQ6/p2p4/8/P5b1/1P3NP1/2PBPP1P/4KBR1 w - -,d2g5 d8e8 b7e7
+p4534,1300,Discovered attack,r1b1k3/b1Bn4/3P2r1/4p1p1/n5K1/3q3P/8/8 b - -,d7f6
+p4541,1030,Bishop mate,r6k/5n2/5np1/5p1p/Pp1b4/1P3Pq1/2PNPNP1/R4BKR b - -,d4f2
+p4542,945,Pawn mate,2k4N/2p5/6p1/1pnB3p/5P1P/K1R5/P1b5/1r6 b - -,b5b4
+p4543,985,Back rank mate,7k/2r2p1p/8/b3P1Q1/P2R1PP1/1b2N2B/5K1P/1r6 w - -,d4d8
+p4548,1345,Queen mate,1nb2r2/6Rp/1p4p1/1kp1p3/3q4/3P4/1PPB1PB1/2QNK3 w - -,c2c4 b5a6 c1a1
+p4552,1055,Rook mate,3q1r2/4b2p/2QpBpp1/krp1p3/1p4PP/1P1PB3/5PN1/2RR2K1 w - -,c1a1
+p4557,1265,Queen mate,r4b1r/2p1p2p/2pqb2n/p1kp1p2/5P2/PPN2N2/1BPP2PP/R2Q1RK1 w - -,c3a4 c5b5 d1e2
+p4564,1395,Queen mate,3r4/1p1p3p/pb1k1ppn/8/3p1PP1/6QN/2rB1KBP/1q6 b - -,c2d2 f2f3 b1d3
+p4577,1085,Back rank mate,b7/3nr3/1ppp1rk1/p7/3PP1Pp/7P/1B4q1/2K5 b - -,f6f1
+p4579,1465,Queen contact mate,1k2r2r/3pbp1p/Q3p1p1/8/P4q2/1PNP1b2/3P4/R1B1R1K1 b - -,f4g3 g1f1 g3g2
+p4581,1100,Rook mate,r5k1/4r3/2p4Q/1p5P/1p4P1/3R4/3K1P1B/q7 b - -,a8a2
+p4591,1400,Queen contact mate,1r3rk1/p1p1n1p1/7p/3P2q1/Pp6/7P/1P1PN2K/R1BQ4 b - -,f8f2 h2h1 g5g2
+p4599,1460,Queen contact mate,3r4/2k5/Q7/1P2R1pb/1N3p2/1P6/4P3/2K5 w - -,a6a7 c7d6 a7e7
+p4600,1275,Pawn mate,8/2pp4/b1k3p1/rRp1P3/2K3nP/8/1BNb4/8 b - -,a6b5 c4b3 c5c4
+p4605,1225,Knight mate,1r6/pk6/2p2p1B/1pq2b1n/7P/3p1PP1/3N3K/8 b - -,c5f2 h2h1 h5g3
+p4608,930,Bishop mate,r1bqkb1r/1pppp1p1/p1n2p2/6Np/1PB1Pn2/N1P5/P2P2PP/1RBQK2R w Kkq -,c4f7
+p4613,1330,Knight mate,2r3k1/1p4p1/8/p6p/P2Pn3/1P2nb2/KB1q4/1R6 b - -,e4c3 a2a3 e3c2
+p4623,1385,Rook mate,6k1/r7/p5q1/8/1pNPR3/5P2/PBBN3K/1R6 b - -,a7h7 e4h4 h7h4
+p4624,1300,Discovered attack,N7/8/6Q1/2PB4/4P2p/3N1k2/3P3p/2BRK3 w - -,e4e5
+p4625,1115,Rook mate,5r2/5kbp/3pn1pn/5p2/1r3P1P/3qPQP1/KP1P4/R1B5 b - -,b4a4
+p4630,1185,Bishop mate,5rk1/1p1b1pbp/r1p3p1/p7/P1Pp4/1n4P1/NP2BP1N/1K3R2 b - -,d7f5 e2d3 f5d3
+p4637,1370,Queen mate,k2r4/2R5/1pR5/pP1q4/P2b2PK/8/8/8 b - -,d4f2 h4h3 d5h1
+p4638,1335,Rook mate,1k6/8/8/2R5/4P3/2PP2P1/4N3/R5K1 w - -,a1b1 b8a7 c5a5
+p4642,1445,Queen contact mate,2kr4/Q2bn1br/1pqp1pp1/2p1p2p/2B1P2P/1N1PB1P1/NP2RP2/1R4K1 w - -,c4a6 c6b7 a7b7
+p4644,1300,Queen contact mate,4r2b/6kp/n2Q1p2/2p1p3/P1P4P/5RP1/5P1K/2q5 w - -,d6f6 g7g8 f6f7
+p4647,1445,Queen contact mate,8/8/1r1p3k/3P2pp/3q4/2N4P/2P1K3/5r2 b - -,f1f2 e2e1 d4d2
+p4649,1485,Quiet move,8/8/7k/3P4/P1N1P3/5R2/R6K/8 w - -,a2g2 h6h7 f3h3
+p4652,1240,Back rank mate,5r1k/8/1Q5p/7q/3PP3/5P2/4K3/2b5 b - -,h5f3 e2e1 f3f1
+p4661,1365,Back rank mate,1q4k1/7r/5p2/B1n1p3/B1p1n3/P7/P1R5/Q1K5 b - -,h7h1 a5e1 h1e1
+p4664,1635,Discovered attack,8/1Q3Bk1/6b1/8/1P1P1pN1/2r5/P5P1/K6R w - -,f7c4 g6f7 b7f7
+p4666,1140,Knight mate,1rb1k2r/nppp2p1/7n/p3p2p/Pb2N2q/1P1PKP2/R1P1N1PP/2BQ1BR1 b - -,h6f5
+p4667,1185,Rook mate,6k1/4r3/b1pbp1p1/rp1p2P1/p2P1P1Q/P1P1P3/1PN4R/R5K1 w - -,h4h8 g8f7 h2h7
+p4676,1135,Back rank mate,2k1nr2/p2r2pp/np6/2p1p3/1P5P/8/6q1/2K5 b - -,f8f1
+p4681,1215,Queen contact mate,5k1r/qpp5/4R3/2Pp1p1p/1P3P1P/B2Pn1P1/P2N4/b1K5 b - -,a7a3 c1b1 a3b2
+p4683,1290,Bishop sacrifice,rn1qk1n1/p2bbpp1/1p6/2pNP2r/8/1P1P1N1P/P1PBP2P/2RQKB1R b Kq -,e7h4 f3h4 d8h4
+p4684,1055,Knight mate,2kr4/p1p5/1p2r1pq/3p3p/P2P2nP/NPQ4R/R1N5/3K4 b - -,g4f2
+p4697,965,Back rank mate,3r4/2k1p3/1p2p1p1/1B5p/PRP1pPnb/7N/4r3/6K1 b - -,d8d1
+p4701,1280,Discovered attack,rnb1qr2/2pn1p2/1pp1pk1p/p5p1/Pb3P2/1PN1P2P/1BBPQ1P1/R3K1NR w K -,c3d5
+p4707,1185,Queen contact mate,2r1k2r/q2n4/p1pBppp1/7p/P1Q1P2P/2P3P1/1P4KN/5R1R w - -,c4e6 e8d8 e6e7
+p4708,1405,Rook mate,r7/pk6/8/2Qpqp1p/7P/4P3/R1PP1P2/5R1K w - -,f1b1 e5b2 b1b2
+p4717,930,Knight mate,3k2r1/3P1p1p/p7/4pb2/1b1Pn1pP/N7/PP2PPP1/R1BK1BNR b - -,e4f2
+p4722,1370,Rook mate,2r5/1k5p/p4rpn/R2p4/pB6/5PP1/1K1N4/7q b - -,h1c1 b2a2 c8c2
+p4724,1390,Queen contact mate,1k1r1b2/2p1p1p1/1p6/p4p1r/2Q2B1p/q4P1P/4PP2/1R3BRK w - -,b1b6 b8a7 c4a6
+p4726,1345,Bishop mate,r1bq1bnr/p1pkpQ1p/1pnp4/6p1/4P3/NPP3P1/P2P1P1P/R1B1KBNR w KQ -,f1h3 g5g4 h3g4
+p4727,880,Rook mate,2n3rk/Q4R2/2p3pp/8/b6q/N2P4/4P1K1/8 w - -,f7h7
+p4738,1565,Discovered attack,8/7p/2k4P/2p2b2/1p2n1p1/1R6/6r1/1K6 b - -,e4c3 b1c1 g2c2
+p4744,1150,Bishop mate,1rb2rk1/1q1p1p1p/1ppn4/p1b1pP2/P6B/1PNP4/2PNBP1P/R2QK2R w - -,h1g1 g8h8 h4f6
+p4748,1265,Queen contact mate,2kr1b2/2qbpppr/2pp1n2/p1p4p/P2PP3/PQ3NP1/3NBP2/R1B1K1R1 w - -,e2a6 c7b7 b3b7
+p4750,910,Rook mate,7k/6p1/2B5/P1N2p1r/3b4/5PP1/6K1/1r6 b - -,b1g1
+p4763,1495,Queen contact mate,1n4k1/2r5/p4Q2/1p4B1/4q2P/6PB/3KPP2/6R1 b - -,c7c2 d2d1 e4e2
+p4769,1405,Back rank mate,7k/5p1p/2r5/p7/P1P3Q1/6P1/3BBP1P/1R1N2K1 w - -,b1b8 c6c8 b8c8
+p4773,1130,Knight mate,6kr/6n1/1p1b1p1p/pB1p4/Pp1P2q1/3NK3/QB1N1P2/2R5 b - -,g7f5
+p4779,1105,Rook mate,3k4/4b2p/p2n2r1/6p1/3q4/6P1/5P1n/4K3 b - -,g6e6
+p4786,1000,Bishop mate,2k5/1p1np3/p6b/Pb3p2/1P5p/5P1P/R1P1PRBK/3q4 b - -,h6f4
+p4792,925,Rook mate,6k1/7p/1p2p1p1/2r1b1P1/Q2pP1KP/5r2/P2B4/8 b - -,f3g3
+p4796,935,Bishop mate,6k1/1p5p/p5p1/2p2p2/5b1P/KPn5/4P1P1/5B1R b - -,f4c1
+p4805,1280,Rook mate,2kr4/6p1/8/pp2ppNp/5P1P/2b3n1/b5B1/2K5 b - -,g3e2 c1c2 d8d2
+p4809,895,Knight mate,r1bqkbr1/pp1pp1p1/2p2p2/7p/1nP1P2P/4P2R/P2PN1P1/RNBQKB2 b Qq -,b4d3
+p4814,1050,Queen contact mate,6k1/p2B4/8/2pN1ppp/4n3/4P3/7q/3K4 b - -,h2d2
+p4823,945,Smothered mate,r1bqkb2/1ppp1ppr/2n1B2P/p1P5/5n2/2N5/PP1PPN1P/R1BQKR2 b Qq -,f4g2
+p4824,955,Rook mate,8/1R6/4r3/p1k4p/1p5P/1P4Pb/5K2/3r4 b - -,d1f1
+p4831,1405,Queen contact mate,8/8/5Q2/P2n3p/4k2P/1N6/6K1/8 w - -,b3c5 e4e3 f6f2
+p4843,1165,Bishop mate,b5k1/3p4/1R6/p1B3N1/P1P5/1P5P/7K/r7 w - -,b6g6 g8h8 c5d4
+p4864,1230,Bishop mate,r1bq1rk1/2ppbp1p/1pn3p1/pN2p3/P1P1PnP1/5P1P/1PNP4/1RBQKBR1 b - -,e7h4 g1g3 h4g3
+p4868,1445,Queen mate,B2Q1b1r/3p1k1p/8/2p1ppp1/8/P1P4N/1P1P1PPP/RNB2K2 w - -,a8d5 f7g7 d8g5
+p4873,1135,Knight mate,r2r2k1/p1p3b1/4ppNp/1pR4P/1P1p4/3KN2n/q7/8 b - -,h3f2
+p4875,1205,Back rank mate,8/kp1R4/p6R/P7/1P5P/2P3r1/4r3/1K6 b - -,g3g1 d7d1 g1d1
+p4877,1335,Queen contact mate,1rk5/3n4/1p5Q/p1p2B2/P6P/5NP1/1P2N3/RK4R1 w - -,h6c6 c8d8 c6d7
+p4902,925,Bishop mate,1rbqkb1r/1p1pp1p1/p1n2n2/2p2B1p/2P4P/P1N1PNP1/1P1P1P2/R1BQ1RK1 w - -,f5g6
+p4909,1130,Knight mate,2b3Q1/rpqpkp2/3b3P/p1p5/P1P3B1/2NPP2R/1RK2PP1/2B3N1 w - -,c3d5
+p4913,1350,Knight mate,2k3r1/1p4r1/2p1p3/p2n1p1p/P4P1P/QPq1P3/6P1/6KR b - -,g7g2 g1f1 d5e3
+p4927,1225,Knight mate,2k5/3n2N1/1p1B1p1p/2pb1P1P/7R/8/r7/q2n1NK1 b - -,a2g2 g1h1 d1f2
+p4936,1385,Queen mate,2bq3Q/r2pkp1p/1p1b4/p1pPp3/2P4P/8/PPQBP1P1/RN2KBNR w KQ -,d2g5 f7f6 c2h7
+p4938,1300,Knight mate,1nk2bn1/1q4r1/1p2b3/pQ2p1Pp/P1p2p1P/2N2P2/1PKN2BR/1RB5 w - -,b5e8 c8c7 c3b5
+p4944,1100,Rook mate,r3k3/3ppp1r/p1p5/1p1b1K2/1P6/Q1P3qP/P2NP2R/3R1BN1 b q -,h7h5
+p4947,1450,Rook mate,1R6/6k1/4p3/2rpP2p/Q4R1P/2q2PP1/P1P3K1/7B w - -,a4d7 g7g6 f4f6
+p4958,1430,Back rank mate,1k6/2p2Bp1/Q4p2/4rr2/8/PPP4R/3B1b1P/RNK5 w - -,h3h8 e5e8 h8e8
+p4968,1405,Bishop mate,rnb5/p2p3p/2k1p3/2qpQ1n1/P5r1/6Pp/1P1KN2R/3R4 b - -,g5f3 d2d3 c8a6
+p4969,1390,Queen contact mate,3r1n2/p4p1k/8/6Q1/P5p1/7p/5R1K/1r6 w - -,f2f7 h7h8 g5g7
+p4970,1580,Discovered attack,4rr2/1pk1b1pp/p2p4/P3pn1n/2p3P1/1q5P/1P1PR1Q1/1RB2KNB b - -,f5e3 f1e1 b3d1
+p4971,1155,Knight mate,4Q2N/1qk3rp/1p1p4/p1p1p3/P3P1P1/RPN2P2/2K3B1/3R4 w - -,c3b5
+p4974,1095,Bishop mate,6k1/6b1/2rp1ppn/1R5p/1QPP1Pb1/4q1P1/7P/7K b - -,g4f3
+p4975,1095,Rook mate,Q4r1r/p1knq1p1/6R1/8/2NP1p1p/1PP2P2/8/3R1BK1 w - -,g6c6
+p4986,865,Bishop mate,1nbqkbnr/2ppp3/r4ppp/pp6/3PBPP1/8/PPP1P2P/RNBQK1NR w KQk -,e4g6
+p4992,1040,Back rank mate,q3k3/2r5/p1n1B2P/1bp4P/7Q/2p1NP2/P1N1P1R1/2K5 w - -,g2g8
+p5000,870,Rook mate,8/7R/5P1p/1p4p1/p5P1/bbP2P1k/2R1N3/7K w - -,h7h6
+p5003,1450,Rook mate,r5k1/5p2/b4b1B/p2r4/B2p2qp/1P6/2N2K1P/R1R1Q3 b - -,d5f5 h6f4 f5f4
+p5005,1245,Queen contact mate,r2q1k2/1p2bp2/4b1p1/pBp4p/P3PP1P/1nB3P1/1P6/1K4NR b - -,d8d1 b1a2 d1a1
+p5009,1340,Rook mate,8/8/bpp4R/7N/1pk3rP/4n3/7K/r7 b - -,g4g2 h2h3 a1h1
+p5012,1310,Knight mate,1r3rk1/1pB1n1p1/8/2npN3/3N4/PP2PPPq/2PPR3/R1Q1K3 b - -,h3h1 e1f2 c5e4
+p5026,1265,Bishop mate,2k1r3/2pp4/1nbbp3/p2P2pp/2p3r1/1n2P3/Q4B2/7K b - -,c6d5 e3e4 d5e4
+p5039,1325,Queen contact mate,3r4/2p2pkp/1q1b4/p2Q2N1/1r1P2P1/1P2P2P/2P1BP2/3R2KR w - -,d5f7 g7h8 f7h7
+p5042,1335,Knight mate,r1q1k1n1/pb1np1Q1/2pp2pr/5pNp/PPp5/B6P/3PPPP1/1K1R1BR1 w q -,g7f7 e8d8 g5e6
+p5044,970,Knight mate,r1bqkb1r/p1ppn2p/1p4pn/4p3/P3N2P/1B6/1PPPNPP1/R1BQK2R w KQkq -,e4f6
+p5048,1460,Discovered attack,rr5b/3q4/bp3p1k/p1pNp3/P1P4n/1P1PK3/5N1P/2BQ1BR1 w - -,e3e4 h6h7 d1h5
+p5050,1245,Queen mate,r1bqkb1r/1ppp1pp1/p6p/4N3/1nPPnPPP/8/PP2P3/RNBQKBR1 b Qkq -,d8h4 g1g3 h4g3
+p5056,1105,Rook mate,1r4r1/6p1/k3p3/P3N2p/6b1/6P1/5K1P/2q5 b - -,b8b2
+p5059,1095,Rook mate,Q6r/5kqp/4pppb/3p4/1P1P2PP/1P1NP3/4NP2/R5K1 w - -,a1a7
+p5063,1475,Bishop sacrifice,5Q2/k3pR2/1np5/2qp4/2b4P/3N4/1PPr2P1/5K1R b - -,c4d3 c2d3 c5c1
+p5064,945,Knight mate,1n5k/8/8/r1p2pp1/P7/b1P3PP/3nr1b1/3R2K1 b - -,d2f3
+p5067,1265,Bishop mate,5knr/1bpp2pp/3b4/1p2ppP1/5P2/3n4/3r4/6K1 b - -,d6c5 g1f1 b7g2
+p5069,1315,Back rank mate,1k5b/5R1N/6p1/4p2p/1P2P2P/3PB1P1/8/2R3K1 w - -,e3a7 b8a8 c1c8
+p5076,1200,Discovered attack,r1b1kb1r/pp1p1ppp/2p1pn2/q7/1n1P1B1P/5PP1/PPP1P3/RN1QKBNR b KQkq -,b4d3
+p5079,1440,Queen contact mate,1r1n2k1/6b1/1pbp3p/2p1p3/2P1P3/1Q1P1P1q/2N5/3n2K1 b - -,h3g3 g1f1 g3f2
+p5081,1140,Knight mate,r1b1kbr1/p1pp1pp1/1pn5/3P1p1p/P7/2NK4/1PP2qPP/R1BQ1BNR b q -,c6e5
+p5089,965,Knight mate,2k3nr/4p3/5pnp/1pP3p1/6P1/r1P2bNK/1RR4P/8 b - -,g6f4
+p5092,1415,Bishop mate,1r1b4/r7/1pp2p1k/p6p/P2P4/1PB1Pq2/1R3P2/4RBK1 b - -,a7g7 g1h2 d8c7
+p5103,915,Back rank mate,5k1r/R7/1p3p1p/1P3PpP/2r1p1P1/2P1P3/4NB2/2KR4 w - -,d1d8
+p5104,1400,Queen contact mate,1Q6/8/p1b5/Ppq1B1kp/2P1P3/N2P4/2K5/7R w - -,b8g8 g5h6 g8g7
+p5106,1390,Rook sacrifice,5k2/4bppr/N7/2p1pPQp/4n3/1P4P1/P1P4P/2KR1B1N w - -,d1d8 e7d8 g5d8
+p5109,870,Bishop mate,rn1qkbnr/1ppbp2p/p7/3p1p2/5B2/3P3P/PPP1BPP1/RN1QK1NR w KQk -,e2h5
+p5113,960,Bishop mate,rq3rk1/p1p2p1p/1p2bn2/3pn1p1/PP6/B1PP1P2/R2NP1Pb/3QKB2 b - -,h2g3
+p5118,1540,Queen contact mate,1rb5/1k1p4/p7/Q7/2BP2P1/2N5/5PK1/8 w - -,c4a6 b7c6 a5c5
+p5122,1120,Bishop mate,B5kb/n1p5/p2p3Q/8/bPN2P2/B5PN/P3P3/2K1R2R w - -,a8d5
+p5123,1755,Quiet move,8/1p2k3/1rp3q1/p7/1n1P4/4K3/8/1r6 b - -,b1f1 e3e2 g6d3
+p5139,1290,Bishop mate,5r2/p6k/bp1Q4/2p1P3/Pb6/1P4PN/1RPPn1KP/1N6 b - -,a6b7 d6d5 b7d5
+p5140,1015,Rook mate,8/6RB/8/k6p/5P1P/BR4P1/1P1NP3/6K1 w - -,g7a7
+p5143,1595,Discovered attack,5k2/q7/6p1/p1pQ3p/P4NnP/6P1/1B1PP3/5RK1 w - -,f4g6 f8e8 f1f8
+p5160,1440,Queen contact mate,4r3/2n2n2/2k4p/p7/P3p3/1PK5/4q3/8 b - -,c7d5 c3d4 e2d3
+p5164,1235,Back rank mate,8/4N1k1/7R/8/2B3P1/2P4P/2P5/6KR w - -,e7f5 g7f8 h6h8
+p5168,900,Smothered mate,rnbqkb1r/1p1pnppp/8/pN2p3/2p5/7P/PPPPPPPN/1RBQKBR1 w kq -,b5d6
+p5171,1015,Knight mate,2kr1br1/1ppbpp2/3q1np1/p2p3p/1n1P1P1P/NPK1P1P1/PBP1N3/R2Q1B1R b - -,f6e4
+p5173,1315,Queen contact mate,r1b4r/2p4k/np1p3b/pN1Pp3/P1P1P3/1P4Q1/1RK1BR2/8 w - -,f2f7 h6g7 g3g7
+p5181,1305,Knight mate,r1b2rk1/5p2/p1p1p1pp/1N6/1Pn1Pq1P/P4P2/2P1K1P1/4QBR1 b - -,f4e3 e2d1 c4b2
+p5188,1250,Discovered attack,r1k2q2/pnp5/1p2R3/1P1N4/P2P2Q1/2PB1p1P/2R5/5K2 w - -,e6e8
+p5190,945,Back rank mate,k4b1q/3Rp3/6pr/5p1p/1p1P1P1P/1P1bBKPN/3N4/2R5 w - -,c1c8
+p5192,1095,Bishop mate,rn4k1/pp1b1pp1/8/4Q3/8/3BP1P1/P1PBK2P/6q1 b - -,d7g4
+p5193,1355,Rook mate,7Q/3k1N2/6p1/3p3p/1b1P3P/rP4P1/2RNPP2/4KB1b w - -,f1h3 d7e7 c2c7
+p5195,1115,Bishop mate,5rk1/8/6p1/p2p1pNp/b7/3KP1R1/1q3QP1/8 b - -,a4b5
+p5308,1780,Queen contact mate,5k1b/q1p1p3/1p3p2/pB1Q4/7p/2P5/P4PPP/R1B1R1K1 w - -,c1h6 h8g7 d5d8 f8f7 d8e8
+p5324,1695,Queen contact mate,7k/2R5/5p2/6q1/3PPp1r/Q7/8/3N1K2 w - -,a3f8 g5g8 f8f6 g8g7 f6g7
+p5328,1785,Queen contact mate,6k1/p7/4pQp1/2K5/6p1/7r/3q4/8 b - -,d2d5 c5b4 h3b3 b4a4 d5b5
+p5329,1700,Rook mate,2n5/2N3k1/6pp/1p2r3/1P4nP/PQP2R2/1B1b1P2/1R4K1 w - -,b3f7 g7h8 f7f8 h8h7 f3f7
+p5330,1690,Queen mate,5kr1/2N3pb/2p5/Q2p2Bp/5K2/P4P1P/1r2P3/5BR1 w - -,a5c5 f8f7 c5e7 f7g6 e7e6
+p5366,1660,Rook mate,4B1k1/5p2/6p1/R3P3/2N4p/2P3P1/3R1QKP/1r6 w - -,f2f7 g8h8 f7f8 h8h7 d2d7
+p5407,1825,Queen mate,4Q3/rpr5/p1p2k2/q1Pp2N1/3P2P1/2N2P2/1BR4P/5BK1 w - -,e8e5 f6g6 f1d3 g6h6 e5f6
+p5441,1755,Rook mate,5Q2/1b6/1pk5/2P1p3/4P1NP/3n1BK1/2R3P1/4r3 w - -,f8d6 c6b5 d6b6 b5a4 c2a2
+p5475,1785,Queen contact mate,5R2/rb5k/n1p5/3p3q/3P4/1PB1P1Q1/8/R5K1 w - -,g3g8 h7h6 f8f6 h5g6 g8g6
+p5486,1920,Quiet move,8/7q/2NQ2pk/5p1p/1B3P1P/R4BP1/2b5/4R2K w - -,d6f8 h7g7 a3a7 c2a4 f8g7
+p5488,1730,Queen mate,5qk1/3p3r/8/1rpP1p1P/6p1/2B1b3/QP2P1PK/3R1B1R b - -,h7h5 h2g3 f8d6 c3e5 d6e5
+p5497,1870,Pawn sacrifice,1nq5/3r4/1ppk4/p2p2Q1/5PP1/NPP4P/P3P1R1/1R2KBN1 w - -,g5e5 d6c5 b3b4 a5b4 c3b4
+p5503,1655,Rook mate,8/2R5/1k1r2p1/7p/P4P1P/RN1P1B2/1K3P2/8 w - -,c7b7 b6a6 b3c5 a6a5 b7b5
+p5513,1795,Queen contact mate,r2k1b1r/p5p1/2R4n/7p/P7/6Q1/1PP3P1/5BK1 w - -,g3c7 d8e8 c6e6 f8e7 c7e7
+p5534,1845,Quiet move,rk2r3/6q1/p1pb1p1p/1p1p1B1P/1P1P1P2/P3PN2/1nNBK3/2R5 b - -,g7g2 e2e1 d6f4 c1a1 f4g3
+p5599,1620,Queen contact mate,2q3k1/5b2/5pp1/1P2p3/1P2P2P/r4PN1/2BB2P1/2K2Q1R b - -,a3a1 c1b2 a1a2 b2b1 c8c2
+p5602,1620,Rook mate,3R4/k5r1/2P5/1P1Np3/P3P1P1/R4P2/8/2K5 w - -,b5b6 a7a6 d8a8 g7a7 a8a7
+p5643,1800,Queen contact mate,3qnk2/8/1p1pQ3/5p2/3P1P2/1P3N2/r3P1PR/2R1KB2 w - -,h2h8 f8g7 h8g8 g7h7 e6g6
+p5662,1595,Back rank mate,r1k1r3/p1pb2pp/p2n3q/P2p1p2/3P1P1P/NP1P4/2P3P1/2R2KQR b - -,h6f4 g1f2 f4c1 f2e1 c1e1
+p5667,1760,Discovered attack,8/8/p1qp4/bpp5/8/PP1PP3/2Q5/1RK2k2 w - -,c1b2 a5e1 c2d2 f1g1 b1e1
+p5715,1720,Queen contact mate,3k4/4bK2/1pp5/3p4/3PpQ2/P1r4r/2b3q1/4R3 b - -,h3h7 f7e6 g2g6 f4f6 g6f6
+p5757,1660,Rook mate,5k1r/6p1/4P3/2NR1P1p/B4b2/2P2N1K/PP3P1P/3R4 w - -,d5d8 f8e7 d1d7 e7f6 d7f7
+p5760,1950,Quiet move,4r1k1/8/p4p2/P1PKp3/1p6/1Pb5/8/5q2 b - -,f1d3 d5c6 e8e7 c6b6 d3b5
+p5771,1885,Queen sacrifice,q3k1r1/1r1bb2N/np4p1/pN1pQ3/P2P2P1/1R2BP2/2P4P/4RK2 w - -,e5e7 e8e7 e3g5 e7f7 e1e7
+p5803,1760,Queen contact mate,1nb2br1/k2pp3/2p2ppp/p1P5/Pq1Pn1P1/4PN2/K3QP1P/3RNBR1 b - -,e4c3 a2a1 b4a3 e2a2 a3a2
+p5832,1620,Queen contact mate,2r2r1k/ppp2p2/4bb2/1Nqpp3/P3q3/1PP3RP/1B1Q4/R2K2N1 w - -,d2h6 e4h7 h6f6 h7g7 f6g7
+p5837,1900,Quiet move,3R4/8/8/P3B2k/4N1pP/1P2P3/8/R5K1 w - -,d8h8 h5g6 a1f1 g4g3 h4h5
+p5849,1710,Back rank mate,6k1/2r3b1/bp1p2N1/p5Q1/P1P5/R2P1n1B/1P3P2/3K3R w - -,h3e6 c7f7 g5d8 g7f8 d8f8
+p5895,1680,Queen contact mate,4Q3/6pk/1r6/p2pP3/P2P3P/1P2nN2/1R6/6K1 w - -,f3g5 h7h6 e8h8 h6g6 h8h7
+p5906,1690,Pawn promotion,2k5/4P1B1/6PP/3B1b2/3P4/8/8/2K5 w - -,e7e8q c8c7 e8c6 c7b8 c6b7
+p5932,1770,Rook mate,1q3r2/2n3R1/p1rpk3/2p5/2P4Q/8/2R1P3/6K1 w - -,g7e7 e6f5 e2e4 f5g6 c2g2
+p5984,1635,Rook mate,q5k1/7r/1p1p1p2/p3n2N/P1PbP1n1/1P6/2R3B1/7K b - -,h7h5 g2h3 a8e4 c2g2 h5h3
+p6015,1805,Bishop mate,2b3r1/rp3k2/p1p2p2/1p6/P3P1p1/3q4/K5Bp/B7 b - -,c8e6 a2b2 d3d2 b2b1 e6a2
+p6020,1630,Queen mate,6k1/4n1q1/4pp1p/2b4p/P1b1PP1P/2Pr2P1/6BK/1R6 b - -,g7g3 h2h1 g3h4 g2h3 h4h3
+p6023,1780,Queen mate,2k2br1/p7/1pq1p3/2p4p/P2n3P/4N2N/3P3K/R7 b - -,f8d6 h3f4 d6f4 h2h3 c6f3
+p6047,1845,Pawn mate,1n2r1k1/2r5/ppbppbp1/5p1p/PP6/1R1K2P1/1Q2P3/4q3 b - -,c6e4 d3e3 f6g5 e3d4 e6e5
+p6072,1705,Queen contact mate,2b1kb1r/pr1p1pp1/1pp2n2/4p3/2P4p/1P2q3/P1Q3P1/7K b - -,e3e1 h1h2 f6g4 h2h3 e1g3
+p6106,1860,Quiet move,6k1/p1p5/2n5/5p2/3r3n/4p3/4b3/6K1 b - -,d4d1 g1h2 f5f4 h2h3 d1h1
+p6109,1740,Back rank mate,2k2N2/4R3/2p2n1p/6pr/1P1P4/B1P2q2/8/2Q1K3 b - -,h5h1 e1d2 h1h2 d2e1 f3h1
+p6127,1820,Queen mate,2q3r1/R7/7p/1PpbBk2/4p2Q/4P3/2PP4/5B1K w - -,h4f6 f5g4 f1e2 g4h3 f6h6
+p6180,1695,Rook mate,r5k1/1p4r1/p3p3/P3b3/1B2b3/4P2K/8/4R3 b - -,e4f5 h3h4 e5f6 h4h5 g7h7
+p6191,1815,Queen contact mate,2q5/r4k2/3Q4/p1PP1b2/2B2Pp1/PP4P1/1B1N3P/4RR1K w - -,d6f6 f7g8 f6h8 g8f7 h8g7
+p6207,1780,Queen contact mate,4r2r/k3n2p/p1bb4/2p3PP/4P3/4BP2/q7/6K1 b - -,a2h2 g1f1 c6b5 f1e1 h2e2
+p6221,1820,Queen contact mate,bq3k1r/8/rpp1Q2n/p5Bp/3P4/NPP2P1B/PR2P2P/2KR4 w - -,e6e7 f8g8 h3e6 h6f7 e7f7
+p6227,1850,Pawn sacrifice,2Q3nr/4pkb1/2p1pp1p/1p4p1/p2BK1P1/P5qP/RPP1P3/1N2NB2 b - -,f6f5 g4f5 g3f4 e4d3 f4d4
+p6242,1680,Back rank mate,8/2r3k1/1p6/p2QP3/P2P4/RPq5/6P1/6K1 b - -,c3e1 g1h2 e1h4 h2g1 c7c1
+p6244,1645,Bishop mate,5rk1/3p2pb/n4p2/6p1/2P5/1q3P1K/8/2Q5 b - -,b3f3 h3h2 f3f2 h2h3 h7f5
+p6249,1895,Discovered attack,rr4k1/p2p4/6P1/Rpp3p1/7P/3P2q1/1PP1B3/3Q1K1b b - -,h1g2 f1g1 g2h3 g1h1 g3g2
+p6256,1750,Queen contact mate,kq6/6b1/5p1p/2Q5/P1P2P2/1P4BB/2K4P/R7 w - -,h3g2 b8b7 c5c8 a8a7 c8b7
+p6292,1600,Bishop mate,rk3b2/pb2nN2/q1p5/1p5p/PP2QP2/2N5/2P1P3/2K2BR1 w - -,e4e5 b8c8 f1h3 e7f5 h3f5
+p6304,1830,Queen contact mate,R7/3b3k/3P4/4Q3/7P/5P1P/2R3BK/1r6 w - -,a8h8 h7g6 h4h5 g6f7 e5e7
+p6309,1585,Queen contact mate,6k1/1rpbp2q/7r/p1P5/P2RPp2/1P1N4/Q3P1P1/5BK1 b - -,h6h1 g1f2 h7h4 g2g3 h4g3
+p6338,1615,Bishop mate,r1b1kbnr/pppp1p2/2P1p2p/1N4p1/Q1P3P1/8/P3PP1P/q1B1KBNR b Kkq -,a1c1 a4d1 f8b4 b5c3 b4c3
+p6387,1820,Bishop mate,8/3B3k/8/2N3Q1/1PP3PP/P4K2/R6R/6r1 w - -,d7f5 h7h8 g5h6 h8g8 f5e6
+p6405,1860,Quiet move,rnn3k1/2r2pb1/pp6/2p2p1p/P1P2P1P/4P3/QP4PR/4qBK1 b - -,e1e3 g1h1 g7d4 f1d3 e3g1
+p6427,1895,Pawn sacrifice,8/8/1r6/1P2p3/P2k4/R4Q2/1P1P2P1/2B3K1 w - -,f3d3 d4c5 b2b4 c5b4 d3c3
+p6430,1605,Bishop mate,r1n1k3/1pn1p3/2bp1bp1/2p4r/p1PPpPKp/2Q4P/4NBPR/5B2 b - -,c6d7 f4f5 d7f5 g4f4 f6g5
+p6444,1600,Queen contact mate,2kr1b1r/p1p2p1p/2Pp1q2/4p1pK/2b5/P1P2P1P/2P1P1PR/1RB1QBN1 b - -,f6h6 h5g4 c4e6 g4g3 h6h4
+p6533,1740,Queen contact mate,rnb1kbr1/3p1pp1/ppp5/4pP2/P3n2q/7P/1PPPK1P1/RNBQ1B1R b q -,h4f2 e2d3 e4c5 d3c3 f2d4
+p6590,1780,Bishop mate,1Q6/3b4/p7/P6p/2kn3P/5qP1/R2K4/6R1 b - -,f3c3 d2d1 d7g4 a2e2 g4e2
+p6605,1590,Back rank mate,r1b1q1k1/1pQp1p1p/5n2/p7/3P2p1/bPN3P1/P4PBP/nK4NR b - -,e8e1 c3d1 e1d1 c7c1 d1c1
+p6612,1715,Queen contact mate,2k5/5n2/8/NQp3pp/P3n3/1P5P/8/2K2N2 w - -,b5b7 c8d8 a5c6 d8e8 b7e7
+p6614,1765,Queen mate,7Q/2p1kp1p/p5pb/1p2pn2/P7/3P2PB/2P2K1P/RN5q b - -,h6e3 f2e2 f5d4 e2e3 h1e1
+p6631,1595,Queen mate,k7/8/n2B4/P4P2/Q1P4P/5rP1/8/R1R3K1 w - -,a4c6 a8a7 c6b6 a7a8 b6a6
+p6638,1710,Rook sacrifice,6q1/nr2p1b1/2p1k3/pb1p1p1p/3P1P1P/PPp3r1/2N1P2N/QRB2B1K b - -,g3g1 h1g1 g7d4 g1h1 g8g1
+p6655,1635,Rook mate,2R5/3pk2r/6p1/2P2p1p/5P1P/6q1/1PKQP3/8 w - -,d2d6 e7f7 d6d7 f7f6 c8c6
+p6686,1870,Discovered attack,6k1/3r1p2/5Pp1/8/p1B4p/5P1P/1PK1N3/R3q3 b - -,d7d2 c2c3 d2d1 c3c2 e1d2
+p6695,1755,Pawn sacrifice,rn4q1/pk1b2br/6np/3Np1p1/1P6/3PPP1p/P1QB3P/R3K1NR w K -,c2c7 b7a6 b4b5 a6b5 c7c4
+p6738,1660,Queen contact mate,1n2b1k1/8/7R/pq1p4/3p1P2/1P3PP1/8/BQ4K1 w - -,b1h7 g8f8 h6f6 e8f7 h7f7
+p6772,1680,Rook mate,4rr1k/R1p5/1pq3p1/7p/1P1P4/1Q6/1P3P2/6K1 b - -,e8e1 g1h2 c6h1 h2g3 e1g1
+p6794,1950,Quiet move,6k1/8/2p5/P2b2qP/3K2P1/5Pb1/8/8 b - -,g5d2 d4c5 g3c7 f3f4 d2c3
+p6832,1850,Rook sacrifice,5bb1/3r1r1p/1p1k1npn/p2p1p2/1p1N1P1P/1R1BQ1PK/P1PP4/2B2R2 w - -,e3e5 d6c5 b3c3 b4c3 c1a3
+p6839,1705,Back rank mate,3r3k/8/6q1/4R3/5p1p/7P/Q6K/8 b - -,g6g3 h2h1 d8d1 e5e1 d1e1
+p6856,1830,Discovered attack,6rq/1pb2pkp/2p5/p5B1/P1P1N1QP/4P1P1/1P4RR/2K5 w - -,g5e7 g7h6 e7f8 h8g7 g4g5
+p6858,1730,Queen contact mate,2r2k2/p7/4n1B1/2p1p3/4P2Q/1PP4P/P2Pq2P/1RB3K1 w - -,h4f6 f8g8 f6f7 g8h8 f7h7
+p6866,1625,Bishop mate,rq3b1k/4r1p1/5p2/p3pQ2/P6P/4PN2/2PPBP2/1NB2KR1 w - -,f5h5 h8g8 e2c4 e7e6 c4e6
+p6886,1940,Rook sacrifice,4n2k/1p1pb3/r5p1/P3p3/4Q2p/P4p1B/3r1q1P/2K4R b - -,e7a3 c1b1 d2d1 h1d1 f2b2
+p6897,1950,Rook sacrifice,3r1n1r/q1p1k3/1pB2b2/p4Q1p/P1P2B1P/6R1/R4P2/2N2K2 w - -,g3g7 f6g7 f4g5 g7f6 f5f6
+p6898,1770,Queen mate,1rk5/4n1p1/8/1p3p1Q/3B1P2/R2N4/2q3B1/6K1 w - -,h5e8 c8c7 d4e5 c7b6 e8b8
+p6908,1950,Quiet move,2b3kr/B1pp2pp/5p2/p4P2/p5P1/2q4N/2r3BP/Q5KR b - -,c3a1 g2f1 c8a6 h3g5 a1f1
+p6920,1765,Knight sacrifice,r1bqk2r/pppp1ppp/4p3/2b2P2/2Pn4/P4P1N/1P1BP2P/RN1QKB1R b KQkq -,d8h4 h3f2 d4f3 e2f3 h4f2
+p6959,1845,Quiet move,k7/4r3/1pR1p2p/p4p2/5Pn1/6P1/8/4q1RK b - -,e1e4 g1g2 e4c6 h1g1 c6c1
+p6964,1685,Bishop mate,1rb1k1r1/p3bp2/np4p1/4Pp1p/P1P5/1PKP2qP/RBQ5/2R5 b - -,e7b4 c3d4 g3f4 d4d5 c8b7
+p6970,1655,Rook mate,1r3r2/1bp2nqp/1p3kp1/1NbP4/PpP2P1P/1B1P2Q1/5P2/R3R1K1 w - -,e1e6 f6f5 g3h3 f5f4 e6e4
+p6985,1845,Queen contact mate,1r3rk1/2np1p2/1p2p1pb/p3P2p/PnPP3q/1PQ2b2/8/1R3NK1 b - -,h4h1 g1f2 h1g2 f2e1 g2e2
+p6995,1730,Rook mate,2k2b2/8/4p1p1/Pp5p/8/6K1/7r/r7 b - -,f8d6 g3f3 a1a3 f3e4 h2h4
+p7022,1720,Rook mate,3R4/q4kpr/3R4/5p1p/p1N5/P1B3PP/2r2P2/6K1 w - -,c4e5 f7e7 e5g6 e7f7 d8f8
+p7054,1580,Queen contact mate,rnbk4/1pqp1pr1/p1p3p1/5p2/1P5P/R1NPBB2/2P1QP2/1N3RK1 w - -,e3g5 f7f6 g5f6 g7e7 e2e7
+p7065,1790,Discovered attack,6k1/8/b3P3/5P1P/1n5P/8/8/3K1nr1 b - -,f1e3 d1d2 b4d5 h5h6 g1d1
+p7079,1620,Queen contact mate,5rk1/1pp1rp1p/1b1q3n/p3n2P/2P1P1p1/1P6/3PK1P1/3B3R b - -,d6d3 e2e1 d3g3 e1e2 g3f2
+p7082,1785,Queen contact mate,8/1kr5/1p6/r3P1Qp/P2K3P/6P1/6q1/1R6 b - -,a5d5 d4e3 c7c3 e3f4 g2f3
+p7141,1740,Bishop mate,2br3k/2b3p1/1p3pnp/pB1p4/4P3/PP1Q1P1q/7P/3R2K1 b - -,h3h2 g1f1 c8h3 f1e1 c7g3
+p7142,1650,Back rank mate,2bnkb2/2r1p1pQ/1n5p/ppq1Np2/5P1P/P2P1BP1/4P3/BR2KN2 w - -,h7g6 d8f7 g6f7 e8d8 f7f8
+p7160,1800,Queen contact mate,6R1/1k1r4/b7/p3q1B1/P7/1P6/8/2K5 b - -,e5a1 c1c2 d7c7 c2d2 a1c1
+p7167,1820,Knight sacrifice,r6r/7k/1p2Qpp1/p2p3p/P2p1P2/1PP3PP/R3NN2/2K4R w - -,e6f7 h7h6 f2g4 h5g4 h3g4
+p7189,1600,Queen contact mate,r4q1k/7r/pR6/1n1p1p1p/3P1P2/PP1NP2P/KR1N4/8 b - -,b5c3 a2a1 f8a3 b2a2 a3a2
+p7246,1740,Rook mate,2Q5/6kp/8/2p2R2/P5p1/1P2P1P1/7n/qNK5 w - -,c8f8 g7g6 f8f7 g6h6 f5h5
+p7282,1680,Queen contact mate,rnq2k2/3br3/pBpbpp2/3p3R/6Q1/1PPP1K2/P1R1P1P1/N4BN1 w - -,h5h8 f8f7 g4h5 f7g7 h5h7
+p7317,1755,Rook mate,1r4k1/2p4p/7Q/5R2/7P/1q2PpP1/1P1P1P2/2BR2K1 w - -,h6g5 g8h8 g5f6 h8g8 f5g5
+p7320,1840,Back rank mate,6k1/6r1/1p6/6pp/1B2Q3/3r2PB/4RP1P/1R4K1 w - -,e4e8 g8h7 e8h5 h7g8 e2e8
+p7326,1655,Queen mate,r1br4/ppp1n3/5pqp/1PNp1k2/3p3P/1P2PP2/2P1BK2/R6Q w - -,e2d3 f5e5 h1h2 g6g3 h2g3
+p7348,1805,Bishop mate,5r2/2krpn2/B1n1bb1p/p2p1p1P/P4q2/BPP4K/3N4/2R2QNR b - -,f4g4 h3h2 f6e5 f1f4 e5f4
+p7354,1720,Knight mate,Q7/3n1B1k/8/P6p/3N3P/3bPK2/3q4/7R w - -,a8g8 h7h6 g8h8 d3h7 d4f5
+p7356,1715,Queen contact mate,2k3nr/p1p2p1p/bp6/8/6PR/5P1K/8/4q3 b - -,a6f1 h3h2 e1f2 h2h1 f2g2
+p7400,1720,Queen contact mate,1r1b2k1/R1p1r3/1n1p1p1p/6pP/8/3q1P1K/8/8 b - -,d3f3 h3h2 e7e2 h2g1 f3g2
+p7435,1620,Queen contact mate,5kr1/6pQ/8/r3ppB1/p6P/P2p2q1/1P6/1R3K1R w - -,h7f5 f8e8 f5e6 e8f8 e6e7
+p7444,1765,Bishop mate,8/r5k1/p1Q5/1p2R3/1P1b2q1/B7/P6K/2R5 b - -,d4e5 h2h1 g4h3 h1g1 e5d4
+p7461,1860,Quiet move,8/8/3B1P1k/7P/4B3/QP1P4/8/6K1 w - -,a3c1 h6h5 e4f5 h5h4 c1h6
+p7463,1770,Rook mate,1q4k1/6r1/1pp3P1/pb1p1R1P/3Pr2b/1PP5/1PN5/R5K1 b - -,b8g3 g1h1 g3h3 h1g1 e4g4
+p7484,1775,Bishop mate,2k3r1/pp1r1ppp/4p3/1Pbp1nB1/8/2qPP2P/2P1QP1N/1RKR3B b - -,c5a3 b1b2 c3b2 c1d2 a3b4
+p7494,1795,Back rank mate,2b5/1p6/4k3/8/p1nQ3P/P2N2q1/RPP5/2KB1R2 w - -,d3c5 e6e7 d4f6 e7e8 f6f8
+p7576,1725,Back rank mate,6k1/6b1/5p2/P6Q/3NP1np/2R1P2b/1PPB4/6K1 w - -,c3c8 g7f8 h5g6 g8h8 c8f8
+p7586,1850,Quiet move,2r3k1/1p4p1/8/p1pp4/7p/2r1b2n/4B3/4K3 b - -,c3c1 e2d1 h3f4 e1f1 c1d1
+p7609,1680,Rook mate,2n1kbr1/8/2pppK1p/P7/3PP1P1/4Q2N/1PPN1P1q/1RB5 b - -,f8e7 f6e6 g8g6 e6f5 g6f6
+p7616,1650,Queen contact mate,2r1k3/n2pq3/8/B1pP4/B1P1P3/1PN5/4R3/3K2Q1 w - -,g1g8 e7f8 a4d7 e8e7 g8e6
+p7687,1780,Queen contact mate,1rb3k1/Rpp3p1/8/1P1pq2p/6nP/3P2P1/2n5/5K1R b - -,e5e1 f1g2 c2e3 g2f3 e1f2
+p7713,1700,Knight sacrifice,3k3r/2p2p1n/Q3p1pp/8/P1Pp1PPK/3P4/4BN1P/4q3 b - -,e1f2 h4h3 h7g5 f4g5 h6g5
+p7714,1670,Knight sacrifice,rq4kr/p1p3b1/1nnp2p1/1p2p2p/bP2P3/P1KB1NP1/RBPN1PRP/4Q3 b - -,b6d5 e4d5 e5e4 f3e5 g7e5
+p7736,1690,Queen contact mate,6r1/3b1n2/2np1k2/2p1pPq1/8/1B6/2R4P/3Q1K2 b - -,g5g1 f1e2 g8g2 e2d3 g1d4
+p7738,1840,Knight mate,r3qk1r/2R2p2/1B6/3P2Q1/1PN1p3/1P1B2PP/2P5/4KR2 w - -,b6c5 e8e7 c5e7 f8e8 c4d6
+p7745,1730,Rook mate,2b4R/1qbk4/n1pp1p2/p1r1p1p1/R3P3/2P2Q2/1PBP1PP1/1NB2KN1 w - -,f3f5 d7e7 f5h7 e7e6 h8e8
+p7772,1740,Queen mate,6r1/8/r6k/pQ5n/7q/PP3P2/R1P1P3/K7 b - -,g8g1 a1b2 h4d4 c2c3 d4d2
+p7804,1665,Rook mate,6k1/p2pn3/P5p1/2P1p3/5p2/3B1K2/1r6/4r3 b - -,e1e3 f3g4 e3g3 g4h4 b2h2
+p7874,1680,Bishop mate,r4q2/7r/1Q2R3/3p3k/P2P1pRP/1P6/3NPP2/3N1K1B w - -,g4g5 h5h4 d2f3 h4h3 h1g2
+p7881,1560,Queen mate,r1bq1bnr/pppkp1p1/2np1p1p/5P2/2B1P3/8/PPPP2PP/RNBQK1NR w KQ -,c4e6 d7e8 d1h5 g7g6 h5g6
+p7895,1855,Knight sacrifice,2R5/p4k2/1p1b2p1/3n1p1p/3B1P1P/6PK/4q3/8 b - -,d5f4 g3f4 e2f1 h3h2 d6f4
+p7903,1765,Knight mate,8/1Q5p/6kq/8/8/8/3P1RK1/4N3 w - -,b7f7 g6g5 f7f5 g5h4 e1f3
+p7914,1780,Queen contact mate,2k5/6q1/3Q4/8/P1P4p/1P6/4R2K/8 w - -,e2e8 c8b7 e8b8 b7a7 d6b6
+p7920,1805,Back rank mate,3k3B/8/7b/3qPn1p/R6p/3r3P/1KN1N2R/8 b - -,d5b3 b2a1 d3d1 e2c1 d1c1
+p7940,1655,Queen contact mate,rq1n2r1/p1pp2p1/Bp1b2kp/3Pp3/2P3P1/PP5P/1B1PQ1K1/RN3R2 w - -,e2e4 g6g5 e4f5 g5h4 f5h5
+p7956,1810,Queen contact mate,3r1r1k/p5p1/4Q3/P1P2n1p/P1K1NB1b/8/8/1q6 b - -,d8d4 c4c3 d4d3 c3c4 b1b3
+p7959,1655,Rook mate,1rn3k1/8/2B2p2/p1Bp4/5pb1/NPP5/P1Q2K2/R7 w - -,c2g6 g8h8 a1h1 g4h5 h1h5
+p7961,1640,Bishop mate,2k1q3/1p2p3/8/8/3bB1nP/8/K7/8 b - -,e8a4 a2b1 a4b3 b1c1 d4e3
+p7993,1765,Queen mate,2q5/4Q3/3p3k/3P3p/PP1rNp2/1K3P2/8/2N1R3 w - -,e7g5 h6h7 e4f6 h7h8 g5h6
+p8001,1670,Back rank mate,6k1/8/1P4p1/1P3p2/1p3n2/6r1/4r3/R6K b - -,g3h3 h1g1 e2g2 g1f1 h3h1
+p8017,1725,Discovered attack,6k1/2r5/4p3/2p2b2/1p1b1P2/1P3PP1/7K/2N2R2 b - -,c7h7 h2g2 f5h3 g2h2 h3f1
+p8055,1710,Back rank mate,8/1r4nr/pp2bpk1/4p3/4P1P1/3P1N2/6P1/2qB2K1 b - -,c1e3 g1f1 h7h1 f3g1 h1g1
+p8067,1770,Rook mate,R7/1r2k1pn/6Q1/1Pp5/2P4P/5q2/7K/8 w - -,a8e8 e7d7 g6e6 d7c7 e8c8
+p8072,1790,Queen mate,3qB1k1/p1n5/8/2B4Q/P3P3/1P1P2PP/5P2/5RK1 w - -,e8f7 g8g7 h5g6 g7h8 g6h6
+p8084,1765,Pawn sacrifice,R7/2p5/b3kr2/1pBnNp1p/1p1P3b/5P2/q1PQP3/2R3K1 w - -,a8e8 d5e7 d4d5 a2d5 e8e7
