@@ -189,6 +189,9 @@ cd ~/thenewboston-Backend && git fetch origin && git checkout origin/master
 make deploy
 ```
 
+Deployments reuse Docker layers for system packages and locked Python dependencies. To refresh those layers
+from scratch, run `make build-no-cache` before `make deploy`. Cleanup keeps a 2 GB build cache target.
+
 4. Clean up:
 
 ```bash

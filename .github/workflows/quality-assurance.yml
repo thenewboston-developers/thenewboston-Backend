@@ -4,18 +4,21 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-jobs:
-  quality-assurance:
-    if: ${{ !github.event.pull_request.draft }}
-    name: Quality Assurance
+concurrency:
+  group: qa-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
-    # TODO(dmu) LOW: Consider using Debian Buster (the same as docker image is based on) if it is easy to do
+jobs:
+  tests:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     container: python:3.13
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     services:
-      # TODO(dmu) LOW: This section duplicates services already defined in `docker-compose.yml`.
-      #                Is there a way to make it DRY?
       db:
         image: postgres:16.2-alpine
         env:
@@ -23,38 +26,51 @@ jobs:
           POSTGRES_USER: thenewboston
           POSTGRES_PASSWORD: thenewboston
         options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -h 127.0.0.1 -U thenewboston"
+          --health-interval 2s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 25
       redis:
         image: redis:6.2.6-alpine
 
     steps:
-      # TODO(dmu) LOW: Implement caching
       - uses: actions/checkout@v4
 
-      - name: Run Poetry image
-        uses: abatilo/actions-poetry@v2
+      - uses: abatilo/actions-poetry@v2
         with:
           poetry-version: 1.8.3
 
-      - name: Disable "dubious ownership" errors
-        # This allows us to install pre-commit
-        run: git config --global --add safe.directory '*'
-
       - name: Install
-        run: make install && make install-pre-commit
+        run: make install
 
       - name: Lint
-        run: make lint
+        if: strategy.job-index == 0
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make lint
+
+      - name: Test deployment configuration
+        if: strategy.job-index == 0
+        run: python -m unittest discover -s .github/scripts -p 'test_*.py'
 
       - name: Test
         run: make test
         env:
+          # Each job has its own services. pytest-django creates a database per worker.
+          PYTHONPATH: .github/scripts
+          PYTEST_ADDOPTS: -p ci_shard -n 3 --dist=loadfile --durations=10
+          CI_SHARD_INDEX: ${{ strategy.job-index }}
+          CI_SHARD_COUNT: ${{ strategy.job-total }}
           THENEWBOSTON_SETTING_DATABASES: '{"default":{"HOST":"db"}}'
           THENEWBOSTON_SETTING_CHANNEL_LAYERS: '{"default":{"CONFIG":{"hosts":[["redis", 6379]]}}}'
           THENEWBOSTON_SETTING_ORDER_PROCESSING_REDIS_URL: 'redis://redis:6379'
 
-      - name: Test deployment configuration
-        run: python -m unittest discover -s .github/scripts -p 'test_*.py'
+  # Keep the existing required check and fail it if any shard failed or was skipped.
+  quality-assurance:
+    name: Quality Assurance
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.tests.result }}" = success

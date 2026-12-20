@@ -18,11 +18,10 @@ RUN set -xe \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-COPY ["README.md", "Makefile", "./"]
-
 COPY ["poetry.lock", "pyproject.toml", "./"]
 RUN poetry install --no-root
 
+COPY ["README.md", "Makefile", "./"]
 COPY scripts/*.sh ./
 
 COPY thenewboston thenewboston

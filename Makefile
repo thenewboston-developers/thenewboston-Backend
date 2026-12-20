@@ -29,12 +29,12 @@ run-development-no-build:
 run-development: build run-development-no-build
 
 .PHONY: deploy
-deploy: build-no-cache docker-compose-down update-docker-compose-yaml run-production;
+deploy: build docker-compose-down update-docker-compose-yaml run-production;
 
 .PHONY: deploy-cleanup
 deploy-cleanup:
 	docker image prune -f
-	docker builder prune -f
+	docker builder prune -f --keep-storage 2GB
 
 .PHONY: install
 install:
