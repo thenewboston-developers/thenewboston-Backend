@@ -5,7 +5,18 @@ from uuid import UUID
 from asgiref.sync import iscoroutinefunction, markcoroutinefunction, sync_to_async
 from django.utils import timezone
 
-GAMES = {'backgammon', 'battleship', 'checkers', 'chess', 'connect_five', 'dots_and_boxes', 'hex', 'mancala', 'reversi'}
+GAMES = {
+    'backgammon',
+    'battleship',
+    'checkers',
+    'chess',
+    'connect_five',
+    'dots_and_boxes',
+    'hex',
+    'mancala',
+    'reversi',
+    'texas_holdem',
+}
 SOURCES = {'games_hub', 'game_lobby', 'game_match', 'guest_reward', 'game_fund'}
 current_request = ContextVar('product_analytics_request', default=None)
 
