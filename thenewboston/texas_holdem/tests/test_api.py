@@ -122,7 +122,14 @@ def test_hole_cards_are_private_until_showdown_and_checks_are_versioned(heads_up
         assert 'deck' not in hand and 'acted_at' not in hand['seats'][viewer]
         assert len(hand['seats'][viewer]['cards']) == 2
         assert not hand['seats'][1 - viewer]['cards']
-    assert 'hand' not in host.get(BASE).json()['mine'][0]
+        assert hand['seats'][viewer]['hand']['cards'] == hand['seats'][viewer]['cards']
+        assert hand['seats'][1 - viewer]['hand'] is None
+        assert [entry['action'] for entry in hand['log']] == ['small_blind', 'big_blind']
+        assert [seat['start'] for seat in hand['seats']] == [1000, 1000]
+        assert view['turn_seconds'] == 60
+    listed = host.get(BASE).json()['mine'][0]
+    assert 'hand' not in listed
+    assert (listed['stack'], listed['hand_number']) == (995, 1)
     act(friend, other, 'check', 400)
     act(host, table, 'check', 400)
     for amount in (19, 1001, 22.5, None):
@@ -140,11 +147,29 @@ def test_hole_cards_are_private_until_showdown_and_checks_are_versioned(heads_up
     assert room['status'] == 'complete'
     assert len(room['hand']['board']) == 5
     assert all(len(seat['cards']) == 2 for seat in room['hand']['seats'])
+    assert all(len(seat['hand']['cards']) == 5 and seat['hand']['name'] for seat in room['hand']['seats'])
+    assert [entry['street'] for entry in room['hand']['log'] if 'street' in entry] == ['flop', 'turn', 'river']
     assert sum(seat['stack'] for seat in room['hand']['seats']) == 2000
     assert sum(winner['amount'] for winner in room['hand']['winners']) == 50
     second = act(friend, room, 'deal')
     assert second['hand_number'] == 2 and second['hand']['dealer'] == 1
     assert not second['hand']['seats'][0]['cards']
+
+
+def test_seated_players_see_each_other_with_the_small_avatar_once_it_is_made(bucky, dmitry, heads_up):
+    host, friend, table = heads_up
+    assert [player['avatar'] for player in table['players']] == [None, None]
+    bucky.avatar = 'images/bucky.png'
+    bucky.save()
+    assert read(friend, table)['players'][0]['avatar'].endswith('images/bucky.png')
+    bucky.avatar_thumbnail = 'thumbnails/bucky.webp'
+    bucky.avatar_thumbnail_source = 'images/older.png'
+    bucky.save()
+    assert read(friend, table)['players'][0]['avatar'].endswith('images/bucky.png')
+    bucky.avatar_thumbnail_source = 'images/bucky.png'
+    bucky.save()
+    assert read(friend, table)['players'][0]['avatar'].endswith('thumbnails/bucky.webp')
+    assert friend.get(BASE).json()['mine'][0]['host']['avatar'].endswith('thumbnails/bucky.webp')
 
 
 def test_timeout_checks_when_free_and_folds_facing_a_bet(heads_up):
