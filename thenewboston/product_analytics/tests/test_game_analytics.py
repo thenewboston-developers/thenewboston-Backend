@@ -313,10 +313,12 @@ def test_first_successful_action_engages_once_across_all_games(game, authenticat
         patch('thenewboston.backgammon.services.roll_dice', return_value=[6, 1]),
         patch('thenewboston.mancala.services.randbelow', return_value=0),
     ):
-        match, _ = create_match(client, game, **({'color': 'black'} if game == 'reversi' else {}))
+        options = {'chess': {'color': 'white'}, 'reversi': {'color': 'black'}}
+        match, _ = create_match(client, game, **options.get(game, {}))
     assert not AnalyticsEvent.objects.filter(event='game_engaged').exists()
     payloads = {
         'battleship': {'ships': fleet()},
+        'chess': {'move': 'e2e4'},
         'connect_five': {'move_type': 'SINGLE', 'x': 0, 'y': 0},
         'dots_and_boxes': {'line': 0},
         'hex': {'cell': 0},

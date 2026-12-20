@@ -14,6 +14,7 @@ from thenewboston.backgammon.models import BackgammonMatch
 from thenewboston.battleship.models import BattleshipMatch
 from thenewboston.casino.models import CasinoBet
 from thenewboston.checkers.models import CheckersMatch
+from thenewboston.chess.models import ChessMatch
 from thenewboston.connect_five.enums import MatchStatus
 from thenewboston.connect_five.models import ConnectFiveMatch, ConnectFiveStats
 from thenewboston.dots_and_boxes.models import DotsAndBoxesMatch
@@ -46,6 +47,8 @@ class BoardGame:
     model: type
     first: str
     second: str
+    # Skip large game records when a profile or the Games hub needs only a summary.
+    detail_fields: tuple[str, ...] = ()
 
     def finished(self, user_id):
         return self.model.objects.filter(
@@ -67,7 +70,12 @@ class BoardGame:
         return 'won' if match.winner == side else 'lost'
 
     def recent(self, user_id):
-        matches = self.finished(user_id).select_related(self.first, self.second).order_by('-finished_at', '-id')
+        matches = (
+            self.finished(user_id)
+            .defer(*self.detail_fields)
+            .select_related(self.first, self.second)
+            .order_by('-finished_at', '-id')
+        )
         return [
             {
                 'game': self.key,
@@ -83,8 +91,8 @@ class BoardGame:
         ]
 
 
-class Reversi(BoardGame):
-    """Reversi names the winning color, and the member who makes a match picks theirs (`host_side`)."""
+class ColorChoiceGame(BoardGame):
+    """Chess and Reversi name the winning color, and the creator picks theirs (`host_side`)."""
 
     def won(self, user_id):
         return Q(host_id=user_id, winner=F('host_side')) | (
@@ -121,11 +129,12 @@ BOARD_GAMES = (
     BoardGame('backgammon', BackgammonMatch, 'white', 'black'),
     BoardGame('battleship', BattleshipMatch, 'host', 'guest'),
     BoardGame('checkers', CheckersMatch, 'white', 'black'),
+    ColorChoiceGame('chess', ChessMatch, 'host', 'guest', detail_fields=('position', 'history')),
     ConnectFive('connect_five', ConnectFiveMatch, 'player_a', 'player_b'),
     BoardGame('dots_and_boxes', DotsAndBoxesMatch, 'blue', 'red'),
     BoardGame('hex', HexMatch, 'red', 'blue'),
     BoardGame('mancala', MancalaMatch, 'host', 'guest'),
-    Reversi('reversi', ReversiMatch, 'host', 'guest'),
+    ColorChoiceGame('reversi', ReversiMatch, 'host', 'guest'),
 )
 
 

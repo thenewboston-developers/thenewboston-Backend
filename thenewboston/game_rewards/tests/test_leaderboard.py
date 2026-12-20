@@ -29,7 +29,7 @@ def test_empty_leaderboard_is_public_and_read_only():
     assert client.post(URL, {'game': 'battleship'}).status_code == 405
 
 
-@pytest.mark.parametrize('query', [{}, {'game': ''}, {'game': 'chess'}, {'game': 'connect-five'}])
+@pytest.mark.parametrize('query', [{}, {'game': ''}, {'game': 'unknown'}, {'game': 'connect-five'}])
 def test_requires_a_supported_game(query):
     response = APIClient().get(URL, query)
     assert response.status_code == 400

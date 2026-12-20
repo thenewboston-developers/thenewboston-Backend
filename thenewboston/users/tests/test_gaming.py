@@ -14,6 +14,7 @@ from thenewboston.backgammon.models import BackgammonMatch
 from thenewboston.battleship.models import BattleshipMatch
 from thenewboston.casino.models import CasinoBet, CasinoCommitment, CasinoFund
 from thenewboston.checkers.models import CheckersMatch
+from thenewboston.chess.models import ChessMatch
 from thenewboston.connect_five.enums import MatchStatus
 from thenewboston.connect_five.models import ConnectFiveChallenge, ConnectFiveMatch, ConnectFiveStats
 from thenewboston.dots_and_boxes.models import DotsAndBoxesMatch
@@ -157,16 +158,17 @@ def test_each_board_game_counts_finished_matches_by_who_won(bucky, dmitry):
     assert 'battleship' not in [row['game'] for row in theirs['games']]
 
 
-def test_reversi_is_won_by_the_color_each_player_holds(bucky, dmitry):
+@pytest.mark.parametrize('game, model', [('chess', ChessMatch), ('reversi', ReversiMatch)])
+def test_the_winner_is_decided_by_the_color_each_player_holds(game, model, bucky, dmitry):
     sides = ('host', 'guest')
-    match(ReversiMatch, sides, bucky, dmitry, winner='white', host_side='white')
-    match(ReversiMatch, sides, dmitry, bucky, winner='white', host_side='black', hours_ago=2)
-    match(ReversiMatch, sides, dmitry, bucky, winner='black', host_side='black', hours_ago=3)
-    match(ReversiMatch, sides, bucky, winner='white', host_side='black', hours_ago=4)
-    match(ReversiMatch, sides, bucky, dmitry, host_side='black', hours_ago=5)
+    match(model, sides, bucky, dmitry, winner='white', host_side='white')
+    match(model, sides, dmitry, bucky, winner='white', host_side='black', hours_ago=2)
+    match(model, sides, dmitry, bucky, winner='black', host_side='black', hours_ago=3)
+    match(model, sides, bucky, winner='white', host_side='black', hours_ago=4)
+    match(model, sides, bucky, dmitry, host_side='black', hours_ago=5)
     mine, theirs = overview(bucky), overview(dmitry)
-    assert results(mine, 'reversi') == (5, 2, 2, 1)
-    assert results(theirs, 'reversi') == (4, 1, 2, 1)
+    assert results(mine, game) == (5, 2, 2, 1)
+    assert results(theirs, game) == (4, 1, 2, 1)
     assert [row['result'] for row in mine['recent']] == ['won', 'won', 'lost', 'lost', 'drawn']
     assert [row['result'] for row in theirs['recent']] == ['lost', 'lost', 'won', 'drawn']
 
