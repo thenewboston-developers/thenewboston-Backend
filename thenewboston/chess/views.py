@@ -33,7 +33,7 @@ class ChessMatchViewSet(GuestGameResponseMixin, ListModelMixin, RetrieveModelMix
     def get_queryset(self):
         queryset = super().get_queryset()
         if self.action == 'list':
-            queryset = queryset.defer('history')
+            queryset = queryset.defer('history', 'moves')
         user = self.request.user
         participants = Q(host_id=user.id) | Q(guest_id=user.id) if user.is_authenticated else Q(pk__in=[])
         if session := guest_session(self.request):

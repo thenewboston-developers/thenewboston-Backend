@@ -244,6 +244,7 @@ def play(match, side, move):
         return
     match.position = position
     match.history.append(san)
+    match.moves.append(move)
     match.move_count += 1
     match.last_move = {'side': side, 'move': move, 'san': san}
     winner, reason = outcome(position)
