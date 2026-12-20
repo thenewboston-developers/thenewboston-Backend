@@ -20,6 +20,7 @@ from thenewboston.general.utils.database import apply_on_commit
 from thenewboston.wallets.models import Wallet
 
 from .models import ChessEvent, ChessLedgerEntry, ChessMatch
+from .ratings import rate_match
 from .rules import apply_move, can_mate, opponent as other_side, outcome
 
 UNFINISHED = ['pending', 'active']
@@ -186,6 +187,8 @@ def finish_match(match, winning_side, reason):
     match.finished_at = timezone.now()
     match.turn_started_at = None
     match.active_side = None
+    if match.mode == 'human':
+        rate_match(match)
 
 
 def _elapsed_ms(match, now):
