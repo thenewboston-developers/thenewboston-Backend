@@ -6,9 +6,13 @@ from channels.layers import get_channel_layer
 
 from thenewboston.general.consumers import AuthenticatedUserConsumer
 from thenewboston.general.enums import MessageType
+from thenewboston.social.utils.live import stream_typing
 
 from ..models import Conversation, DirectMessageBlock
 
+# The channel of the home page, which everyone can read. It is the one place besides a conversation where a member
+# reports typing, and it has no stream of its own that a member could report on.
+HOME_CHANNEL = 'general'
 # What a connection remembers about the members it reports typing to. Beyond this many it starts over, so a client
 # that names one member after another cannot make the server remember them all.
 MAX_REMEMBERED_MEMBERS = 200
@@ -24,7 +28,8 @@ TYPING_INTERVAL_SECONDS = 2
 class DirectMessageConsumer(AuthenticatedUserConsumer):
     """
     Streams what happens in the conversations of one member: new, edited and deleted messages, what was read, and who
-    is typing. The only thing a client can send is that its member is typing to another one.
+    is typing. The only thing a client can send is that its member is typing: to another member, or in the home
+    channel.
     """
 
     # Only public channel invalidations go to this group. A private group's changes use the individual streams.
@@ -38,6 +43,7 @@ class DirectMessageConsumer(AuthenticatedUserConsumer):
             return
 
         self.user_id = user_id
+        self.next_home_typing = 0
         self.next_typing = {}
         self.reachable = {}
         self.accept()
@@ -90,6 +96,10 @@ class DirectMessageConsumer(AuthenticatedUserConsumer):
         if not isinstance(content, dict) or content.get('type') != 'typing':
             return
 
+        if content.get('channel') == HOME_CHANNEL:
+            self.report_typing_in_home_channel()
+            return
+
         user_id = content.get('user')
         if type(user_id) is not int or not 0 < user_id < 2**63 or user_id == int(self.user_id):
             return
@@ -112,6 +122,15 @@ class DirectMessageConsumer(AuthenticatedUserConsumer):
 
         if is_reachable:
             self.stream(user_id, {'type': MessageType.UPDATE_DIRECT_MESSAGE_TYPING.value, 'user_id': int(self.user_id)})
+
+    def report_typing_in_home_channel(self):
+        """Tells everyone who has the home channel open that this member is writing a post there."""
+        now = monotonic()
+        if now < self.next_home_typing:
+            return
+
+        self.next_home_typing = now + TYPING_INTERVAL_SECONDS
+        stream_typing(self.scope['user'])
 
     @classmethod
     def stream(cls, user_id, message):

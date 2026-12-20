@@ -186,6 +186,17 @@ Each member has a private stream at `ws/direct-messages/<user_id>`, authenticate
 
 Run `poetry run pytest thenewboston/direct_messages/tests` for the API, the stream and the limits.
 
+# Home channel
+
+The home page is a public channel of posts. `ws/feed` streams what happens to them to anyone, signed in or not, so its messages never hold what only one viewer may know.
+
+- `POST /api/posts/<id>/react` and `POST /api/posts/<id>/unreact` take `{emoji}` and add or remove one emoji of the member. Both return `{reactions}` and change nothing when the emoji is there already, or is not there. A member can react to a post with several emojis, and a post holds 20 different emojis at most.
+- Every post comes with `reactions`: one `{emoji, count, user_ids, usernames}` per emoji, in the order the emojis were first used. `user_ids` holds everyone and tells a viewer which emojis are their own; `usernames` names the first 12.
+- A change goes out as `update.post_reactions` with `post_id` and `reactions`. The author of a post gets one `POST_REACTION` notification per member who reacts, for the first emoji only.
+- A member who writes a post reports it with `{"type": "typing", "channel": "general"}` on their own `ws/direct-messages/<user_id>` stream. The home channel receives `update.feed_typing` with `user: {id, username}`, at most once every two seconds per connection.
+
+Run `poetry run pytest thenewboston/social/tests` for the posts, their reactions and the stream.
+
 # Computer games and the community game fund
 
 Connect Five now supports private computer matches at easy, normal, and hard difficulty. Create one with `POST /api/connect-five/matches/computer`, a UUID `request_id`, `difficulty`, and `time_limit_seconds` (300, 600, 900, or 1800). Reuse the request ID after a network failure. Both sides start with two of each special; computer matches have no stakes, paid purchases, or ranked statistics. Moves and resignations require `expected_version`. The detail response includes `active_side`, `winner_side`, `version`, and `server_time`; the frontend polls private computer matches. Celery runs computer turns and the existing timeout sweep retries missed work. Keep both the worker and Beat running.

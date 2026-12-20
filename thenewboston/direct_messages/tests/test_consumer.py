@@ -270,3 +270,70 @@ async def test_only_verified_connections_receive_public_channel_changes(connect,
     await for_bucky.disconnect()
     await for_dmitry.disconnect()
     assert not get_channel_layer().groups
+
+
+def typing_in_home_channel():
+    return json.dumps({'type': 'typing', 'channel': 'general'})
+
+
+@committed
+async def test_typing_in_the_home_channel_is_told_to_everyone_who_has_it_open(connect, bucky, dmitry, clock):
+    for_bucky, _, _ = await connect(path(bucky), offer(bucky))
+    for_dmitry, _, _ = await connect(path(dmitry), offer(dmitry))
+    visitor, _, _ = await connect('/ws/feed')
+
+    await for_bucky.send_to(text_data=typing_in_home_channel())
+
+    # Anyone can read the home channel, so who writes there is no secret either
+    assert await visitor.receive_json_from() == {
+        'type': 'update.feed_typing',
+        'user': {'id': bucky.pk, 'username': 'bucky'},
+    }
+    assert await for_bucky.receive_nothing()
+    assert await for_dmitry.receive_nothing()
+
+
+@committed
+async def test_typing_in_the_home_channel_is_told_once_per_interval(connect, bucky, dmitry, clock):
+    await write(dmitry, bucky)
+    for_bucky, _, _ = await connect(path(bucky), offer(bucky))
+    for_dmitry, _, _ = await connect(path(dmitry), offer(dmitry))
+    visitor, _, _ = await connect('/ws/feed')
+
+    for _ in range(3):
+        await for_bucky.send_to(text_data=typing_in_home_channel())
+
+    assert (await visitor.receive_json_from())['user']['id'] == bucky.pk
+    assert await visitor.receive_nothing()
+
+    # Its pace is its own: typing to a member in between is told as well
+    await for_bucky.send_to(text_data=typing(dmitry))
+    assert (await for_dmitry.receive_json_from())['user_id'] == bucky.pk
+
+    clock.now += direct_message.TYPING_INTERVAL_SECONDS
+    await for_bucky.send_to(text_data=typing_in_home_channel())
+
+    assert (await visitor.receive_json_from())['user']['id'] == bucky.pk
+
+
+@committed
+async def test_typing_in_another_channel_is_not_told(connect, bucky, clock):
+    for_bucky, _, _ = await connect(path(bucky), offer(bucky))
+    visitor, _, _ = await connect('/ws/feed')
+
+    for channel in ('poker', '', None, 7, ['general']):
+        await for_bucky.send_to(text_data=json.dumps({'type': 'typing', 'channel': channel}))
+
+    assert await visitor.receive_nothing()
+
+
+@committed
+async def test_connection_that_is_not_proven_cannot_report_typing_in_the_home_channel(connect, bucky, settings):
+    settings.ENFORCE_WEBSOCKET_AUTHENTICATION = False
+    unverified, is_connected, _ = await connect(path(bucky))
+    visitor, _, _ = await connect('/ws/feed')
+
+    assert is_connected
+    await unverified.send_to(text_data=typing_in_home_channel())
+
+    assert await visitor.receive_nothing()
