@@ -40,6 +40,8 @@ class ChessMatch(CreatedModified):
     position = models.JSONField(default=initial_position)
     # Display notation is separate from the engine's repetition tracking.
     history = models.JSONField(default=list, blank=True)
+    # The same moves in coordinate notation, so a client can replay the game without a rules engine.
+    moves = models.JSONField(default=list, blank=True)
     active_side = models.CharField(max_length=5, choices=SIDE_CHOICES, null=True, blank=True)
     last_move = models.JSONField(null=True, blank=True)
     move_count = models.PositiveSmallIntegerField(default=0)

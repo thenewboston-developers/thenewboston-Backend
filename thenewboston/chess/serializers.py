@@ -72,6 +72,7 @@ class MatchReadSerializer(serializers.ModelSerializer):
             'prize_pool_total',
             'board',
             'history',
+            'moves',
             'in_check',
             'legal_moves',
             'active_side',
@@ -96,6 +97,7 @@ class MatchReadSerializer(serializers.ModelSerializer):
         if not self.context.get('detail'):
             fields.pop('history')
             fields.pop('legal_moves')
+            fields.pop('moves')
         return fields
 
     def _player(self, obj, side):

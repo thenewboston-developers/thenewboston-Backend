@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from importlib import import_module
 from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
@@ -83,7 +84,7 @@ def test_free_game_and_versioned_worker_retry(bucky, computer_queue):
     assert match['white']['username'] == 'bucky' and match['black'] is None
     assert match['board'] == initial_position()['board']
     assert len(match['legal_moves']) == 20 and 'e2e4' in match['legal_moves']
-    assert not match['in_check'] and match['history'] == []
+    assert not match['in_check'] and match['history'] == [] and match['moves'] == []
     assert match['clock_black_ms'] == match['clock_white_ms'] == 300000
     computer_queue.assert_not_called()
 
@@ -98,6 +99,7 @@ def test_free_game_and_versioned_worker_retry(bucky, computer_queue):
     assert latest['move_count'] == 2 and latest['active_side'] == 'white'
     assert latest['last_move']['move'] in first['legal_moves']
     assert latest['history'] == ['e4', latest['last_move']['san']]
+    assert latest['moves'] == ['e2e4', latest['last_move']['move']]
 
 
 def test_computer_starts_as_white_and_sweep_retries_an_outage(bucky, computer_queue):
@@ -143,7 +145,7 @@ def test_challenge_privacy_turn_ownership_and_stale_requests(bucky, dmitry):
     assert match['your_side'] == 'black' and match['active_side'] == 'white'
     assert spectator.get(path).data['your_side'] is None
     listed = spectator.get(BASE, {'mine': 'exclude', 'status': 'active'}).data['results'][0]
-    assert 'history' not in listed and 'legal_moves' not in listed
+    assert 'history' not in listed and 'legal_moves' not in listed and 'moves' not in listed
     assert act(spectator, match, 'move', move='e2e4').status_code == 401
     assert act(guest_player, match, 'move', move='e7e5').status_code == 403
     for illegal in ['e2e5', 'e7e5', 'e2e4q', 'a1a8', 'e1g1', 'a9b2', '', None, []]:
@@ -246,7 +248,7 @@ def test_underpromotion_requires_an_explicit_piece_and_can_draw(bucky, dmitry):
     ChessMatch.objects.update(position=position)
     assert act(white, match, 'move', move='a7a8').status_code == 400
     result = move(white, match, 'a7a8n')
-    assert result['board'][0] == 'N......k' and result['history'] == ['a8=N']
+    assert result['board'][0] == 'N......k' and result['history'] == ['a8=N'] and result['moves'] == ['a7a8n']
     assert result['result_reason'] == 'insufficient_material' and result['winner'] is None
 
 
@@ -335,3 +337,19 @@ def test_concurrent_mate_and_resignation_cannot_double_pay(
     assert db_match.ledger_entries.get(action='payout').amount == 200
     dmitry_tnb_wallet.refresh_from_db()
     assert dmitry_tnb_wallet.balance == 1100
+
+
+def test_migration_restores_coordinates_for_matches_played_before_they_were_stored(bucky, dmitry):
+    from django.apps import apps
+
+    white = player(bucky)
+    match = start(white, dmitry)
+    match = move(white, match, 'e2e4')
+    move(player(dmitry), match, 'e7e5')
+    unplayed = start(white, dmitry)
+    ChessMatch.objects.update(moves=[])
+
+    import_module('thenewboston.chess.migrations.0002_chessmatch_moves').record_moves(apps, None)
+
+    assert ChessMatch.objects.get(pk=match['id']).moves == ['e2e4', 'e7e5']
+    assert ChessMatch.objects.get(pk=unplayed['id']).moves == []
