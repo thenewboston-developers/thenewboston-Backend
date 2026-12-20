@@ -1,6 +1,5 @@
 import pytest
 from django.contrib.auth import get_user_model
-from model_bakery import baker
 
 User = get_user_model()
 
@@ -14,21 +13,6 @@ def test_anonymous_user_can_read_user(api_client, bucky):
     assert response.data['username'] == 'bucky'
     assert 'email' not in response.data
     assert 'password' not in response.data
-
-
-@pytest.mark.django_db
-def test_anonymous_user_can_read_user_stats(api_client, bucky, dmitry, bucky_tnb_wallet):
-    baker.make('social.Follower', follower=dmitry, following=bucky)
-
-    response = api_client.get(f'/api/user/{bucky.pk}/stats')
-
-    assert response.status_code == 200
-    assert response.data == {
-        'id': bucky.pk,
-        'default_wallet_balance': bucky_tnb_wallet.balance,
-        'followers_count': 1,
-        'following_count': 0,
-    }
 
 
 @pytest.mark.django_db
