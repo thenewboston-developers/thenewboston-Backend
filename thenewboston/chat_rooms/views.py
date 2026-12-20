@@ -4,7 +4,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -84,6 +84,8 @@ class ChannelPagination(CustomPageNumberPagination):
 
 
 class ChannelsView(RoomView):
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
     def get(self, request):
         channels = room_summaries(request.user).filter(kind=Room.Kind.CHANNEL).order_by('name')
         if query := request.query_params.get('q', '').strip().lstrip('#'):
@@ -96,6 +98,8 @@ class ChannelsView(RoomView):
 
 
 class RoomDetailView(RoomView):
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
     def get(self, request, room_id):
         return Response(room_detail(request, room_id))
 
@@ -161,6 +165,7 @@ class ReadRoomView(RoomView):
 
 
 class RoomMessagesView(RoomView):
+    permission_classes = [IsAuthenticatedOrReadOnly]
     throttle_classes = [RoomMessageThrottle]
 
     def get(self, request, room_id):
