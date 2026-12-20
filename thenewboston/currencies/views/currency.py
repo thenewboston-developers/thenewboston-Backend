@@ -32,7 +32,8 @@ from thenewboston.wallets.models import Wallet
 
 from ..filters.currency import CurrencyFilter
 from ..models import Currency, Mint
-from ..serializers.currency import CurrencyWithStatsSerializer, CurrencyWriteSerializer
+from ..serializers.currency import CurrencyDetailSerializer, CurrencyWithStatsSerializer, CurrencyWriteSerializer
+from ..utils.transfers import get_comment_tips, get_post_transfers
 
 
 class CurrencyOrderingFilter(OrderingFilter):
@@ -131,6 +132,25 @@ def with_stats(queryset, user):
     )
 
 
+def with_transfer_stats(queryset):
+    """
+    Adds how often coins of each currency were sent from one member to another in public, with a post or as a tip
+    on one, and how many coins that was. The page of a currency shows the two, the list does not.
+    """
+
+    def total(transfers, expression):
+        totals = transfers.order_by().values('price_currency').annotate(total=expression).values('total')
+        return Coalesce(Subquery(totals, output_field=BigIntegerField()), 0)
+
+    comment_tips = get_comment_tips(OuterRef('pk'))
+    post_transfers = get_post_transfers(OuterRef('pk'))
+
+    return queryset.annotate(
+        transfer_count=total(comment_tips, Count('pk')) + total(post_transfers, Count('pk')),
+        transfer_volume=total(comment_tips, Sum('price_amount')) + total(post_transfers, Sum('price_amount')),
+    )
+
+
 class CurrencyViewSet(viewsets.ModelViewSet):
     filter_backends = [DjangoFilterBackend, CurrencyOrderingFilter]
     filterset_class = CurrencyFilter
@@ -159,14 +179,20 @@ class CurrencyViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
 
-        if self.action in ['list', 'retrieve']:
+        if self.action == 'list':
             return with_stats(queryset, self.request.user)
+
+        if self.action == 'retrieve':
+            return with_transfer_stats(with_stats(queryset, self.request.user))
 
         return queryset
 
     def get_serializer_class(self):
         if self.action in ['create', 'partial_update', 'update']:
             return CurrencyWriteSerializer
+
+        if self.action == 'retrieve':
+            return CurrencyDetailSerializer
 
         return CurrencyWithStatsSerializer
 
@@ -178,8 +204,8 @@ class CurrencyViewSet(viewsets.ModelViewSet):
 
     def serialize_with_stats(self, currency):
         # A currency that was just written is read once more, so every response describes a currency the same way
-        currency = with_stats(self.queryset.all(), self.request.user).get(pk=currency.pk)
-        return CurrencyWithStatsSerializer(currency, context={'request': self.request}).data
+        currency = with_transfer_stats(with_stats(self.queryset.all(), self.request.user)).get(pk=currency.pk)
+        return CurrencyDetailSerializer(currency, context={'request': self.request}).data
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
