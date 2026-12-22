@@ -6,6 +6,8 @@ from thenewboston.currencies.models import Currency
 from thenewboston.currencies.serializers.currency import CurrencyReadSerializer, CurrencyTinySerializer
 from thenewboston.direct_messages.constants import MESSAGE_MAX_LENGTH
 from thenewboston.direct_messages.serializers import ConversationUserSerializer
+from thenewboston.general.utils.text import truncate_text
+from thenewboston.social.serializers.popular_post import PopularPostOwnerSerializer
 from thenewboston.social.utils.reactions import group_reactions, is_emoji
 from thenewboston.users.serializers.user import UserReadSerializer, UserWithThumbnailSerializer
 
@@ -99,6 +101,30 @@ class RoomMessageCommentSerializer(serializers.ModelSerializer):
             'price_currency',
         )
         read_only_fields = fields
+
+
+class PopularRoomMessageSerializer(serializers.ModelSerializer):
+    """A channel post preview with the same fields as a popular #general post."""
+
+    comment_count = serializers.IntegerField(read_only=True)
+    content = serializers.SerializerMethodField()
+    cover_image = serializers.SerializerMethodField()
+    is_liked = serializers.BooleanField(read_only=True)
+    like_count = serializers.IntegerField(read_only=True)
+    owner = PopularPostOwnerSerializer(source='sender', read_only=True)
+
+    class Meta:
+        model = RoomMessage
+        fields = ('comment_count', 'content', 'cover_image', 'created_date', 'id', 'is_liked', 'like_count', 'owner')
+        read_only_fields = fields
+
+    @staticmethod
+    def get_content(message):
+        return truncate_text(message.content)
+
+    def get_cover_image(self, message):
+        image = next(iter(message.images.all()), None)
+        return {'thumbnail': None, **RoomImageSerializer(image, context=self.context).data} if image else None
 
 
 class RoomMessageSerializer(serializers.ModelSerializer):
