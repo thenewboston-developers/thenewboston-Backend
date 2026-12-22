@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -37,6 +37,7 @@ from .moderation import (
 from .serializers import (
     MAX_MESSAGE_IMAGES,
     AddMembersSerializer,
+    ChannelProfileSerializer,
     ImageUploadSerializer,
     MarkReadSerializer,
     MessageCreateSerializer,
@@ -51,6 +52,7 @@ from .serializers import (
 from .services import (
     add_group_members,
     attach_images,
+    check_channel_owner,
     check_group_owner,
     create_room,
     join_channel,
@@ -60,6 +62,7 @@ from .services import (
     notify,
     room_changed,
     room_summaries,
+    update_channel_profile,
     visible_rooms,
 )
 from .throttling import (
@@ -92,7 +95,7 @@ def serialize_restriction(restriction):
 def room_detail(request, room_id):
     user = request.user
     room = get_object_or_404(room_summaries(user), pk=room_id)
-    data = RoomSerializer(room).data
+    data = RoomSerializer(room, context={'request': request}).data
     data['viewer_role'] = get_viewer_role(room, user, is_member=room.is_member)
 
     if room.kind == Room.Kind.GROUP:
@@ -123,11 +126,12 @@ class RoomView(APIView):
 
 
 class RoomsView(RoomView):
+    parser_classes = (JSONParser, MultiPartParser)
     throttle_classes = [RoomCreationThrottle]
 
     def get(self, request):
         rooms = room_summaries(request.user).filter(is_member=True).order_by('name', 'pk')
-        return Response({'results': RoomSerializer(rooms, many=True).data})
+        return Response({'results': RoomSerializer(rooms, many=True, context={'request': request}).data})
 
     def post(self, request):
         serializer = RoomCreateSerializer(data=request.data)
@@ -161,10 +165,11 @@ class ChannelsView(RoomView):
             )
         paginator = ChannelPagination()
         page = paginator.paginate_queryset(channels, request, view=self)
-        return paginator.get_paginated_response(RoomSerializer(page, many=True).data)
+        return paginator.get_paginated_response(RoomSerializer(page, many=True, context={'request': request}).data)
 
 
 class RoomDetailView(RoomView):
+    parser_classes = (JSONParser, MultiPartParser)
     permission_classes = [IsAuthenticatedOrReadOnly]
     throttle_classes = [RoomModerationThrottle]
 
@@ -174,6 +179,15 @@ class RoomDetailView(RoomView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def get(self, request, room_id):
+        return Response(room_detail(request, room_id))
+
+    def patch(self, request, room_id):
+        # Avoid holding up messages while decoding the upload. Recheck ownership under the lock before saving.
+        room = get_object_or_404(Room, kind=Room.Kind.CHANNEL, pk=room_id)
+        check_channel_owner(request.user, room)
+        serializer = ChannelProfileSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        update_channel_profile(request.user, room_id, serializer.validated_data)
         return Response(room_detail(request, room_id))
 
 

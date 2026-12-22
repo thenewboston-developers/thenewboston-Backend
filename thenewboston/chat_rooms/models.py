@@ -11,6 +11,9 @@ class Room(CreatedModified):
 
     kind = models.CharField(choices=Kind, max_length=7)
     name = models.CharField(max_length=60)
+    # Database defaults also cover rooms created by older servers during a rolling deployment.
+    description = models.CharField(max_length=500, blank=True, default='', db_default='')
+    avatar = models.ImageField(upload_to='chat/avatars/', blank=True, default='', db_default='')
     owner = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, related_name='+')
 
     class Meta:

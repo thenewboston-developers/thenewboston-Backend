@@ -8,6 +8,7 @@ class RoomAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'kind', 'owner', 'created_date')
     list_filter = ('kind',)
     raw_id_fields = ('owner',)
+    readonly_fields = ('avatar', 'description')
     search_fields = ('name',)
 
 
