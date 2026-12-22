@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django.core.cache import cache
 from django.core.files.storage import default_storage
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, OuterRef, Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import AuthenticationFailed
 
@@ -26,7 +26,7 @@ from thenewboston.general.guest_games import guest_session
 from thenewboston.hex import services as hex_game
 from thenewboston.mancala import services as mancala
 from thenewboston.reversi import services as reversi
-from thenewboston.texas_holdem.models import PokerTable
+from thenewboston.texas_holdem.models import PokerMember, PokerTable
 from thenewboston.users.gaming import BOARD_GAMES
 from thenewboston.users.models import User
 
@@ -146,27 +146,25 @@ def _entry(game, match, *, mode, needs_response, opponent, status, your_turn):
 
 
 def _your_turn(game, match, side):
-    if match.status == 'pending':
-        return False
-    if match.mode == 'computer' or match.status == 'between_games':
-        # The computer answers at once, and either member may start the next Backgammon game
+    if match.status == 'between_games':
+        # Either member may start the next Backgammon game.
         return True
     if game.key == 'battleship' and match.phase == 'placing':
         return not getattr(match, f'fleet_{side}')
     return side == (backgammon.clock_side(match) if game.key == 'backgammon' else match.active_side)
 
 
-def _board_matches(game, user, session, now, request):
-    """The visitor's open matches in a game whose matches name both members by side and the side to move."""
+def _open_boards(game, user, session=None):
     if session:
         mine = Q(guest_session=session)
     else:
         mine = Q(**{f'{game.first}_id': user.pk}) | Q(**{f'{game.second}_id': user.pk})
-    matches = (
-        game.model.objects.filter(mine, status__in=OPEN)
-        .defer(*game.detail_fields)
-        .select_related(game.first, game.second)
-    )
+    return game.model.objects.filter(mine, status__in=OPEN).select_related(game.first, game.second)
+
+
+def _board_matches(game, user, session, now, request):
+    """The visitor's open matches in a game whose matches name both members by side and the side to move."""
+    matches = _open_boards(game, user, session).defer(*game.detail_fields)
     entries = []
     for match in matches.order_by('-pk')[:OPEN_PER_GAME]:
         pending = match.status == 'pending'
@@ -184,7 +182,8 @@ def _board_matches(game, user, session, now, request):
                 needs_response=pending and not created,
                 opponent=_player(getattr(match, game.second if created else game.first), request),
                 status='pending' if pending else 'active',
-                your_turn=_your_turn(game, match, side),
+                # The Games page offers to resume computer games even while the computer is answering.
+                your_turn=not pending and (match.mode == 'computer' or _your_turn(game, match, side)),
             )
         )
     return entries
@@ -274,3 +273,127 @@ def games_hub(request):
         'top_earners': _absolute(public['top_earners'], request),
         'your_matches': _your_matches(user, session, now, request) if user or session else [],
     }
+
+
+def _update(game, match, kind, mode, opponent):
+    return {
+        'game': game,
+        'id': match.pk,
+        'kind': kind,
+        'mode': mode,
+        'opponent': opponent,
+        'updated_at': match.modified_date,
+    }
+
+
+def _board_updates(game, user, now):
+    # Skip board histories and player profiles. The two games with a color choice name their clocks by color.
+    fields = [
+        'active_side',
+        'expires_at',
+        'guest_session',
+        'mode',
+        'modified_date',
+        'rematch_of',
+        'status',
+        'turn_started_at',
+        f'{game.first}__username',
+        f'{game.second}__username',
+    ]
+    if game.key in ('chess', 'reversi'):
+        fields.extend(('host_side', 'clock_black_ms', 'clock_white_ms'))
+    else:
+        fields.extend((f'clock_{game.first}_ms', f'clock_{game.second}_ms'))
+    if game.key == 'backgammon':
+        fields.append('double_offered_by')
+    if game.key == 'battleship':
+        fields.extend(('phase', 'fleet_host', 'fleet_guest', 'placement_deadline'))
+
+    for match in _open_boards(game, user).only(*fields).order_by():
+        created = getattr(match, f'{game.first}_id') == user.pk
+        opponent = getattr(match, game.second if created else game.first)
+        if match.status == 'pending':
+            if created or (match.expires_at and match.expires_at <= now):
+                continue
+            kind = 'rematch' if match.rematch_of_id else 'invite'
+        else:
+            side = PLAYER_SIDE[game.key](match, user.pk)
+            if not _your_turn(game, match, side):
+                continue
+            # Check the running clock without settling a match or waiting for the next background sweep.
+            if game.key == 'battleship' and match.phase == 'placing':
+                if match.placement_deadline and match.placement_deadline <= now:
+                    continue
+            elif (
+                match.turn_started_at
+                and match.turn_started_at + timedelta(milliseconds=getattr(match, f'clock_{side}_ms')) <= now
+            ):
+                continue
+            kind = 'turn'
+        yield _update(game.key, match, kind, match.mode, opponent.username if opponent else None)
+
+
+def _connect_five_updates(user, now):
+    matches = (
+        ConnectFiveMatch.objects.filter(Q(player_a=user) | Q(player_b=user), status='active', active_player=user)
+        .select_related('player_a', 'player_b')
+        .only(
+            'player_a__username',
+            'player_b__username',
+            'mode',
+            'modified_date',
+            'turn_started_at',
+            'clock_a_remaining_ms',
+            'clock_b_remaining_ms',
+        )
+    )
+    for match in matches.order_by():
+        first = match.player_a_id == user.pk
+        remaining = match.clock_a_remaining_ms if first else match.clock_b_remaining_ms
+        if match.turn_started_at + timedelta(milliseconds=remaining) <= now:
+            continue
+        opponent = match.player_b if first else match.player_a
+        yield _update('connect_five', match, 'turn', match.mode, opponent.username if opponent else None)
+
+    # A rematch stores its creation time in expires_at, but stays open until answered or withdrawn.
+    challenges = (
+        ConnectFiveChallenge.objects.filter(
+            Q(rematch_for__isnull=False) | Q(expires_at__gt=now), opponent=user, status='pending'
+        )
+        .select_related('challenger')
+        .only('challenger__username', 'modified_date', 'rematch_for')
+    )
+    for challenge in challenges.order_by():
+        kind = 'rematch' if challenge.rematch_for_id else 'invite'
+        yield _update('connect_five', challenge, kind, 'human', challenge.challenger.username)
+
+
+def _poker_updates(user, now):
+    # The host is the earliest remaining seated member. Only read the turn from the private hand.
+    hosts = PokerMember.objects.filter(table=OuterRef('pk'), position__isnull=False, left=False).order_by('pk')
+    tables = (
+        PokerTable.mine(user, None)
+        .only('mode', 'modified_date', 'status', 'deadline')
+        .annotate(turn=F('hand__turn'), host=hosts.values('user__username')[:1])
+    )
+    for table in tables.order_by():
+        if table.viewer is None and table.status != PokerTable.Status.PLAYING:
+            yield _update('texas_holdem', table, 'invite', 'human', table.host)
+        elif (
+            table.status == PokerTable.Status.PLAYING
+            and table.viewer is not None
+            and table.viewer == table.turn
+            and (not table.deadline or table.deadline > now)
+        ):
+            mode = 'computer' if table.mode == 'computer' else 'human'
+            yield _update('texas_holdem', table, 'turn', mode, None)
+
+
+def game_updates(user, now):
+    """All actions awaiting this member, independent of the Games page's per-game preview limit."""
+    updates = list(_connect_five_updates(user, now))
+    for game in BOARD_GAMES:
+        if game.key != 'connect_five':
+            updates.extend(_board_updates(game, user, now))
+    updates.extend(_poker_updates(user, now))
+    return updates

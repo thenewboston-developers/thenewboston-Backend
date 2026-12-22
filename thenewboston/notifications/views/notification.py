@@ -1,4 +1,4 @@
-from rest_framework import viewsets
+from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -8,6 +8,11 @@ from thenewboston.general.permissions import IsObjectOwnerOrReadOnly
 
 from ..models import Notification
 from ..serializers.notification import NotificationReadSerializer, NotificationUpdateSerializer
+from ..updates import whats_new
+
+
+class UpdatesQuerySerializer(serializers.Serializer):
+    offset = serializers.IntegerField(default=0, min_value=0, max_value=2**31 - 1)
 
 
 class NotificationViewSet(viewsets.ModelViewSet):
@@ -58,3 +63,11 @@ class NotificationViewSet(viewsets.ModelViewSet):
     def unread_count(self, request):
         unread_count = self.get_queryset().filter(is_read=False).count()
         return Response({'unread_count': unread_count})
+
+    @action(detail=False, methods=['get'], url_path='whats-new')
+    def updates(self, request):
+        query = UpdatesQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        response = Response(whats_new(request.user, query.validated_data['offset']))
+        response['Cache-Control'] = 'private, no-store'
+        return response

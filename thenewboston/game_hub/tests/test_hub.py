@@ -25,6 +25,7 @@ from thenewboston.game_rewards.services import contribute, settle_computer_rewar
 from thenewboston.hex.models import HexMatch
 from thenewboston.mancala.models import MancalaMatch
 from thenewboston.reversi.models import ReversiMatch
+from thenewboston.texas_holdem.models import PokerMember, PokerTable
 from thenewboston.wallets.models import Wallet
 
 pytestmark = pytest.mark.django_db
@@ -364,3 +365,136 @@ def test_an_open_casino_game_is_named_for_its_member_alone(bucky, dmitry, bucky_
     assert read(bucky)['open_casino_game'] == 'blackjack'
     assert read(dmitry)['open_casino_game'] is None
     assert read()['open_casino_game'] is None
+
+
+def test_chat_updates_include_only_actions_for_this_member_even_beyond_the_games_preview(bucky, dmitry):
+    now = timezone.now()
+    sides = ('white', 'black')
+    turn = match(CheckersMatch, sides, dmitry, bucky, active_side='black', turn_started_at=now)
+    finished = match(CheckersMatch, sides, bucky, dmitry, status='finished')
+    invite = match(CheckersMatch, sides, dmitry, bucky, status='pending', expires_at=now + timedelta(minutes=1))
+    rematch = match(
+        CheckersMatch,
+        sides,
+        dmitry,
+        bucky,
+        status='pending',
+        rematch_of=finished,
+        expires_at=now + timedelta(minutes=1),
+    )
+    match(CheckersMatch, sides, dmitry, bucky, status='pending', expires_at=now)
+    match(CheckersMatch, sides, dmitry, bucky, active_side='black', turn_started_at=now - timedelta(hours=1))
+    match(CheckersMatch, sides, bucky, dmitry, status='pending', expires_at=now + timedelta(minutes=1))
+    match(CheckersMatch, sides, dmitry, baker.make('users.User'), active_side='black')
+    for _ in range(hub.OPEN_PER_GAME):
+        match(CheckersMatch, sides, bucky, dmitry, active_side='black')
+
+    with CaptureQueriesContext(connection) as queries:
+        updates = hub.game_updates(bucky, now)
+    assert len(statements(queries)) == len(BOARD_GAMES) + 2
+    assert sorted(updates, key=lambda item: item['id']) == [
+        {
+            'game': 'checkers',
+            'id': game.pk,
+            'kind': kind,
+            'mode': 'human',
+            'opponent': 'dmitry',
+            'updated_at': game.modified_date,
+        }
+        for game, kind in [(turn, 'turn'), (invite, 'invite'), (rematch, 'rematch')]
+    ]
+
+
+def test_chat_turns_respect_sides_clocks_and_placement(bucky, dmitry):
+    now = timezone.now()
+    match(ChessMatch, ('host', 'guest'), dmitry, bucky, host_side='black', active_side='white')
+    match(ReversiMatch, ('host', 'guest'), bucky, dmitry, host_side='black', active_side='black')
+    match(MancalaMatch, ('host', 'guest'), bucky, dmitry, active_side='guest')
+    match(DotsAndBoxesMatch, ('blue', 'red'), bucky, dmitry, active_side='blue')
+    match(HexMatch, ('red', 'blue'), bucky, active_side='red')
+    match(HexMatch, ('red', 'blue'), bucky, active_side='blue')
+    match(BackgammonMatch, ('white', 'black'), bucky, dmitry, active_side='black', double_offered_by='black')
+    match(
+        BattleshipMatch,
+        ('host', 'guest'),
+        bucky,
+        dmitry,
+        phase='placing',
+        placement_deadline=now + timedelta(minutes=1),
+    )
+    match(BattleshipMatch, ('host', 'guest'), bucky, dmitry, phase='placing', placement_deadline=now)
+    match(BattleshipMatch, ('host', 'guest'), bucky, dmitry, phase='placing', fleet_host=[{'cells': [1]}])
+    with CaptureQueriesContext(connection) as queries:
+        updates = hub.game_updates(bucky, now)
+    assert len(statements(queries)) == len(BOARD_GAMES) + 2
+    assert sorted(item['game'] for item in updates) == [
+        'backgammon',
+        'battleship',
+        'chess',
+        'dots_and_boxes',
+        'hex',
+        'reversi',
+    ]
+    assert all(item['kind'] == 'turn' for item in updates)
+    computer = next(item for item in updates if item['game'] == 'hex')
+    assert computer['opponent'] is None and computer['mode'] == 'computer'
+
+
+def test_chat_connect_five_rematch_has_no_deadline_but_regular_invites_and_turns_do(bucky, dmitry, tnb_currency):
+    finished = connect_five(bucky, dmitry, currency=tnb_currency, status='finished_resign')
+    rematch = challenge(dmitry, bucky, tnb_currency, minutes=-1)
+    rematch.rematch_for = finished
+    rematch.save()
+    challenge(dmitry, bucky, tnb_currency, minutes=-1)
+    challenge(bucky, dmitry, tnb_currency)
+    invite = challenge(dmitry, bucky, tnb_currency)
+    turn = connect_five(dmitry, bucky, active_player=bucky, currency=tnb_currency)
+    turn.clock_b_remaining_ms = 300000
+    turn.save()
+    expired = connect_five(bucky, active_player=bucky)
+    expired.turn_started_at = timezone.now() - timedelta(minutes=1)
+    expired.save()
+    with CaptureQueriesContext(connection) as queries:
+        updates = hub.game_updates(bucky, timezone.now())
+    assert len(statements(queries)) == len(BOARD_GAMES) + 2
+    assert {(item['kind'], item['id']) for item in updates} == {
+        ('turn', turn.pk),
+        ('rematch', rematch.pk),
+        ('invite', invite.pk),
+    }
+    assert all(item['game'] == 'connect_five' and item['opponent'] == 'dmitry' for item in updates)
+
+
+def test_chat_poker_actions_are_for_current_members_and_only_while_actionable(bucky, dmitry):
+    now = timezone.now()
+
+    def table(position, *, status='playing', deadline=None, left=False):
+        game = PokerTable.objects.create(
+            creator=dmitry,
+            request_id=uuid4(),
+            mode='private',
+            status=status,
+            hand={'turn': 1, 'seats': ['private data']},
+            deadline=deadline,
+        )
+        PokerMember.objects.create(table=game, user=dmitry, position=0)
+        PokerMember.objects.create(table=game, user=bucky, position=position, left=left)
+        return game
+
+    invite = table(None, status='waiting')
+    turn = table(1, deadline=now + timedelta(seconds=30))
+    table(1, deadline=now)
+    table(2)
+    table(1, left=True)
+    table(None, status='closed')
+    # A seat cannot be taken in the middle of a hand.
+    table(None)
+    with CaptureQueriesContext(connection) as queries:
+        updates = hub.game_updates(bucky, now)
+    assert len(statements(queries)) == len(BOARD_GAMES) + 2
+    assert {(item['kind'], item['id'], item['opponent']) for item in updates} == {
+        ('turn', turn.pk, None),
+        ('invite', invite.pk, 'dmitry'),
+    }
+    assert all(item['game'] == 'texas_holdem' and item['mode'] == 'human' for item in updates)
+    assert 'private data' not in str(updates)
