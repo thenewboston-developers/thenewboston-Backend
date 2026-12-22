@@ -34,7 +34,7 @@ from .moderation import (
     restrict,
     set_moderator,
 )
-from .querysets import message_read_queryset
+from .querysets import message_read_queryset, popular_messages_queryset
 from .serializers import (
     MAX_MESSAGE_IMAGES,
     AddMembersSerializer,
@@ -43,6 +43,7 @@ from .serializers import (
     MarkReadSerializer,
     MessageCreateSerializer,
     MessageEditSerializer,
+    PopularRoomMessageSerializer,
     ReportSerializer,
     RestrictionSerializer,
     RoomCreateSerializer,
@@ -250,6 +251,15 @@ class ReadRoomView(RoomView):
         ):
             notify(request.user.pk, room, 'read')
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PopularRoomMessagesView(RoomView):
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    def get(self, request, room_id):
+        room = get_object_or_404(Room, pk=room_id, kind=Room.Kind.CHANNEL)
+        messages = popular_messages_queryset(room, request.user)
+        return Response(PopularRoomMessageSerializer(messages, many=True, context={'request': request}).data)
 
 
 class RoomMessagesView(RoomView):

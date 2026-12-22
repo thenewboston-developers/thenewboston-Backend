@@ -61,7 +61,7 @@ class PostViewSet(viewsets.ModelViewSet):
 
     @action(detail=False)
     def popular(self, request):
-        posts = get_popular_posts_queryset()
+        posts = get_popular_posts_queryset(request.user)
         return Response(PopularPostSerializer(posts, many=True, context={'request': request}).data)
 
     @action(detail=True, methods=['get'], url_path='tip-amounts')

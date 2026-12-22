@@ -23,12 +23,13 @@ class PopularPostSerializer(serializers.ModelSerializer):
     comment_count = serializers.IntegerField(read_only=True)
     content = serializers.SerializerMethodField()
     cover_image = serializers.SerializerMethodField()
+    is_liked = serializers.BooleanField(read_only=True)
     like_count = serializers.IntegerField(read_only=True)
     owner = PopularPostOwnerSerializer(read_only=True)
 
     class Meta:
         model = Post
-        fields = ('comment_count', 'content', 'cover_image', 'created_date', 'id', 'like_count', 'owner')
+        fields = ('comment_count', 'content', 'cover_image', 'created_date', 'id', 'is_liked', 'like_count', 'owner')
         read_only_fields = fields
 
     @staticmethod

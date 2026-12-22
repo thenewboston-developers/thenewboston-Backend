@@ -12,6 +12,7 @@ urlpatterns = [
     path('rooms/<int:room_id>/leave', views.LeaveRoomView.as_view()),
     path('rooms/<int:room_id>/members', views.AddMembersView.as_view()),
     path('rooms/<int:room_id>/members/<int:user_id>', views.RemoveMemberView.as_view()),
+    path('rooms/<int:room_id>/popular', views.PopularRoomMessagesView.as_view()),
     path('rooms/<int:room_id>/messages', views.RoomMessagesView.as_view()),
     path('rooms/<int:room_id>/messages/<int:message_id>', views.RoomMessageView.as_view()),
     path('rooms/<int:room_id>/messages/<int:message_id>/comments', interaction_views.RoomCommentsView.as_view()),

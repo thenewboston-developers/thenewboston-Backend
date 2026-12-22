@@ -67,3 +67,36 @@ def test_popular_posts_are_short_previews_loaded_with_a_fixed_number_of_queries(
     assert len(posts) == POPULAR_POSTS_LIMIT
     assert posts[0]['cover_image'] is None
     assert full_count == single_count
+
+
+def test_popular_posts_report_the_current_viewers_like(api_client, authenticated_api_client, bucky, dmitry):
+    liked = make_post(owner=dmitry, likers=[bucky])
+    unliked = make_post(owner=bucky, likers=[dmitry])
+
+    def liked_by_id(client):
+        response = client.get(URL)
+        assert response.status_code == 200
+        return {post['id']: post['is_liked'] for post in response.data}
+
+    assert liked_by_id(api_client) == {liked.pk: False, unliked.pk: False}
+    assert liked_by_id(authenticated_api_client) == {liked.pk: True, unliked.pk: False}
+    PostLike.objects.create(post=unliked, user=bucky)
+    assert liked_by_id(authenticated_api_client)[unliked.pk] is True
+    PostLike.objects.filter(post=unliked, user=bucky).delete()
+    assert liked_by_id(authenticated_api_client)[unliked.pk] is False
+    api_client.force_authenticate(dmitry)
+    assert liked_by_id(api_client) == {liked.pk: False, unliked.pk: True}
+
+
+def test_authenticated_popular_previews_do_not_query_likes_per_post(authenticated_api_client, bucky, dmitry):
+    def count_queries():
+        with CaptureQueriesContext(connection) as queries:
+            response = authenticated_api_client.get(URL)
+        assert all(post['is_liked'] for post in response.data)
+        return len(queries)
+
+    make_post(owner=dmitry, likers=[bucky])
+    single_count = count_queries()
+    for _ in range(POPULAR_POSTS_LIMIT):
+        make_post(owner=dmitry, likers=[bucky])
+    assert count_queries() == single_count
