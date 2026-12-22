@@ -17,7 +17,7 @@ GAMES = {
     'reversi',
     'texas_holdem',
 }
-SOURCES = {'games_hub', 'game_lobby', 'game_match', 'guest_reward', 'game_fund'}
+SOURCES = {'games_hub', 'game_lobby', 'game_match', 'guest_reward', 'game_fund', 'quick_play'}
 current_request = ContextVar('product_analytics_request', default=None)
 
 

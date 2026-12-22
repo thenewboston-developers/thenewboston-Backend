@@ -164,6 +164,7 @@ def match_properties(game, match):
         'game': game,
         'match_id': match.pk,
         'match_key': f'{game}:{match.pk}',
+        **({'quick_play': match.quick_play, 'is_rematch': bool(match.rematch_of_id)} if game == 'checkers' else {}),
         'mode': match.mode,
         'difficulty': match.difficulty if match.mode == 'computer' else None,
         'time_limit_seconds': match.time_limit_seconds,

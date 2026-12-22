@@ -19,7 +19,7 @@ from thenewboston.general.utils.database import apply_on_commit
 from thenewboston.wallets.models import Wallet
 
 from .models import CheckersEvent, CheckersLedgerEntry, CheckersMatch
-from .rules import apply_move, initial_board, legal_moves, opponent, position_key
+from .rules import apply_move, initial_board, legal_moves, opponent, position_key, quick_play_board
 
 UNFINISHED = ['pending', 'active']
 logger = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ def _record(match, event_type, payload=None, *, initial=False):
 
 def _start_game(match):
     match.status = 'active'
-    match.board = initial_board()
+    match.board = quick_play_board() if match.quick_play else initial_board()
     match.active_side = 'white'
     match.turn_started_at = timezone.now()
     match.position_counts = {position_key(match.board, 'white'): 1}
@@ -71,6 +71,7 @@ def create_match(
     *,
     user,
     mode,
+    quick_play=False,
     opponent=None,
     difficulty='normal',
     stake_amount=0,
@@ -83,12 +84,17 @@ def create_match(
     owner = match_owner(user, guest_session, 'white')
     if guest_session and (mode != 'computer' or stake_amount or opponent):
         raise PermissionDenied('Guests can only play free computer games.')
+    if quick_play and (
+        mode != 'computer' or opponent or stake_amount or difficulty != 'easy' or time_limit_seconds != 300
+    ):
+        raise ValidationError('Quick play requires a free five-minute game against the easy computer.')
     lock_match_owner(user, guest_session)
     request_id = request_id or uuid.uuid4()
     existing = CheckersMatch.objects.filter(**owner, request_id=request_id).first()
     if existing:
         if not (
             existing.mode == mode
+            and existing.quick_play == quick_play
             and existing.black_id == (opponent.id if opponent else None)
             and existing.difficulty == difficulty
             and existing.stake_amount == stake_amount
@@ -109,6 +115,7 @@ def create_match(
         guest_session=guest_session,
         black=opponent,
         mode=mode,
+        quick_play=quick_play,
         difficulty=difficulty,
         currency=currency,
         stake_amount=stake_amount,
@@ -144,7 +151,7 @@ def close_challenge(match, status):
 def finish_match(match, winning_side, reason):
     if match.settled:
         raise StateConflict('The match has already settled.')
-    if match.mode == 'computer':
+    if match.mode == 'computer' and not match.quick_play:
         from thenewboston.game_rewards.services import settle_computer_reward
 
         match.computer_reward = settle_computer_reward(
@@ -256,13 +263,18 @@ def perform_action(match, user, action, data, guest_session=None):
     elif action == 'rematch':
         if match.status != 'finished':
             raise StateConflict('Finish the current match before requesting a rematch.')
-        existing = CheckersMatch.objects.filter(rematch_of=match, status__in=UNFINISHED).first()
+        rematches = CheckersMatch.objects.filter(rematch_of=match, status__in=UNFINISHED)
+        if match.quick_play:
+            # Saving a result to a member account doesn't transfer any guest rematch already in progress.
+            rematches = rematches.filter(white_id=match.white_id, guest_session_id=match.guest_session_id)
+        existing = rematches.first()
         if existing:
             return existing
         other = match.black if side == 'white' else match.white
         return create_match(
             user=user,
             mode=match.mode,
+            quick_play=match.quick_play,
             opponent=other,
             difficulty=match.difficulty,
             stake_amount=match.stake_amount,
@@ -280,7 +292,11 @@ def perform_action(match, user, action, data, guest_session=None):
             make_move(match, side, data['path'])
         else:
             raise ValidationError('Unknown match action.')
-    queue_computer(match)
+    # A single easy reply is cheap enough to return immediately, even if the worker queue is busy.
+    if match.quick_play and computer_ready(match):
+        _play_computer_turn(match)
+    else:
+        queue_computer(match)
     return match
 
 
@@ -305,13 +321,17 @@ def queue_computer(match):
     apply_on_commit(enqueue)
 
 
-@transaction.atomic
-def run_computer(match_id, expected_version):
+def _play_computer_turn(match):
     from .ai import choose_move
 
-    match = CheckersMatch.objects.select_for_update().filter(pk=match_id).first()
-    if match is None or match.version != expected_version or not computer_ready(match) or advance_deadlines(match):
-        return
     path = choose_move(match.board, 'black', match.difficulty)
     if not advance_deadlines(match):
         make_move(match, 'black', path)
+
+
+@transaction.atomic
+def run_computer(match_id, expected_version):
+    match = CheckersMatch.objects.select_for_update().filter(pk=match_id).first()
+    if match is None or match.version != expected_version or not computer_ready(match) or advance_deadlines(match):
+        return
+    _play_computer_turn(match)

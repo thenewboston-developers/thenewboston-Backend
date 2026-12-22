@@ -10,6 +10,14 @@ def initial_board():
     return [(-1 if row < 3 else 1 if row > 4 else 0) if (row + col) % 2 else 0 for row in range(8) for col in range(8)]
 
 
+def quick_play_board():
+    """After the opening jump, either computer reply sets up a second, winning jump."""
+    board = [0] * 64
+    board[42] = 1
+    board[35] = board[12] = -1
+    return board
+
+
 def opponent(side):
     return 'black' if side == 'white' else 'white'
 
