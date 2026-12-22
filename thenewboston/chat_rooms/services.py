@@ -11,8 +11,9 @@ from thenewboston.direct_messages.models import DirectMessageBlock
 from thenewboston.social.models import Post
 
 from .models import Membership, Room, RoomMessage, RoomMessageImage, RoomRestriction
-from .moderation import get_restriction, next_owner_id
+from .moderation import check_can_write, get_restriction, next_owner_id
 from .serializers import GROUP_LIMIT
+from .signals import delete_file_on_commit
 
 
 def visible_rooms(user):
@@ -139,14 +140,36 @@ def add_group_members(room, member_ids):
     Membership.objects.bulk_create([Membership(room=room, user_id=user_id) for user_id in member_ids])
 
 
-def create_room(user, *, name, kind, member_ids):
+def check_channel_owner(user, room):
+    if room.kind != Room.Kind.CHANNEL or room.owner_id != user.pk:
+        raise PermissionDenied('Only the channel owner can edit channel details.')
+    check_can_write(room, user)
+
+
+def update_channel_profile(user, room_id, data):
+    room = lock_room(user, room_id)
+    check_channel_owner(user, room)
+    if 'avatar' in data:
+        delete_file_on_commit(room.avatar)
+        room.avatar = data['avatar'] or ''
+    if 'description' in data:
+        room.description = data['description']
+    room.save(update_fields=[*data, 'modified_date'])
+    room_changed(room)
+
+
+def create_room(user, *, name, kind, member_ids, description='', avatar=None):
     try:
         with transaction.atomic():
-            room = Room.objects.create(name=name, kind=kind, owner=user)
+            room = Room.objects.create(name=name, kind=kind, owner=user, description=description)
     except IntegrityError:
         if kind == Room.Kind.CHANNEL and Room.objects.filter(kind=kind, name__iexact=name).exists():
             raise ValidationError({'name': 'A channel with that name already exists.'})
         raise
+    # Wait for the unique name check before writing a file that could otherwise be orphaned.
+    if avatar:
+        room.avatar = avatar
+        room.save(update_fields=['avatar'])
     Membership.objects.create(user=user, room=room)
     if kind == Room.Kind.GROUP:
         add_group_members(room, member_ids)
