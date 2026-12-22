@@ -133,8 +133,57 @@ def test_private_group_access_is_rechecked_but_public_channels_do_not_require_me
 
 
 def test_missing_source_cannot_be_saved(authenticated_api_client):
-    for kind in ('post', 'comment', 'direct_message', 'room_message'):
+    for kind in ('post', 'comment', 'direct_message', 'room_message', 'room_comment'):
         assert authenticated_api_client.put(f'{URL}/{kind}/999999').status_code == 404
+    assert not SavedItem.objects.exists()
+
+
+def test_saved_channel_comments_follow_the_source_and_keep_the_parent_link(
+    authenticated_api_client, bucky, dmitry, tnb_currency
+):
+    channel = Room.objects.create(owner=dmitry, kind=Room.Kind.CHANNEL, name='bonsai')
+    message = channel.messages.create(sender=dmitry, content='A new tree')
+    comment = message.comments.create(sender=bucky, content='Beautiful', price_amount=5, price_currency=tnb_currency)
+    path = f'{URL}/room_comment/{comment.pk}'
+    for _ in range(2):
+        assert authenticated_api_client.put(path).status_code == 204
+    assert SavedItem.objects.count() == 1
+
+    comment.content = 'Beautiful tree'
+    comment.save()
+    saved = authenticated_api_client.get(URL).data['results'][0]
+    assert saved['kind'] == 'room_comment'
+    assert saved['target_id'] == comment.pk
+    assert saved['message_id'] == message.pk
+    assert saved['room'] == {'id': channel.pk, 'kind': 'channel', 'name': 'bonsai'}
+    assert saved['post_id'] is None
+    assert saved['author']['id'] == bucky.pk
+    assert saved['content'] == 'Beautiful tree'
+    assert saved['price_amount'] == 5
+    assert saved['price_currency']['ticker'] == 'TNB'
+    assert authenticated_api_client.get(KEYS).data == [{'kind': 'room_comment', 'target_id': comment.pk}]
+
+    message.delete()
+    assert authenticated_api_client.get(KEYS).data == []
+    assert authenticated_api_client.get(URL).data['count'] == 0
+
+
+def test_saved_room_comments_recheck_access_for_previews_and_keys(authenticated_api_client, bucky, dmitry):
+    group = Room.objects.create(owner=dmitry, kind=Room.Kind.GROUP, name='Private')
+    message = group.messages.create(sender=dmitry, content='Private message')
+    comment = message.comments.create(sender=dmitry, content='Private reply')
+    path = f'{URL}/room_comment/{comment.pk}'
+    assert authenticated_api_client.put(path).status_code == 404
+
+    membership = Membership.objects.create(room=group, user=bucky)
+    assert authenticated_api_client.put(path).status_code == 204
+    assert authenticated_api_client.get(URL).data['results'][0]['content'] == comment.content
+    membership.delete()
+    assert authenticated_api_client.put(path).status_code == 404
+    assert authenticated_api_client.get(KEYS).data == []
+    assert authenticated_api_client.get(URL).data['count'] == 0
+    # A member can always remove their own private reference after access changes.
+    assert authenticated_api_client.delete(path).status_code == 204
     assert not SavedItem.objects.exists()
 
 

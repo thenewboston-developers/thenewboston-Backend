@@ -54,6 +54,43 @@ class RoomMessage(CreatedModified):
         indexes = [models.Index(fields=['room', 'id'], name='chat_room_message_page_idx')]
 
 
+class RoomMessageComment(CreatedModified):
+    message = models.ForeignKey(RoomMessage, on_delete=models.CASCADE, related_name='comments')
+    sender = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+    content = models.TextField()
+    edited_date = models.DateTimeField(blank=True, null=True)
+    client_id = models.UUIDField(blank=True, null=True)
+    mentioned_users = models.ManyToManyField('users.User', related_name='+', blank=True)
+    price_amount = models.PositiveBigIntegerField(blank=True, null=True)
+    price_currency = models.ForeignKey('currencies.Currency', blank=True, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        ordering = ('created_date', 'id')
+        constraints = [
+            models.UniqueConstraint(fields=['message', 'sender', 'client_id'], name='unique_chat_comment_client_id'),
+        ]
+
+
+class RoomMessageLike(CreatedModified):
+    message = models.ForeignKey(RoomMessage, on_delete=models.CASCADE, related_name='likes')
+    user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['message', 'user'], name='unique_chat_message_like')]
+
+
+class RoomMessageReaction(CreatedModified):
+    message = models.ForeignKey(RoomMessage, on_delete=models.CASCADE, related_name='reactions')
+    user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
+    emoji = models.CharField(max_length=32)
+
+    class Meta:
+        ordering = ('created_date', 'id')
+        constraints = [
+            models.UniqueConstraint(fields=['message', 'user', 'emoji'], name='unique_chat_message_reaction'),
+        ]
+
+
 class RoomMessageImage(CreatedModified):
     room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name='+')
     uploader = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
@@ -121,6 +158,7 @@ class ModerationAction(CreatedModified):
     class Kind(models.TextChoices):
         ADD_MODERATOR = 'add_moderator'
         BAN = 'ban'
+        DELETE_COMMENT = 'delete_comment'
         DELETE_MESSAGE = 'delete_message'
         DISMISS_REPORTS = 'dismiss_reports'
         MUTE = 'mute'

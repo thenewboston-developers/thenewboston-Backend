@@ -2,7 +2,7 @@ from django.db import models
 
 from thenewboston.general.models import CreatedModified
 
-TARGETS = ('post', 'comment', 'direct_message', 'room_message')
+TARGETS = ('post', 'comment', 'direct_message', 'room_message', 'room_comment')
 
 
 def one_target():
@@ -22,6 +22,9 @@ class SavedItem(CreatedModified):
         'direct_messages.DirectMessage', on_delete=models.CASCADE, null=True, related_name='+'
     )
     room_message = models.ForeignKey('chat_rooms.RoomMessage', on_delete=models.CASCADE, null=True, related_name='+')
+    room_comment = models.ForeignKey(
+        'chat_rooms.RoomMessageComment', on_delete=models.CASCADE, null=True, related_name='+'
+    )
 
     class Meta:
         constraints = [

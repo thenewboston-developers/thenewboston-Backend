@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from thenewboston.chat_rooms.models import RoomMessage
+from thenewboston.chat_rooms.models import RoomMessage, RoomMessageComment
 from thenewboston.chat_rooms.services import visible_rooms
 from thenewboston.direct_messages.models import Conversation, DirectMessage
 from thenewboston.social.models import Comment, Post
@@ -28,6 +28,7 @@ def visible_items(user):
         | Q(comment__isnull=False)
         | Q(direct_message__conversation__in=visible_conversations(user))
         | Q(room_message__room__in=visible_rooms(user))
+        | Q(room_comment__message__room__in=visible_rooms(user))
     )
 
 
@@ -52,6 +53,9 @@ class SavedItemsView(PrivateView):
                 'comment__price_currency',
                 'room_message__room',
                 'room_message__sender',
+                'room_comment__message__room',
+                'room_comment__sender',
+                'room_comment__price_currency',
                 'direct_message__conversation__user_one',
                 'direct_message__conversation__user_two',
                 'direct_message__sender',
@@ -87,6 +91,7 @@ class SavedItemView(PrivateView):
             'comment': Comment.objects.all(),
             'direct_message': DirectMessage.objects.filter(conversation__in=visible_conversations(user)),
             'room_message': RoomMessage.objects.filter(room__in=visible_rooms(user)),
+            'room_comment': RoomMessageComment.objects.filter(message__room__in=visible_rooms(user)),
         }
         if kind not in sources or not 0 < target_id < 2**63:
             raise NotFound()

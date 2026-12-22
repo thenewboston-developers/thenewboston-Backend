@@ -15,7 +15,7 @@ from thenewboston.direct_messages.serializers import ConversationUserSerializer,
 from thenewboston.general.pagination import CustomPageNumberPagination
 
 from .images import prepare_image
-from .models import MessageReport, Room, RoomMessage, RoomMessageImage
+from .models import MessageReport, Room, RoomMessageImage
 from .moderation import (
     LOG_LENGTH,
     active_restrictions,
@@ -34,6 +34,7 @@ from .moderation import (
     restrict,
     set_moderator,
 )
+from .querysets import message_read_queryset
 from .serializers import (
     MAX_MESSAGE_IMAGES,
     AddMembersSerializer,
@@ -262,9 +263,7 @@ class RoomMessagesView(RoomView):
         page.is_valid(raise_exception=True)
         limit = page.validated_data['limit']
         # Recheck membership as part of the message query in case access was just revoked.
-        messages = (
-            room.messages.filter(room__in=visible).select_related('sender').prefetch_related('images').order_by('-pk')
-        )
+        messages = message_read_queryset().filter(room=room, room__in=visible).order_by('-pk')
         if before := page.validated_data.get('before'):
             messages = messages.filter(pk__lt=before)
         rows = list(messages[: limit + 1])
@@ -291,13 +290,21 @@ class RoomMessagesView(RoomView):
         attach_images(room, request.user, message, image_ids)
         room.memberships.filter(user=request.user).update(last_read_message_id=message.pk)
         room_changed(room, 'message')
+        message = message_read_queryset().get(pk=message.pk)
         return Response(
             RoomMessageSerializer(message, context={'request': request}).data, status=status.HTTP_201_CREATED
         )
 
 
 class RoomMessageView(RoomView):
+    permission_classes = [IsAuthenticatedOrReadOnly]
     throttle_classes = [RoomMessageThrottle]
+
+    def get(self, request, room_id, message_id):
+        message = get_object_or_404(
+            message_read_queryset().filter(room__in=visible_rooms(request.user), room_id=room_id), pk=message_id
+        )
+        return Response(RoomMessageSerializer(message, context={'request': request}).data)
 
     @staticmethod
     def own_message(request, room_id, message_id):
@@ -331,6 +338,7 @@ class RoomMessageView(RoomView):
             message.edited_date = timezone.now()
             message.save(update_fields=['content', 'edited_date', 'modified_date'])
             room_changed(room, 'message', changed_message_id=message_id)
+        message = message_read_queryset().get(pk=message.pk)
         return Response(RoomMessageSerializer(message, context={'request': request}).data)
 
 
@@ -372,10 +380,10 @@ class ModerationView(RoomView):
 
         open_reports = MessageReport.objects.filter(is_open=True).select_related('reporter').order_by('pk')
         reported = (
-            RoomMessage.objects.filter(room=room, reports__is_open=True)
+            message_read_queryset()
+            .filter(room=room, reports__is_open=True)
             .distinct()
-            .select_related('sender')
-            .prefetch_related('images', Prefetch('reports', queryset=open_reports, to_attr='open_reports'))
+            .prefetch_related(Prefetch('reports', queryset=open_reports, to_attr='open_reports'))
             .order_by('-pk')[:LOG_LENGTH]
         )
         restrictions = active_restrictions(room).select_related('created_by', 'user').order_by('-pk')
