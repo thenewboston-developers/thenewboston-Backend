@@ -9,11 +9,13 @@ from channels.testing import HttpCommunicator
 from django.core import signing
 from django.core.signals import got_request_exception
 from django.db import OperationalError
+from django.http import HttpResponse
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from sentry_sdk.integrations.asgi import SentryAsgiMiddleware
 
 from thenewboston.authentication.serializers.token import TokenSerializer
 from thenewboston.general.guest_games import TOKEN_SALT
+from thenewboston.general.middleware import LoggingMiddleware
 from thenewboston.general.models import GuestGameSession
 from thenewboston.general.tests.fixtures.sentry import get_sentry_options
 from thenewboston.general.utils.sentry import hide_tokens, hide_tokens_from_sentry
@@ -117,6 +119,28 @@ def test_chat_requests_exclude_bodies_and_stack_locals_from_sentry(url):
     assert scrubbed['spans'][0]['stacktrace']['frames'] == [{'filename': 'views.py'}]
     assert event['request']['data']['member_ids'] == [11]
     assert frame['vars']['raw'] == 'Private text'
+
+
+def test_game_invite_tokens_are_hidden_from_urls_and_stack_locals():
+    token = '8f235aa4-ac04-4720-a8d9-80c6d85ee8a1'
+    event = {
+        'request': {'url': f'https://thenewboston.network/api/games/invites/{token}/accept'},
+        'breadcrumbs': [{'message': f'/sign-in?next=%2Fgames%2Finvite%2F{token}'}],
+        'vars': {'raw': token},
+    }
+    scrubbed = hide_tokens_from_sentry(event, None)
+    assert token not in str(scrubbed)
+    assert scrubbed['request']['url'] == 'https://thenewboston.network/api/games/invites/[Filtered]/accept'
+    assert hide_tokens(f'/games/invite/{token}') == '/games/invite/[Filtered]'
+
+
+@pytest.mark.parametrize('suffix', ['', '/invite-id', '/invite-id/cancel'])
+def test_game_invites_stay_out_of_debug_logs(caplog, rf, suffix):
+    middleware = LoggingMiddleware(lambda request: HttpResponse('private token'))
+    with caplog.at_level('DEBUG', logger='thenewboston.general.middleware'):
+        assert middleware(rf.get(f'/api/games/invites{suffix}')).status_code == 200
+    assert 'private token' not in caplog.text
+    assert '/api/games/invites' not in caplog.text
 
 
 def test_unrelated_diagnostics_remain_available():

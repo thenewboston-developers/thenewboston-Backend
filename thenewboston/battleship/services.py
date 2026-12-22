@@ -79,6 +79,7 @@ def create_match(
     rematch_of=None,
     request_id=None,
     guest_session=None,
+    notify_opponent=True,
 ):
     # Serialize creates from this player, including retries, before debiting money.
     owner = match_owner(user, guest_session, 'host')
@@ -125,7 +126,7 @@ def create_match(
     if mode == 'computer':
         _start_placement(match)
     _record(match, 'created', initial=True)
-    if mode == 'human':
+    if mode == 'human' and notify_opponent:
         from .notifications import notify_challenge
 
         notify_challenge(match)

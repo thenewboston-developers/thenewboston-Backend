@@ -105,10 +105,13 @@ def refund_challenge(*, escrow, wallet):
     escrow.save(update_fields=['status', 'modified_date'])
 
 
-def settle_win(*, escrow, wallet, amount):
+def settle_win(*, escrow, winner):
     if escrow.status == EscrowStatus.SETTLED:
         raise EscrowAlreadySettledError({'detail': 'Escrow already settled.'})
 
-    credit_wallet(wallet=wallet, escrow=escrow, amount=amount, action=LedgerAction.WIN_PAYOUT)
+    # A free match may involve brand new players without a wallet.
+    if escrow.total:
+        wallet = get_wallet_for_update(user=winner, currency=escrow.currency)
+        credit_wallet(wallet=wallet, escrow=escrow, amount=escrow.total, action=LedgerAction.WIN_PAYOUT)
     escrow.status = EscrowStatus.SETTLED
     escrow.save(update_fields=['status', 'modified_date'])

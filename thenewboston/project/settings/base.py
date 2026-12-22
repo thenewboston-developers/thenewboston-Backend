@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     'thenewboston.dots_and_boxes.apps.DotsAndBoxesConfig',
     'thenewboston.exchange.apps.ExchangeConfig',
     'thenewboston.general.apps.GeneralConfig',
+    'thenewboston.game_hub',
     'thenewboston.game_rewards.apps.GameRewardsConfig',
     'thenewboston.hex.apps.HexConfig',
     'thenewboston.invitations.apps.InvitationsConfig',

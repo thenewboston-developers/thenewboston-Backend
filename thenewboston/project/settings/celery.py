@@ -31,6 +31,10 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': 60,
         'options': {'expires': 60},
     },
+    'delete_expired_game_invites': {
+        'task': 'tasks.delete_expired_game_invites',
+        'schedule': 60 * 60,
+    },
     'delete_expired_guest_games': {
         'task': 'tasks.delete_expired_guest_games',
         'schedule': 60 * 60,
