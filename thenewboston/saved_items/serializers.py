@@ -15,6 +15,7 @@ class SavedItemSerializer(serializers.Serializer):
         author = target.owner if kind in ('post', 'comment') else target.sender
         currency = getattr(target, 'price_currency', None)
         other_user = None
+        message_id = None
         post_id = None
         room = None
         images = []
@@ -22,8 +23,13 @@ class SavedItemSerializer(serializers.Serializer):
             partner = target.conversation.get_other_user(item.owner_id)
             other_user = ConversationUserSerializer(partner, context=self.context).data
         elif kind == 'room_message':
+            message_id = target.pk
             room = {'id': target.room_id, 'kind': target.room.kind, 'name': target.room.name}
             images = RoomImageSerializer(target.images.all(), many=True, context=self.context).data
+        elif kind == 'room_comment':
+            message_id = target.message_id
+            channel = target.message.room
+            room = {'id': channel.pk, 'kind': channel.kind, 'name': channel.name}
         elif kind == 'post':
             post_id = target.pk
             images = PostImageReadSerializer(target.images.all(), many=True, context=self.context).data
@@ -40,6 +46,7 @@ class SavedItemSerializer(serializers.Serializer):
             'content': target.content,
             'images': images,
             'other_user': other_user,
+            'message_id': message_id,
             'post_id': post_id,
             'room': room,
             'price_amount': getattr(target, 'price_amount', None),

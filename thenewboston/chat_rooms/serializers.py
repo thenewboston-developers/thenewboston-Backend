@@ -2,11 +2,15 @@ import re
 
 from rest_framework import serializers
 
+from thenewboston.currencies.models import Currency
+from thenewboston.currencies.serializers.currency import CurrencyReadSerializer, CurrencyTinySerializer
 from thenewboston.direct_messages.constants import MESSAGE_MAX_LENGTH
 from thenewboston.direct_messages.serializers import ConversationUserSerializer
+from thenewboston.social.utils.reactions import group_reactions, is_emoji
+from thenewboston.users.serializers.user import UserReadSerializer, UserWithThumbnailSerializer
 
 from .images import prepare_image
-from .models import MessageReport, Room, RoomMessage, RoomMessageImage, RoomRestriction
+from .models import MessageReport, Room, RoomMessage, RoomMessageComment, RoomMessageImage, RoomRestriction
 from .moderation import DURATIONS
 
 GROUP_LIMIT = 50
@@ -75,14 +79,122 @@ class RoomImageSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class RoomMessageCommentSerializer(serializers.ModelSerializer):
+    mentioned_users = UserReadSerializer(many=True, read_only=True)
+    price_currency = CurrencyTinySerializer(read_only=True)
+    sender = UserWithThumbnailSerializer(read_only=True)
+
+    class Meta:
+        model = RoomMessageComment
+        fields = (
+            'id',
+            'client_id',
+            'content',
+            'created_date',
+            'modified_date',
+            'edited_date',
+            'sender',
+            'mentioned_users',
+            'price_amount',
+            'price_currency',
+        )
+        read_only_fields = fields
+
+
 class RoomMessageSerializer(serializers.ModelSerializer):
+    comments = RoomMessageCommentSerializer(many=True, read_only=True)
     images = RoomImageSerializer(many=True)
+    is_liked = serializers.SerializerMethodField()
+    like_count = serializers.SerializerMethodField()
+    reactions = serializers.SerializerMethodField()
     sender = ConversationUserSerializer()
+    tip_amounts = serializers.SerializerMethodField()
 
     class Meta:
         model = RoomMessage
-        fields = ('id', 'created_date', 'edited_date', 'client_id', 'content', 'images', 'sender')
+        fields = (
+            'id',
+            'created_date',
+            'edited_date',
+            'client_id',
+            'content',
+            'images',
+            'sender',
+            'comments',
+            'is_liked',
+            'like_count',
+            'reactions',
+            'tip_amounts',
+        )
         read_only_fields = fields
+
+    def get_is_liked(self, message):
+        request = self.context.get('request')
+        return bool(
+            request
+            and request.user.is_authenticated
+            and any(like.user_id == request.user.pk for like in message.likes.all())
+        )
+
+    @staticmethod
+    def get_like_count(message):
+        return message.likes.count()
+
+    @staticmethod
+    def get_reactions(message):
+        prefetched = getattr(message, '_prefetched_objects_cache', {}).get('reactions')
+        reactions = prefetched if prefetched is not None else message.reactions.select_related('user')
+        return group_reactions(reactions)
+
+    def get_tip_amounts(self, message):
+        totals = {}
+        for comment in message.comments.all():
+            if comment.price_amount is not None and comment.price_currency_id is not None:
+                total = totals.setdefault(comment.price_currency_id, {'currency': comment.price_currency, 'total': 0})
+                total['total'] += comment.price_amount
+        return [
+            {
+                'currency': CurrencyReadSerializer(total['currency'], context=self.context).data,
+                'total_amount': total['total'],
+            }
+            for total in totals.values()
+        ]
+
+
+class RoomCommentEditSerializer(serializers.Serializer):
+    content = serializers.CharField(max_length=MESSAGE_MAX_LENGTH)
+    mentioned_user_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=MAX_ID), max_length=50, required=False
+    )
+
+
+class RoomCommentCreateSerializer(RoomCommentEditSerializer):
+    client_id = serializers.UUIDField(allow_null=True, required=False)
+    price_amount = serializers.IntegerField(min_value=1, max_value=2**53 - 1, allow_null=True, required=False)
+    price_currency = serializers.PrimaryKeyRelatedField(
+        queryset=Currency.objects.all(),
+        pk_field=serializers.IntegerField(min_value=1, max_value=MAX_ID),
+        allow_null=True,
+        required=False,
+    )
+
+    def validate(self, data):
+        amount, currency = data.get('price_amount'), data.get('price_currency')
+        if (amount is None) != (currency is None):
+            raise serializers.ValidationError('Choose both an amount and a currency to send a tip.')
+        if amount is not None and not data.get('client_id'):
+            raise serializers.ValidationError({'client_id': 'A tip requires a client id.'})
+        return data
+
+
+class RoomReactionSerializer(serializers.Serializer):
+    emoji = serializers.CharField(max_length=32)
+
+    @staticmethod
+    def validate_emoji(value):
+        if not is_emoji(value):
+            raise serializers.ValidationError('Choose one emoji.')
+        return value
 
 
 class ImageUploadSerializer(serializers.Serializer):

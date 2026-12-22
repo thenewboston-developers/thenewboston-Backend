@@ -44,6 +44,11 @@ def get_post_reactions(post):
     """
     prefetched = getattr(post, '_prefetched_objects_cache', {}).get('reactions')
     reactions = prefetched if prefetched is not None else get_reaction_read_queryset().filter(post=post)
+    return group_reactions(reactions)
+
+
+def group_reactions(reactions):
+    """The same emoji counts, names and selection data for posts in every channel."""
     groups = {}
 
     for reaction in reactions:
