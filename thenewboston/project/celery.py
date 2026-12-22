@@ -17,6 +17,7 @@ app = Celery(
         'thenewboston.connect_five.tasks',
         'thenewboston.dots_and_boxes.tasks',
         'thenewboston.exchange.tasks',
+        'thenewboston.game_hub.tasks',
         'thenewboston.general.tasks',
         'thenewboston.hex.tasks',
         'thenewboston.let_it_ride.tasks',

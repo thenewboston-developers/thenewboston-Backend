@@ -86,6 +86,7 @@ def create_match(
     rematch_of=None,
     request_id=None,
     guest_session=None,
+    notify_opponent=True,
 ):
     owner = match_owner(user, guest_session, 'host')
     if guest_session and (mode != 'computer' or stake_amount or opponent):
@@ -136,7 +137,7 @@ def create_match(
     if mode == 'computer':
         _start(match)
     _record(match, 'created', {'host_side': match.host_side}, initial=True)
-    if mode == 'human':
+    if mode == 'human' and notify_opponent:
         from .notifications import notify_challenge
 
         notify_challenge(match)

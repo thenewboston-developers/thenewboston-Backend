@@ -40,20 +40,20 @@ LATEST_WINS = 6
 TOP_EARNERS = 5
 # The most open matches one game adds to a visitor's list
 OPEN_PER_GAME = 5
-# Each game says for itself which side a visitor plays
-PLAYER_SIDE = {
-    'backgammon': backgammon.player_side,
-    'battleship': battleship.player_side,
-    'checkers': checkers.player_side,
-    'chess': chess.player_side,
-    'dots_and_boxes': dots_and_boxes.player_side,
-    'hex': hex_game.player_side,
-    'mancala': mancala.player_side,
-    'reversi': reversi.player_side,
+# Connect Five has separate challenges. The other board games share the same match service interface.
+BOARD_SERVICES = {
+    'backgammon': backgammon,
+    'battleship': battleship,
+    'checkers': checkers,
+    'chess': chess,
+    'dots_and_boxes': dots_and_boxes,
+    'hex': hex_game,
+    'mancala': mancala,
+    'reversi': reversi,
 }
 
 
-def _player(user, request=None):
+def public_player(user, request=None):
     if user is None:
         return None
     avatar = default_storage.url(user.avatar.name) if user.avatar else None
@@ -91,7 +91,7 @@ def _top_earners():
             'rank': totals.index(earner.total_earned) + 1,
             'rewarded_wins': earner.rewarded_wins,
             'total_earned': earner.total_earned,
-            'user': _player(earner),
+            'user': public_player(earner),
         }
         for earner in earners
     ]
@@ -104,7 +104,7 @@ def _latest_wins():
             'amount': decision.amount,
             'created_date': decision.created_date,
             'game': decision.game,
-            'user': _player(decision.user),
+            'user': public_player(decision.user),
         }
         for decision in decisions
     ]
@@ -173,14 +173,14 @@ def _board_matches(game, user, session, now, request):
             continue
         # The member who made the match is on the first side, and a guest always made their own
         created = bool(session) or getattr(match, f'{game.first}_id') == user.pk
-        side = PLAYER_SIDE[game.key](match, user.pk if user else None, session)
+        side = BOARD_SERVICES[game.key].player_side(match, user.pk if user else None, session)
         entries.append(
             _entry(
                 game.key,
                 match,
                 mode=match.mode,
                 needs_response=pending and not created,
-                opponent=_player(getattr(match, game.second if created else game.first), request),
+                opponent=public_player(getattr(match, game.second if created else game.first), request),
                 status='pending' if pending else 'active',
                 # The Games page offers to resume computer games even while the computer is answering.
                 your_turn=not pending and (match.mode == 'computer' or _your_turn(game, match, side)),
@@ -204,7 +204,7 @@ def _connect_five_matches(user, session, now, request):
                 match,
                 mode=match.mode,
                 needs_response=False,
-                opponent=_player(opponent, request),
+                opponent=public_player(opponent, request),
                 status='active',
                 your_turn=match.mode == 'computer' or bool(user and match.active_player_id == user.pk),
             )
@@ -222,7 +222,7 @@ def _connect_five_matches(user, session, now, request):
                 challenge,
                 mode='human',
                 needs_response=received,
-                opponent=_player(challenge.challenger if received else challenge.opponent, request),
+                opponent=public_player(challenge.challenger if received else challenge.opponent, request),
                 status='pending',
                 your_turn=False,
             )
@@ -243,7 +243,7 @@ def _your_matches(user, session, now, request):
                 table,
                 mode='computer' if table.mode == 'computer' else 'human',
                 needs_response=invitation,
-                opponent=_player(table.creator, request) if invitation else None,
+                opponent=public_player(table.creator, request) if invitation else None,
                 status='pending' if invitation or table.status == 'waiting' else 'active',
                 your_turn=not invitation and table.viewer == table.hand.get('turn'),
             )
@@ -317,7 +317,7 @@ def _board_updates(game, user, now):
                 continue
             kind = 'rematch' if match.rematch_of_id else 'invite'
         else:
-            side = PLAYER_SIDE[game.key](match, user.pk)
+            side = BOARD_SERVICES[game.key].player_side(match, user.pk)
             if not _your_turn(game, match, side):
                 continue
             # Check the running clock without settling a match or waiting for the next background sweep.

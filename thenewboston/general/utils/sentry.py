@@ -1,7 +1,9 @@
 import re
 
 FILTERED = '[Filtered]'
-CHAT_PATH = re.compile(r'/(?:api/(?:conversations|rooms|saved-items)|ws/direct-messages)(?:[/?#]|$)')
+PRIVATE_PATH = re.compile(r'/(?:api/(?:conversations|rooms|saved-items|games/invites)|ws/direct-messages)(?:[/?#]|$)')
+# A single-use invite can appear in the API path, a shared link, or an encoded sign-in destination.
+INVITE_RE = re.compile(r'(games(?:/|%2f)invites?(?:/|%2f))[a-f0-9-]{36}', re.I)
 
 # Access and refresh tokens minted by SimpleJWT have JSON object headers and payloads.
 TOKEN_RE = re.compile(r'eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*')
@@ -36,6 +38,8 @@ def is_sensitive_key(value):
 def hide_tokens(value, *, omit_locals=False):
     """Copy a serialized Sentry event, redacting credentials in headers, named fields and stack-local copies."""
     if isinstance(value, str):
+        if 'invite' in value.lower():
+            value = INVITE_RE.sub(r'\g<1>' + FILTERED, value)
         value = TOKEN_RE.sub(FILTERED, value) if 'eyJ' in value else value
         return GUEST_TOKEN_RE.sub(FILTERED, value) if ':' in value else value
 
@@ -55,11 +59,11 @@ def hide_tokens(value, *, omit_locals=False):
 
 
 def hide_tokens_from_sentry(event, hint):
-    # Chat text can appear both in the parsed request and in stack locals (including serialized
+    # Chat text and invite links can appear both in the parsed request and in stack locals (including serialized
     # request bodies, responses and websocket events). Keep the frames, but leave their variables out.
     request = event.get('request')
     url = request.get('url') if isinstance(request, dict) else None
-    if isinstance(url, str) and CHAT_PATH.search(url):
+    if isinstance(url, str) and PRIVATE_PATH.search(url):
         request = {key: value for key, value in request.items() if key not in ('data', 'query_string')}
         request['url'] = url.partition('?')[0]
         return hide_tokens({**event, 'request': request}, omit_locals=True)

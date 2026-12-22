@@ -37,8 +37,10 @@ class LoggingMiddleware:
         self.start_time = None
 
     def __call__(self, request):
-        # Even in debug mode, leave private bookmarks and the original message text out of logs.
-        if request.path == '/api/saved-items' or request.path.startswith('/api/saved-items/'):
+        # Leave private bookmarks, message text and single-use game invitations out of debug logs.
+        if request.path in ('/api/saved-items', '/api/games/invites') or request.path.startswith(
+            ('/api/saved-items/', '/api/games/invites/')
+        ):
             return self.get_response(request)
 
         # pylint: disable=protected-access

@@ -118,6 +118,7 @@ def create_match(
     rematch_of=None,
     request_id=None,
     guest_session=None,
+    notify_opponent=True,
 ):
     # Serialize new challenges from a user so rapid retries cannot bypass the cap.
     owner = match_owner(user, guest_session, 'white')
@@ -167,7 +168,7 @@ def create_match(
     if mode == 'computer':
         _start_game(match)
     _record(match, 'created', {'dice': match.dice}, initial=True)
-    if mode == 'human':
+    if mode == 'human' and notify_opponent:
         from .notifications import notify_challenge
 
         notify_challenge(match)
