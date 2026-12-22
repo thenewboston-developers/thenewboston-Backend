@@ -14,19 +14,24 @@ GUEST_PLAYER = {'id': 0, 'username': 'Guest', 'avatar': None}
 TOKEN_SALT = 'thenewboston.guest-games'
 
 
+def verified_guest_session(request):
+    """Validate a capability independently of account auth for explicit guest result saves."""
+    token = request.headers.get('X-Guest-Token')
+    if not token:
+        return None
+    try:
+        session_id = signing.loads(token, salt=TOKEN_SALT, max_age=7 * 24 * 60 * 60)
+        return GuestGameSession.objects.get(pk=session_id, expires_at__gt=timezone.now())
+    except (signing.BadSignature, GuestGameSession.DoesNotExist, ValueError, TypeError) as error:
+        raise AuthenticationFailed('Your guest session expired. Start a new guest game.') from error
+
+
 def guest_session(request):
     if request is None or request.user.is_authenticated:
         return None
     if hasattr(request, '_guest_game_session'):
         return request._guest_game_session
-    token = request.headers.get('X-Guest-Token')
-    session = None
-    if token:
-        try:
-            session_id = signing.loads(token, salt=TOKEN_SALT, max_age=7 * 24 * 60 * 60)
-            session = GuestGameSession.objects.get(pk=session_id, expires_at__gt=timezone.now())
-        except (signing.BadSignature, GuestGameSession.DoesNotExist, ValueError, TypeError) as error:
-            raise AuthenticationFailed('Your guest session expired. Start a new guest game.') from error
+    session = verified_guest_session(request)
     request._guest_game_session = session
     # Pass only the verified owner ID into request-scoped analytics, never the capability token.
     if hasattr(request, '_request'):

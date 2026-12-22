@@ -119,6 +119,22 @@ def test_a_member_who_has_played_nothing_has_an_empty_overview(bucky):
     assert APIClient().get(f'/api/user/{bucky.pk + 1000}/games').status_code == 404
 
 
+def test_quick_checkers_practice_does_not_change_public_results(bucky):
+    match(
+        CheckersMatch,
+        ('white', 'black'),
+        bucky,
+        winner='white',
+        quick_play=True,
+        difficulty='easy',
+        time_limit_seconds=300,
+    )
+    full = match(CheckersMatch, ('white', 'black'), bucky, winner='black')
+    data = overview(bucky)
+    assert results(data, 'checkers') == (1, 0, 1, 0)
+    assert [result['id'] for result in data['recent']] == [full.pk]
+
+
 def test_each_board_game_counts_finished_matches_by_who_won(bucky, dmitry):
     hex_sides = ('red', 'blue')
     match(HexMatch, hex_sides, bucky, dmitry, winner='red')

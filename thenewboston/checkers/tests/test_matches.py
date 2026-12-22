@@ -15,8 +15,10 @@ from thenewboston.checkers.tests.test_rules import board_with
 from thenewboston.game_rewards.models import GameFund, GameRewardDecision
 from thenewboston.game_rewards.services import contribute
 from thenewboston.notifications.models import Notification
+from thenewboston.product_analytics.models import AnalyticsEvent
 
 BASE = '/api/checkers/matches'
+QUICK = {'quick_play': True, 'difficulty': 'easy', 'time_limit_seconds': 300}
 pytestmark = pytest.mark.django_db
 
 
@@ -61,9 +63,86 @@ def test_free_computer_match_needs_no_wallet(client, bucky):
     assert response.data['black'] is None
     assert response.data['computer_name'] == 'Computer'
     assert response.data['your_side'] == 'white'
+    assert response.data['quick_play'] is False
     assert response.data['board'] == initial_board()
     assert len(response.data['legal_moves']) == 7
     assert not CheckersLedgerEntry.objects.exists()
+
+
+@pytest.mark.parametrize('reply,landing', [(19, 10), (21, 14)])
+def test_quick_match_has_two_legal_jumps_and_no_rewards(client, bucky_tnb_wallet, dmitry_tnb_wallet, reply, landing):
+    user = bucky_tnb_wallet.owner
+    contribute(user=dmitry_tnb_wallet.owner, amount=200, request_id=uuid4())
+    request_id = str(uuid4())
+    start = create(client, user, request_id=request_id, **QUICK)
+    assert start.status_code == 201, start.data
+    assert start.data['quick_play'] and start.data['legal_moves'] == [[42, 28]]
+    match = CheckersMatch.objects.get(pk=start.data['id'])
+    assert create(client, user, request_id=request_id, **QUICK).data['id'] == match.pk
+    assert create(client, user, request_id=request_id, **{**QUICK, 'quick_play': False}).status_code == 409
+    assert action(client, user, match, 'move', path=[42, 33]).status_code == 400
+    with patch('thenewboston.checkers.ai.choice', return_value=[12, reply]):
+        turn = action(client, user, match, 'move', path=[42, 28])
+    assert turn.status_code == 200
+    assert turn.data['active_side'] == 'white' and turn.data['version'] == 3
+    assert turn.data['last_move']['path'] == [12, reply]
+    assert turn.data['legal_moves'] == [[28, landing]]
+    assert action(client, user, match, 'move', path=[42, 28]).status_code == 409
+    match.refresh_from_db()
+    result = action(client, user, match, 'move', path=[28, landing])
+    assert result.data['status'] == 'finished' and result.data['winner'] == 'white'
+    assert result.data['result_reason'] == 'no_moves' and result.data['computer_reward'] is None
+    assert not GameRewardDecision.objects.exists() and not CheckersLedgerEntry.objects.exists()
+    assert GameFund.objects.get().balance == 200
+    match.refresh_from_db()
+    again = action(client, user, match, 'rematch')
+    assert again.data['quick_play'] and again.data['board'] == start.data['board']
+
+
+def test_guest_quick_play_records_one_first_move_and_completion(client, settings):
+    settings.POSTHOG_ENABLED = True
+    guest = client.post('/api/guest-games/session', {}, format='json')
+    distinct_id = str(uuid4())
+    client.credentials(HTTP_X_GUEST_TOKEN=guest.data['token'], HTTP_X_POSTHOG_DISTINCT_ID=distinct_id)
+    start = client.post(BASE, {'request_id': str(uuid4()), 'mode': 'computer', **QUICK}, format='json')
+    assert start.status_code == 201 and start.data['guest_mode']
+    url = f'{BASE}/{start.data["id"]}'
+    assert APIClient().get(url).status_code == 404
+    for _ in range(2):
+        current = client.get(url).data
+        move = {'expected_version': current['version'], 'path': current['legal_moves'][0]}
+        assert client.post(f'{url}/move', move, format='json').status_code == 200
+        assert client.post(f'{url}/move', move, format='json').status_code == 409
+    assert client.get(url).data['winner'] == 'white'
+    events = AnalyticsEvent.objects.filter(distinct_id=distinct_id).order_by('occurred_at')
+    assert [event.event for event in events] == ['game_started', 'game_engaged', 'game_completed']
+    assert all(event.properties['quick_play'] and event.properties['match_id'] == start.data['id'] for event in events)
+    assert events[1].occurred_at < events[2].occurred_at
+    assert not events[2].properties['guest_reward_offer']
+
+
+def test_quick_play_only_allows_free_easy_computer_matches(client, bucky, dmitry):
+    assert create(client, bucky, dmitry, **QUICK).status_code == 400
+    for invalid in [{'stake_amount': 1}, {'difficulty': 'hard'}, {'time_limit_seconds': 900}]:
+        assert create(client, bucky, **{**QUICK, **invalid}).status_code == 400
+    assert not CheckersMatch.objects.exists()
+
+
+def test_saved_result_rematch_never_returns_an_active_guest_game(client, bucky):
+    guest = client.post('/api/guest-games/session', {}, format='json')
+    client.credentials(HTTP_X_GUEST_TOKEN=guest.data['token'])
+    start = client.post(BASE, {'request_id': str(uuid4()), 'mode': 'computer', **QUICK}, format='json')
+    url = f'{BASE}/{start.data["id"]}'
+    finished = client.post(url + '/resign', {'expected_version': start.data['version']}, format='json')
+    data = {'expected_version': finished.data['version']}
+    guest_replay = client.post(url + '/rematch', data, format='json')
+    assert guest_replay.data['guest_mode']
+    client.force_authenticate(bucky)
+    assert client.post(url + '/save-result').status_code == 200
+    replay = client.post(url + '/rematch', data, format='json')
+    assert replay.data['white']['id'] == bucky.pk and replay.data['guest_session_id'] is None
+    assert replay.data['id'] != guest_replay.data['id']
+    assert client.post(url + '/rematch', data, format='json').data['id'] == replay.data['id']
 
 
 @pytest.mark.parametrize(

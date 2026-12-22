@@ -105,6 +105,12 @@ class ColorChoiceGame(BoardGame):
         return 'won' if (match.winner == match.host_side) == (match.host_id == user_id) else 'lost'
 
 
+class Checkers(BoardGame):
+    def finished(self, user_id):
+        # The guided endgame is practice, so it cannot inflate a player's win record.
+        return super().finished(user_id).filter(quick_play=False)
+
+
 class ConnectFive(BoardGame):
     """Connect Five names the winning member. Against the computer it names the winning side: `a` is the member."""
 
@@ -128,7 +134,7 @@ class ConnectFive(BoardGame):
 BOARD_GAMES = (
     BoardGame('backgammon', BackgammonMatch, 'white', 'black'),
     BoardGame('battleship', BattleshipMatch, 'host', 'guest'),
-    BoardGame('checkers', CheckersMatch, 'white', 'black'),
+    Checkers('checkers', CheckersMatch, 'white', 'black'),
     ColorChoiceGame('chess', ChessMatch, 'host', 'guest', detail_fields=('position', 'history')),
     ConnectFive('connect_five', ConnectFiveMatch, 'player_a', 'player_b'),
     BoardGame('dots_and_boxes', DotsAndBoxesMatch, 'blue', 'red'),

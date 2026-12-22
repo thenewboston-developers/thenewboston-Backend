@@ -12,6 +12,7 @@ from .services import player_side
 class MatchCreateSerializer(serializers.Serializer):
     request_id = serializers.UUIDField()
     mode = serializers.ChoiceField(choices=['computer', 'human'])
+    quick_play = serializers.BooleanField(default=False)
     opponent_id = serializers.PrimaryKeyRelatedField(
         queryset=get_user_model().objects.filter(is_active=True), required=False, source='opponent'
     )
@@ -54,6 +55,7 @@ class MatchReadSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'mode',
+            'quick_play',
             'guest_mode',
             'guest_session_id',
             'difficulty',

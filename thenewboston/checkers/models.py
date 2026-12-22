@@ -25,6 +25,7 @@ class CheckersMatch(CreatedModified):
     guest_session = models.ForeignKey('general.GuestGameSession', on_delete=models.CASCADE, null=True, blank=True)
     request_id = models.UUIDField(default=uuid.uuid4)
     mode = models.CharField(max_length=8, choices=[('computer', 'Computer'), ('human', 'Human')])
+    quick_play = models.BooleanField(default=False, db_default=False)
     difficulty = models.CharField(max_length=6, default='normal')
     computer_reward = models.JSONField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
@@ -63,6 +64,18 @@ class CheckersMatch(CreatedModified):
                 condition=models.Q(mode='human', black__isnull=False)
                 | models.Q(mode='computer', black__isnull=True, stake_amount=0),
                 name='checkers_mode_players',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quick_play=False)
+                | models.Q(
+                    mode='computer',
+                    difficulty='easy',
+                    time_limit_seconds=300,
+                    currency__isnull=True,
+                    prize_pool_total=0,
+                    computer_reward__isnull=True,
+                ),
+                name='checkers_quick_practice_only',
             ),
             models.CheckConstraint(condition=models.Q(stake_amount__lte=1000000000), name='checkers_stake_cap'),
             models.CheckConstraint(

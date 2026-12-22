@@ -1,12 +1,16 @@
+from uuid import uuid4
+
 from django.db import transaction
 from django.db.models import Q
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import AuthenticationFailed, NotFound
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from thenewboston.general.guest_games import GameAccess, GuestGameResponseMixin, guest_session
+from thenewboston.general.guest_games import GameAccess, GuestGameResponseMixin, guest_session, verified_guest_session
 from thenewboston.general.views.base import CustomGenericViewSet
 
 from .models import CheckersMatch
@@ -41,6 +45,8 @@ class CheckersMatchViewSet(GuestGameResponseMixin, ListModelMixin, RetrieveModel
             participants = Q(guest_session=session)
         # Guest games are private, while registered matches can still be watched.
         queryset = queryset.filter(Q(guest_session__isnull=True) | participants)
+        # Keep practice private after a guest saves it to their account.
+        queryset = queryset.filter(Q(quick_play=False) | participants)
         # Pending invitations are visible only to their participants.
         queryset = queryset.filter(~Q(status='pending') | participants)
         mine = self.request.query_params.get('mine')
@@ -90,6 +96,40 @@ class CheckersMatchViewSet(GuestGameResponseMixin, ListModelMixin, RetrieveModel
             guest_session(request),
         )
         match.refresh_from_db()
+        return Response(self.get_serializer(match).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='save-result')
+    @transaction.atomic
+    def save_result(self, request, pk=None):
+        # Only the finished practice board changes hands. No coins, live games or other guest history.
+        if not pk.isascii() or not pk.isdigit() or len(pk) > 18:
+            raise NotFound()
+        try:
+            session = verified_guest_session(request)
+        except AuthenticationFailed as error:
+            # An expired game token does not invalidate the member's login.
+            raise NotFound() from error
+        if session is None:
+            raise NotFound()
+        match = (
+            CheckersMatch.objects.select_for_update()
+            .filter(
+                Q(guest_session=session) | Q(white=request.user),
+                pk=pk,
+                quick_play=True,
+                mode='computer',
+                status='finished',
+                stake_amount=0,
+            )
+            .first()
+        )
+        if not match:
+            raise NotFound()
+        if match.guest_session_id:
+            # A guest-supplied idempotency key must never collide with this account's keys.
+            # Keep the original analytics participant and all committed outcomes unchanged.
+            CheckersMatch.objects.filter(pk=match.pk).update(white=request.user, guest_session=None, request_id=uuid4())
+            match.refresh_from_db()
         return Response(self.get_serializer(match).data)
 
     @action(detail=True, methods=['post'])
