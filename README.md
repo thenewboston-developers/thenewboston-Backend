@@ -225,6 +225,19 @@ Fund decisions, game completion, and wallet changes share a database transaction
 
 Run `poetry run pytest thenewboston/connect_five/tests thenewboston/game_rewards/tests thenewboston/wallets/tests` for computer gameplay, reward integration, and concurrent wallet/fund checks.
 
+# Cometline
+
+Cometline is a one-button arcade game. Everybody flies the same sky each day (UTC), grown from a random seed that is made when the day is first opened. The browser sends the ticks between the player's taps, never a score: `thenewboston/cometline/flight.py` replays them and works out the score, the stars and the coins. The browser plays by its own copy of the rules (`src/pages/Cometline/engine` in the frontend), so a change to one side has to be made in the other. `thenewboston/cometline/tests/flights.json` is shared by both test suites to hold them to that.
+
+- `GET /api/cometline/today` returns the sky, its leaderboard, the comets, and the visitor's own day. The taps on it let the browser fly other players' ghosts.
+- `POST /api/cometline/flights` with `{sky, taps, request_id}` records a finished flight. `sky` is the date of the sky, which closes ten minutes after midnight. Reuse the request ID after a network failure.
+- `GET /api/cometline/records` lists the best flight of each member in any sky.
+- `POST /api/cometline/comets` with `{comet, price}` buys a comet, and `PUT` with `{comet}` flies one the member owns. Comets change only how a flight looks.
+
+Each coin picked up pays 1 TNB from the community game fund, up to 100 a day for each member. The TNB spent on comets goes into the same fund. A flight with coins the fund could not pay keeps its score and is never paid later.
+
+Run `poetry run pytest thenewboston/cometline/tests` for it.
+
 # Games page
 
 `GET /api/games/hub` gives the Games page what the catalogue itself cannot: `plays` (finished and running games per game, in total and over the last seven days), `top_earners` (the five members the reward fund has paid the most), `latest_wins` (its six latest payouts), `your_matches` (the visitor's own board games that are pending or being played, the ones waiting for them first) and `open_casino_game`. It needs no account. A signed-in member gets their own matches, a guest the ones of their guest session (`X-Guest-Token`), and everyone else empty lists. The public numbers are cached for three minutes; the personal part is read on every request and the response is never stored by a shared cache.

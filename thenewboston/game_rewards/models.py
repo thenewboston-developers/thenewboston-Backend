@@ -64,6 +64,7 @@ class GameRewardDecision(CreatedModified):
                 'dots_and_boxes',
                 'hex',
                 'chess',
+                'cometline',
             )
         ],
     )

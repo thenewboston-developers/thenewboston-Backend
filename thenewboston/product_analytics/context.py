@@ -10,6 +10,7 @@ GAMES = {
     'battleship',
     'checkers',
     'chess',
+    'cometline',
     'connect_five',
     'dots_and_boxes',
     'hex',

@@ -13,7 +13,8 @@ from thenewboston.wallets.models import Wallet
 pytestmark = pytest.mark.django_db
 
 URL = '/api/game-rewards/leaderboard'
-GAMES = [game for game, _ in GameRewardDecision._meta.get_field('game').choices]
+# Cometline pays for the coins of a flight instead of for a win, which its own tests cover
+GAMES = [game for game, _ in GameRewardDecision._meta.get_field('game').choices if game != 'cometline']
 
 
 def pay(wallet, *, game='battleship', match_id=1):
