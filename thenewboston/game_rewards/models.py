@@ -68,6 +68,7 @@ class GameRewardDecision(CreatedModified):
                 'hex',
                 'chess',
                 'startrail',
+                'cometline',
             )
         ],
     )

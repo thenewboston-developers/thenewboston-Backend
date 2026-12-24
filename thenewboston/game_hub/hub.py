@@ -19,6 +19,7 @@ from thenewboston.battleship import services as battleship
 from thenewboston.casino.models import CasinoBet
 from thenewboston.checkers import services as checkers
 from thenewboston.chess import services as chess
+from thenewboston.cometline.models import Flight
 from thenewboston.connect_five.models import ConnectFiveChallenge, ConnectFiveMatch
 from thenewboston.dots_and_boxes import services as dots_and_boxes
 from thenewboston.game_rewards.models import GameRewardDecision
@@ -32,7 +33,7 @@ from thenewboston.texas_holdem.models import PokerMember, PokerTable
 from thenewboston.users.gaming import BOARD_GAMES
 from thenewboston.users.models import User
 
-CACHE_KEY = 'game_hub:public:v4'
+CACHE_KEY = 'game_hub:public:v5'
 CACHE_SECONDS = 180
 # A match in one of these states never reached the board, so it does not count as a play
 NEVER_PLAYED = ('pending', 'cancelled', 'declined', 'expired')
@@ -85,15 +86,22 @@ def _plays(now):
     plays['hearthfront'] = HearthfrontMatch.objects.aggregate(
         total=Count('pk'), week=Count('pk', filter=Q(created_at__gte=now - timedelta(days=7)))
     )
+    plays['cometline'] = Flight.objects.aggregate(total=Count('pk'), week=recent)
     return plays
 
 
 def _top_earners():
-    """The members the reward fund has paid the most, across every game. Equal totals share a place."""
+    """The members the reward fund has paid the most, across every game. Equal totals share a place.
+
+    The coins picked up in Cometline are earnings, but no flight is a win.
+    """
     earners = list(
         User.objects.filter(gamerewarddecision__status='paid')
         .only('id', 'username', 'avatar')
-        .annotate(rewarded_wins=Count('gamerewarddecision'), total_earned=Sum('gamerewarddecision__amount'))
+        .annotate(
+            rewarded_wins=Count('gamerewarddecision', filter=~Q(gamerewarddecision__game='cometline')),
+            total_earned=Sum('gamerewarddecision__amount'),
+        )
         .order_by('-total_earned', 'username', 'id')[:TOP_EARNERS]
     )
     totals = [earner.total_earned for earner in earners]
@@ -111,6 +119,7 @@ def _top_earners():
 def _latest_wins():
     decisions = (
         GameRewardDecision.objects.filter(status='paid')
+        .exclude(game='cometline')
         .select_related('user')
         .annotate(
             paid_at=Case(

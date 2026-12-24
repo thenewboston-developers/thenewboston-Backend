@@ -84,6 +84,17 @@ def contribute(*, user, amount, request_id):
     return deposit, fund
 
 
+def _pay(fund, user_id, amount):
+    """Move TNB from the locked fund to a member's wallet, and return the wallet."""
+    # The full Currency object is essential for external TNB deposit-key creation.
+    wallet, _ = Wallet.objects.get_or_create(owner_id=user_id, currency=fund.currency, _for_update=True)
+    wallet.change_balance(amount, should_stream=False)
+    fund.balance -= amount
+    fund.total_paid += amount
+    fund.save()
+    return wallet
+
+
 def _receipt(decision):
     return {'status': decision.status, 'amount': decision.amount, 'currency': 'TNB'}
 
@@ -125,12 +136,7 @@ def settle_computer_reward(*, game, match_id, user_id, won):
     status = 'not_eligible' if not won else 'fund_empty'
     amount, wallet = 0, None
     if won and fund.enabled and fund.currency_id and fund.balance >= REWARD_AMOUNT:
-        # The full Currency object is essential for external TNB deposit-key creation.
-        wallet, _ = Wallet.objects.get_or_create(owner_id=user_id, currency=fund.currency, _for_update=True)
-        wallet.change_balance(REWARD_AMOUNT, should_stream=False)
-        fund.balance -= REWARD_AMOUNT
-        fund.total_paid += REWARD_AMOUNT
-        fund.save()
+        wallet = _pay(fund, user_id, REWARD_AMOUNT)
         status, amount = 'paid', REWARD_AMOUNT
     decision = GameRewardDecision.objects.create(
         fund=fund, user_id=user_id, wallet=wallet, game=game, match_id=match_id, status=status, amount=amount
@@ -189,3 +195,26 @@ def settle_startrail_reward(claim):
     if wallet:
         _publish_wallet(wallet)
     return {**_receipt(decision), 'already_claimed': False}
+
+
+@transaction.atomic
+def pay_collected_coins(*, game, match_id, user_id, amount):
+    """Pay a member 1 TNB for each coin they collected in a game, as far as the fund goes. Returns what was paid.
+
+    The game decides how many coins count, and calls this once for each game played, inside its own transaction.
+    """
+    fund = _locked_fund()
+    paid = min(amount, fund.balance) if fund.enabled and fund.currency_id else 0
+    wallet = _pay(fund, user_id, paid) if paid else None
+    GameRewardDecision.objects.create(
+        fund=fund,
+        user_id=user_id,
+        wallet=wallet,
+        game=game,
+        match_id=match_id,
+        status='paid' if paid else 'fund_empty',
+        amount=paid,
+    )
+    if wallet:
+        _publish_wallet(wallet)
+    return paid
