@@ -147,6 +147,57 @@ def settle_computer_reward(*, game, match_id, user_id, won):
 
 
 @transaction.atomic
+def settle_startrail_reward(claim):
+    """Pay one validated perfect daily puzzle, retrying only its unfunded decision.
+
+    The caller serializes the member's claim creation before entering. The daily
+    claim's unique (user, date) identity is independent of board rules versions.
+    Money always locks fund then wallet, like every other game reward.
+    """
+    from thenewboston.startrail.rules import TOTAL_STARS
+
+    result = claim.result
+    if result.user_id != claim.user_id or result.date != claim.date or result.stars != TOTAL_STARS:
+        raise ValueError("A daily reward requires the member's validated perfect result.")
+    fund = _locked_fund()
+    decision = GameRewardDecision.objects.filter(game='startrail', match_id=claim.pk).first()
+    if decision:
+        if decision.user_id != claim.user_id:
+            raise ValueError('The reward decision belongs to another player.')
+        if decision.status == 'paid':
+            return {**_receipt(decision), 'already_claimed': True}
+        if decision.status != 'fund_empty':
+            return {**_receipt(decision), 'already_claimed': False}
+    amount, wallet, status = 0, None, 'fund_empty'
+    if fund.enabled and fund.currency_id and fund.currency.ticker == 'TNB' and fund.balance >= REWARD_AMOUNT:
+        # Pass the Currency object to preserve the existing external-wallet key creation.
+        wallet, _ = Wallet.objects.get_or_create(owner_id=claim.user_id, currency=fund.currency, _for_update=True)
+        wallet.change_balance(REWARD_AMOUNT, should_stream=False)
+        fund.balance -= REWARD_AMOUNT
+        fund.total_paid += REWARD_AMOUNT
+        fund.save()
+        amount, status = REWARD_AMOUNT, 'paid'
+    if decision is None:
+        decision = GameRewardDecision.objects.create(
+            fund=fund,
+            user_id=claim.user_id,
+            wallet=wallet,
+            game='startrail',
+            match_id=claim.pk,
+            status=status,
+            amount=amount,
+        )
+    elif status == 'paid':
+        decision.wallet = wallet
+        decision.status = status
+        decision.amount = amount
+        decision.save(update_fields=['wallet', 'status', 'amount', 'modified_date'])
+    if wallet:
+        _publish_wallet(wallet)
+    return {**_receipt(decision), 'already_claimed': False}
+
+
+@transaction.atomic
 def pay_collected_coins(*, game, match_id, user_id, amount):
     """Pay a member 1 TNB for each coin they collected in a game, as far as the fund goes. Returns what was paid.
 

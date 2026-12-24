@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('game_rewards', '0009_alter_gamerewarddecision_game'),
+        ('game_rewards', '0010_alter_gamerewarddecision_game'),
         ('users', '0006_avatar_thumbnail'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

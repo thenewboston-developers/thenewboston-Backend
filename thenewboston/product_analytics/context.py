@@ -16,6 +16,7 @@ GAMES = {
     'hex',
     'mancala',
     'reversi',
+    'startrail',
     'texas_holdem',
 }
 SOURCES = {'games_hub', 'game_lobby', 'game_match', 'guest_reward', 'game_fund', 'quick_play'}
