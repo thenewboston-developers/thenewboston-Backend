@@ -1,0 +1,5 @@
+{% extends 'admin/base_site.html' %}
+{% block content %}
+<p>Grant a specific number of game coins into {{ player.user.username }}’s Hearthfront game wallet. This action is recorded in the wallet audit log with your staff account and reason.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<input type="submit" value="Mint and grant coins"></form>
+{% endblock %}

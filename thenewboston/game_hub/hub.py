@@ -23,6 +23,7 @@ from thenewboston.connect_five.models import ConnectFiveChallenge, ConnectFiveMa
 from thenewboston.dots_and_boxes import services as dots_and_boxes
 from thenewboston.game_rewards.models import GameRewardDecision
 from thenewboston.general.guest_games import guest_session
+from thenewboston.hearthfront.models import Match as HearthfrontMatch
 from thenewboston.hex import services as hex_game
 from thenewboston.mancala import services as mancala
 from thenewboston.reversi import services as reversi
@@ -30,7 +31,7 @@ from thenewboston.texas_holdem.models import PokerMember, PokerTable
 from thenewboston.users.gaming import BOARD_GAMES
 from thenewboston.users.models import User
 
-CACHE_KEY = 'game_hub:public:v2'
+CACHE_KEY = 'game_hub:public:v3'
 CACHE_SECONDS = 180
 # A match in one of these states never reached the board, so it does not count as a play
 NEVER_PLAYED = ('pending', 'cancelled', 'declined', 'expired')
@@ -74,6 +75,9 @@ def _plays(now):
     poker = PokerTable.objects.filter(hand_number__gt=0).aggregate(total=Count('pk'), week=recent)
     if poker['total']:
         plays['texas_holdem'] = poker
+    plays['hearthfront'] = HearthfrontMatch.objects.aggregate(
+        total=Count('pk'), week=Count('pk', filter=Q(created_at__gte=now - timedelta(days=7)))
+    )
     return plays
 
 
@@ -248,6 +252,25 @@ def _your_matches(user, session, now, request):
                 your_turn=not invitation and table.viewer == table.hand.get('turn'),
             )
         )
+    if user:
+        # Only fetch public match metadata. Hands, draw order, and hidden plans remain in the game API.
+        for match in (
+            HearthfrontMatch.objects.filter(player__user=user, status='active')
+            .only('id', 'created_at')
+            .order_by('-created_at')[:OPEN_PER_GAME]
+        ):
+            entries.append(
+                {
+                    'game': 'hearthfront',
+                    'id': str(match.pk),
+                    'mode': 'computer',
+                    'needs_response': False,
+                    'opponent': None,
+                    'started_at': match.created_at,
+                    'status': 'active',
+                    'your_turn': True,
+                }
+            )
     # What needs the visitor comes first, then the newest
     entries.sort(key=lambda entry: entry['started_at'], reverse=True)
     entries.sort(key=lambda entry: not (entry['needs_response'] or entry['your_turn']))

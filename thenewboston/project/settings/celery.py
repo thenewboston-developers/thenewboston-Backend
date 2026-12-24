@@ -3,6 +3,11 @@ from celery.schedules import crontab
 CELERY_BROKER_URL = 'redis://localhost:6379'
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BEAT_SCHEDULE = {
+    'sweep_hearthfront': {
+        'task': 'tasks.sweep_hearthfront',
+        'schedule': 2,
+        'options': {'expires': 2},
+    },
     'prepare_post_previews': {'task': 'tasks.prepare_post_previews', 'schedule': 60},
     'sweep_tribes': {'task': 'tasks.sweep_tribes', 'schedule': 30},
     'delete_unsent_tribes_message_images': {
