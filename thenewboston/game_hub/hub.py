@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django.core.cache import cache
 from django.core.files.storage import default_storage
-from django.db.models import Count, F, OuterRef, Q, Sum
+from django.db.models import Case, Count, DateTimeField, F, OuterRef, Q, Sum, When
 from django.utils import timezone
 from rest_framework.exceptions import AuthenticationFailed
 
@@ -27,11 +27,12 @@ from thenewboston.hearthfront.models import Match as HearthfrontMatch
 from thenewboston.hex import services as hex_game
 from thenewboston.mancala import services as mancala
 from thenewboston.reversi import services as reversi
+from thenewboston.startrail.models import StartrailResult
 from thenewboston.texas_holdem.models import PokerMember, PokerTable
 from thenewboston.users.gaming import BOARD_GAMES
 from thenewboston.users.models import User
 
-CACHE_KEY = 'game_hub:public:v3'
+CACHE_KEY = 'game_hub:public:v4'
 CACHE_SECONDS = 180
 # A match in one of these states never reached the board, so it does not count as a play
 NEVER_PLAYED = ('pending', 'cancelled', 'declined', 'expired')
@@ -75,6 +76,12 @@ def _plays(now):
     poker = PokerTable.objects.filter(hand_number__gt=0).aggregate(total=Count('pk'), week=recent)
     if poker['total']:
         plays['texas_holdem'] = poker
+    # Puzzles count saved daily completions, not retries or guest practice.
+    puzzles = StartrailResult.objects.values('user_id', 'date').distinct()
+    plays['startrail'] = {
+        'total': puzzles.count(),
+        'week': puzzles.filter(created_date__gte=now - timedelta(days=7)).count(),
+    }
     plays['hearthfront'] = HearthfrontMatch.objects.aggregate(
         total=Count('pk'), week=Count('pk', filter=Q(created_at__gte=now - timedelta(days=7)))
     )
@@ -102,11 +109,20 @@ def _top_earners():
 
 
 def _latest_wins():
-    decisions = GameRewardDecision.objects.filter(status='paid').select_related('user').order_by('-pk')[:LATEST_WINS]
+    decisions = (
+        GameRewardDecision.objects.filter(status='paid')
+        .select_related('user')
+        .annotate(
+            paid_at=Case(
+                When(game='startrail', then=F('modified_date')), default=F('created_date'), output_field=DateTimeField()
+            )
+        )
+        .order_by('-paid_at', '-pk')[:LATEST_WINS]
+    )
     return [
         {
             'amount': decision.amount,
-            'created_date': decision.created_date,
+            'created_date': decision.paid_at,
             'game': decision.game,
             'user': public_player(decision.user),
         }

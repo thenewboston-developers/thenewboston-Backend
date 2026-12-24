@@ -28,6 +28,7 @@ import thenewboston.notifications.urls
 import thenewboston.reversi.urls
 import thenewboston.saved_items.urls
 import thenewboston.social.urls
+import thenewboston.startrail.urls
 import thenewboston.texas_holdem.urls
 import thenewboston.tribes.urls
 import thenewboston.users.urls
@@ -61,6 +62,7 @@ urlpatterns = [
     path(API_PREFIX, include(thenewboston.reversi.urls)),
     path(API_PREFIX, include(thenewboston.saved_items.urls)),
     path(API_PREFIX, include(thenewboston.social.urls)),
+    path(API_PREFIX, include(thenewboston.startrail.urls)),
     path(API_PREFIX, include(thenewboston.texas_holdem.urls)),
     path(API_PREFIX, include(thenewboston.tribes.urls)),
     path(API_PREFIX, include(thenewboston.users.urls)),

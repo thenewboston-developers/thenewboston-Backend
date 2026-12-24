@@ -140,7 +140,7 @@ def test_an_empty_site_answers_anyone_and_cannot_be_written_to():
     assert response.data == {
         'latest_wins': [],
         'open_casino_game': None,
-        'plays': {game: {'total': 0, 'week': 0} for game in BOARD_GAMES | {'hearthfront'}},
+        'plays': {game: {'total': 0, 'week': 0} for game in BOARD_GAMES | {'hearthfront', 'startrail'}},
         'top_earners': [],
         'your_matches': [],
     }
@@ -174,7 +174,7 @@ def test_plays_count_every_match_that_reached_the_board(bucky, dmitry, bucky_tnb
     assert plays['mancala'] == {'total': 0, 'week': 0}
     assert plays['slots'] == {'total': 2, 'week': 2}
     assert plays['blackjack'] == {'total': 1, 'week': 1}
-    assert set(plays) == BOARD_GAMES | {'slots', 'blackjack', 'hearthfront'}
+    assert set(plays) == BOARD_GAMES | {'slots', 'blackjack', 'hearthfront', 'startrail'}
 
 
 def test_earners_are_ranked_across_games_and_wins_listed_newest_first(bucky_tnb_wallet, dmitry_tnb_wallet):
