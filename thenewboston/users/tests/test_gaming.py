@@ -115,6 +115,7 @@ def test_a_member_who_has_played_nothing_has_an_empty_overview(bucky):
         'games': [],
         'recent': [],
         'casino': [],
+        'puzzles': [],
     }
     assert APIClient().get(f'/api/user/{bucky.pk + 1000}/games').status_code == 404
 

@@ -4,7 +4,7 @@ from thenewboston.general.models import CreatedModified
 
 
 class StartrailResult(CreatedModified):
-    """A member's best validated daily route, with no monetary rewards."""
+    """A member's best validated daily route."""
 
     user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='+')
     date = models.DateField()
@@ -20,3 +20,14 @@ class StartrailResult(CreatedModified):
             models.CheckConstraint(condition=models.Q(moves__gte=1, moves__lte=18), name='startrail_moves_in_range'),
         ]
         indexes = [models.Index(fields=['date', 'rules_version', '-stars', 'moves'], name='startrail_daily_ranking')]
+
+
+class StartrailDailyReward(CreatedModified):
+    """One reward identity per member/day, shared by every rules version."""
+
+    user = models.ForeignKey('users.User', on_delete=models.PROTECT, related_name='+')
+    date = models.DateField()
+    result = models.ForeignKey(StartrailResult, on_delete=models.PROTECT, related_name='+')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'date'], name='startrail_reward_once_per_day')]

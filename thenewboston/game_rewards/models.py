@@ -45,7 +45,10 @@ class GameFundDeposit(CreatedModified):
 
 
 class GameRewardDecision(CreatedModified):
-    """A permanent decision, including unfunded wins; top-ups never replay old wins."""
+    """Permanent payments; computer-game unfunded decisions are also final.
+
+    Startrail alone permits an explicit retry of an unfunded daily reward.
+    """
 
     fund = models.ForeignKey(GameFund, on_delete=models.PROTECT, related_name='decisions')
     user = models.ForeignKey('users.User', on_delete=models.PROTECT)
@@ -64,6 +67,7 @@ class GameRewardDecision(CreatedModified):
                 'dots_and_boxes',
                 'hex',
                 'chess',
+                'startrail',
             )
         ],
     )

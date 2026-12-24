@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from .models import StartrailResult
 from .rules import MAX_SEED, MOVE_BUDGET, RULES_VERSION, RouteError, daily_seed, make_board, score_route
-from .services import personal_best, save_result
+from .services import claim_reward, personal_best, reward_summary, save_result
 
 
 class ReadThrottle(UserRateThrottle):
@@ -80,9 +80,11 @@ class StartrailBoardView(APIView):
                     'date': None,
                     'next_daily_at': None,
                     'personal_best': None,
+                    'reward': reward_summary(request.user, None),
                 }
             )
         day = parse_date(params['date']) if 'date' in params else today_utc()
+        best = personal_best(request.user, day)
         return private_response(
             {
                 **make_board(daily_seed(day)),
@@ -90,7 +92,8 @@ class StartrailBoardView(APIView):
                 'mode': 'daily',
                 'date': day.isoformat(),
                 'next_daily_at': datetime.combine(today_utc() + timedelta(days=1), time.min, tzinfo=UTC).isoformat(),
-                'personal_best': personal_best(request.user, day),
+                'personal_best': best,
+                'reward': reward_summary(request.user, day, best),
             }
         )
 
@@ -130,6 +133,18 @@ class StartrailResultView(APIView):
         except RouteError as error:
             raise ValidationError({'path': str(error)}) from error
         return private_response(save_result(request.user, day, values['path'], score))
+
+
+class StartrailRewardView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ResultThrottle]
+
+    def post(self, request):
+        query_params(request, set())
+        if not isinstance(request.data, dict) or set(request.data) != {'date'}:
+            raise ValidationError({'body': 'Send only the daily date.'})
+        day = parse_date(request.data['date'], submission=True)
+        return private_response(claim_reward(request.user, day))
 
 
 class StartrailLeaderboardView(APIView):

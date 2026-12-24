@@ -22,6 +22,8 @@ from thenewboston.game_rewards.models import GameRewardDecision
 from thenewboston.hex.models import HexMatch
 from thenewboston.mancala.models import MancalaMatch
 from thenewboston.reversi.models import ReversiMatch
+from thenewboston.startrail.models import StartrailResult
+from thenewboston.startrail.rules import TOTAL_STARS
 from thenewboston.tribes.profile import player_record
 
 # The most finished matches a profile lists, newest first
@@ -223,4 +225,20 @@ def gaming_overview(user, request=None):
         'games': games,
         'recent': _recent_matches(user.pk, {row['game'] for row in games}, request),
         'casino': _casino(user.pk),
+        'puzzles': _puzzles(user.pk),
     }
+
+
+def _puzzles(user_id):
+    """Saved daily completions, with each day counted once across rules versions."""
+    totals = StartrailResult.objects.filter(user_id=user_id).aggregate(
+        completed_days=Count('date', distinct=True),
+        perfect_days=Count('date', filter=Q(stars=TOTAL_STARS), distinct=True),
+        last_played_at=Max('modified_date'),
+    )
+    if not totals['completed_days']:
+        return []
+    earned = GameRewardDecision.objects.filter(user_id=user_id, game='startrail', status='paid').aggregate(
+        total=Sum('amount', default=0)
+    )['total']
+    return [{'game': 'startrail', **totals, 'earned': earned}]

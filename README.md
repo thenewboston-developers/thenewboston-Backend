@@ -240,3 +240,7 @@ Keep the Celery worker and Beat running. The existing `tasks.sweep_tribes` job a
 The [country tournament cutover](thenewboston/tribes/CUTOVER.md) applies to installations transitioning from the pre-country engine. Do not repeat its reset on an existing country tournament installation. Older country tournaments retain their map layout, unlocked recipes and final standings.
 
 For local tests, follow the [disposable PostgreSQL setup](thenewboston/tribes/CUTOVER.md#local-validation-without-production-access) and run `scripts/tribes-local -m pytest thenewboston/tribes/tests thenewboston/game_rewards/tests`. The separate `scripts/tribes-local scripts/rehearse_tribes_transition.py` rehearsal uses synthetic data.
+
+## Hearthfront
+
+The card battler at `/hearthfront` is part of the Games catalog. See the [Hearthfront integration guide](docs/hearthfront.md) for gameplay scope, shared-site authentication, game coins, and deployment.

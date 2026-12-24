@@ -1,13 +1,17 @@
+from datetime import UTC, timedelta
 from uuid import uuid4
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from model_bakery import baker
 from rest_framework.test import APIClient
 
 from thenewboston.game_rewards.models import GameFund, GameRewardDecision
 from thenewboston.game_rewards.services import contribute, settle_computer_reward
+from thenewboston.startrail.rules import BoardRandom, _solution, daily_seed, make_board, score_route
+from thenewboston.startrail.services import save_result
 from thenewboston.wallets.models import Wallet
 
 pytestmark = pytest.mark.django_db
@@ -17,6 +21,11 @@ GAMES = [game for game, _ in GameRewardDecision._meta.get_field('game').choices]
 
 
 def pay(wallet, *, game='battleship', match_id=1):
+    if game == 'startrail':
+        day = timezone.now().astimezone(UTC).date() - timedelta(days=match_id - 1)
+        seed = daily_seed(day)
+        path = _solution(BoardRandom(seed))
+        return save_result(wallet.owner, day, path, score_route(make_board(seed), path))['reward']
     return settle_computer_reward(game=game, match_id=match_id, user_id=wallet.owner_id, won=True)
 
 
@@ -38,7 +47,9 @@ def test_requires_a_supported_game(query):
 
 @pytest.mark.parametrize('game', GAMES)
 def test_each_game_only_counts_its_paid_rewards(bucky_tnb_wallet, dmitry_tnb_wallet, game):
-    contribute(user=bucky_tnb_wallet.owner, amount=1000, request_id=uuid4())
+    reward_budget = (len(GAMES) + 1) * 100
+    bucky_tnb_wallet.change_balance(reward_budget - bucky_tnb_wallet.balance, should_stream=False)
+    contribute(user=bucky_tnb_wallet.owner, amount=reward_budget, request_id=uuid4())
     for reward_game in GAMES:
         pay(dmitry_tnb_wallet, game=reward_game)
     pay(dmitry_tnb_wallet, game=game, match_id=2)

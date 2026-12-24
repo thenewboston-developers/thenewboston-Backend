@@ -52,6 +52,7 @@ def test_guest_can_load_daily_practice_and_leaderboard_without_creating_accounts
         'date': '2026-12-24',
         'next_daily_at': '2026-12-25T00:00:00+00:00',
         'personal_best': None,
+        'reward': {'amount': 100, 'currency': 'TNB', 'available': False, 'claimed': False, 'can_claim': False},
     }
     assert response['Cache-Control'] == 'private, no-store'
     practice = client.get(BOARD, {'seed': 0})
@@ -118,6 +119,7 @@ def test_scores_improve_monotonically_are_idempotent_and_private(bucky, dmitry):
         'result': {'stars': 2, 'moves': 10},
         'personal_best': {'stars': 2, 'moves': 10},
         'improved': True,
+        'reward': {'status': 'not_eligible', 'amount': 0, 'currency': 'TNB', 'already_claimed': False},
     }
     assert first['Cache-Control'] == 'private, no-store'
     better = submit(client)
