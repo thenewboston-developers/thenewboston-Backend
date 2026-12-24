@@ -20,6 +20,7 @@ import thenewboston.exchange.urls
 import thenewboston.game_hub.urls
 import thenewboston.game_rewards.urls
 import thenewboston.general.urls
+import thenewboston.hearthfront.urls
 import thenewboston.hex.urls
 import thenewboston.invitations.urls
 import thenewboston.mancala.urls
@@ -52,6 +53,7 @@ urlpatterns = [
     path(API_PREFIX, include(thenewboston.game_hub.urls)),
     path(API_PREFIX, include(thenewboston.game_rewards.urls)),
     path(API_PREFIX, include(thenewboston.general.urls)),
+    path(API_PREFIX + 'hearthfront/', include(thenewboston.hearthfront.urls)),
     path(API_PREFIX, include(thenewboston.hex.urls)),
     path(API_PREFIX, include(thenewboston.invitations.urls)),
     path(API_PREFIX, include(thenewboston.mancala.urls)),

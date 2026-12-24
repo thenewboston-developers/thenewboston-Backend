@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     'thenewboston.general.apps.GeneralConfig',
     'thenewboston.game_hub',
     'thenewboston.game_rewards.apps.GameRewardsConfig',
+    'thenewboston.hearthfront.apps.HearthfrontConfig',
     'thenewboston.hex.apps.HexConfig',
     'thenewboston.invitations.apps.InvitationsConfig',
     'thenewboston.let_it_ride.apps.LetItRideConfig',

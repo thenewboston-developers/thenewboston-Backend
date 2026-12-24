@@ -23,6 +23,7 @@ include(
     'celery.py',
     'aws.py',
     'misc.py',
+    'hearthfront.py',
     'custom.py',
     'testing.py',
     optional(LOCAL_SETTINGS_PATH),
